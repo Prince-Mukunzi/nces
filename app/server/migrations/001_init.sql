@@ -68,7 +68,6 @@ create table guests (
   emergency text not null default '',
   shifts int[] not null default '{}',
   days int[] not null default '{}',
-  wishes text[] not null default '{}' check (wishes <@ array['room', 'tent', 'food']),
   registered_at timestamptz,
   arrived_at timestamptz,
   created_at timestamptz not null default now()

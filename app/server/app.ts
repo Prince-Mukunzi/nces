@@ -13,6 +13,7 @@ import { codeOf, one, tx, type Db } from './db.ts';
 import { cancelOrder, createOrder, submitProof } from './orders.ts';
 import { readCare, readDishes, readEvent, readOrders, readUnits } from './read.ts';
 import { staffRoutes } from './staff.ts';
+import { applePass, googleLink, makeTicket, offered, readTicket, type Holder, type WalletKeys } from './wallet.ts';
 
 const WEB = fileURLToPath(new URL('../dist/', import.meta.url));
 const id = z.uuid();
@@ -34,10 +35,10 @@ const registrationInput = z.object({
   party: z.enum(['individual', 'family', 'group']), people: z.int().min(1).max(200), emergency: z.string().trim().max(80),
   shifts: z.array(z.int().min(1).max(48)).max(48).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
   days: z.array(z.int().min(0).max(13)).max(14).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
-  wishes: z.array(z.enum(['room', 'tent', 'food'])).max(3).transform((list) => [...new Set(list)]),
 });
 
-export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string }) {
+export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string; wallets?: WalletKeys }) {
+  const wallets = options.wallets ?? {};
   const app = Fastify({ logger: options.logger ? { level: 'info', redact: ['req.headers.authorization'] } : false, bodyLimit: 1_200_000, trustProxy: true });
   const perGuest = limiter(60, 60_000);
   const perRecovery = limiter(6, 10 * 60_000);
@@ -87,7 +88,7 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   app.get('/api/state', async (request): Promise<GuestState> => {
     const secret = secretOf(request);
     const guest = secret
-      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days, wishes,
+      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
           arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1`, [secret])
       : undefined;
     const [event, dishes, units, orders, care] = await Promise.all([
@@ -96,10 +97,32 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
       guest ? readCare(pool, guest.id) : [],
     ]);
     return {
-      event, dishes, units, care,
+      event, dishes, units, care, wallets: offered(wallets),
       me: guest ? (({ id: _id, ...me }) => me)(guest) : null,
       orders: orders.map(({ guestId: _g, guest: _n, phone: _p, code: _c, usherId: _u, ...order }) => order),
     };
+  });
+
+  const holderOf = async (guest: string): Promise<Holder> => {
+    const holder = await one<Holder>(pool, 'select name, code, days from guests where id = $1', [guest]);
+    if (!holder) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
+    return holder;
+  };
+
+  app.post('/api/wallet/:kind', async (request) => {
+    const guest = await guestId(pool, request);
+    const { kind } = z.object({ kind: z.enum(['apple', 'google']) }).parse(request.params);
+    const { lang } = z.object({ lang: z.enum(['en', 'rw']) }).parse(request.body);
+    if (kind === 'apple' && wallets.apple) return { url: `/api/wallet/apple/${makeTicket(guest, lang)}/pass.pkpass` };
+    if (kind === 'google' && wallets.google) return { url: googleLink(wallets.google, await readEvent(pool), await holderOf(guest), lang, options.publicUrl) };
+    throw new Fail(404, 'no_wallet', 'That did not go through. Try again.');
+  });
+
+  app.get('/api/wallet/apple/:ticket/pass.pkpass', { logLevel: 'warn' }, async (request, reply) => {
+    const ticket = readTicket(z.object({ ticket: z.string().max(300) }).parse(request.params).ticket);
+    if (!ticket || !wallets.apple) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
+    const pass = applePass(wallets.apple, await readEvent(pool), await holderOf(ticket.guestId), ticket.lang);
+    return reply.type('application/vnd.apple.pkpass').header('content-disposition', 'attachment; filename="pass.pkpass"').send(pass);
   });
 
   app.put('/api/me', async (request) => {
@@ -122,8 +145,8 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   app.put('/api/registration', async (request) => {
     const body = registrationInput.parse(request.body);
     const guest = await guestId(pool, request);
-    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8, days = $9, wishes = $10,
-      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts, body.days, body.wishes]);
+    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8, days = $9,
+      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts, body.days]);
     return { ok: true };
   });
 

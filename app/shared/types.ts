@@ -71,7 +71,7 @@ export type Order = {
 export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
 export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
 export type Care = { id: string; topic: Topic; wanted: string | null; place: string; note: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
-export type Wish = 'room' | 'tent' | 'food';
+export type WalletKind = 'apple' | 'google';
 export type Registration = {
   church: string;
   gender: '' | 'female' | 'male';
@@ -81,7 +81,6 @@ export type Registration = {
   emergency: string;
   shifts: number[];
   days: number[];
-  wishes: Wish[];
 };
 export type Me = Registration & { name: string; phone: string; code: string; arrived: boolean; registered: boolean };
 
@@ -92,6 +91,7 @@ export type GuestState = {
   me: Me | null;
   orders: Order[];
   care: Care[];
+  wallets: WalletKind[];
 };
 
 export type StaffGuest = { id: string; name: string; phone: string; code: string; church: string; people: number; arrived: boolean; registered: boolean; stays: { orderId: string; label: string; stage: Stage }[] };

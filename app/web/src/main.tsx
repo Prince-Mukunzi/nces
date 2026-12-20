@@ -25,7 +25,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
       {own && (
         <div class="row between card yellow" style="border-radius:0">
           <b>{t('Helping {name}', { name: profile.name || t('someone else') })}</b>
-          <Button kind="blue" class="small" onClick={() => { stopHelping(); go('#/team/guests'); }}>{t('Done')}</Button>
+          <Button kind="light" class="small" onClick={() => { stopHelping(); go('#/team/guests'); }}>{t('Done')}</Button>
         </div>
       )}
       {page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />

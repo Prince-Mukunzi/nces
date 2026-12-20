@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
 import type { GuestState, Registration, StaffState } from '../../shared/types.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
-export type Want = 'room' | 'tent' | 'food' | 'care';
-export type Draft = { step: number; name: string; phone: string; wants: Want[] } & Omit<Registration, 'wishes'>;
+export type Draft = { step: number; name: string; phone: string } & Registration;
 export type Job = { key: string; method: 'POST' | 'PUT' | 'DELETE'; path: string; body: Record<string, unknown> | null; token: string; staff?: boolean };
 export type Problem = { key: string; code: string; message: string };
 type Reply = { ok: true; data: unknown } | { ok: false; status: number; code: string; message: string };
@@ -40,7 +39,6 @@ export const store = {
   cart: load<Record<string, number>>('cart') ?? {},
   here: load<string>('here'),
   draft: load<Draft>('draft'),
-  wants: load<Want[]>('wants') ?? [],
   looked: load<boolean>('looked') ?? false,
   offline: !navigator.onLine,
   skew: 0,
@@ -202,10 +200,6 @@ export function setDraft(draft: Draft | null) {
   store.draft = draft;
   save('draft', draft);
   changed();
-}
-export function setWants(wants: Want[]) {
-  store.wants = wants;
-  save('wants', wants);
 }
 export function lookAround() {
   store.looked = true;

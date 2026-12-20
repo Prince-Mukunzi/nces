@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { cleanPhone } from '../../shared/momo.ts';
 import { clockLabel, dayName, shiftLabel, shiftStart } from '../../shared/time.ts';
-import { Brand, Ticket } from './guest.tsx';
+import { Brand } from './guest.tsx';
 import { lang, t } from './i18n.ts';
-import { clearProblem, enqueue, lookAround, problem, profileJob, saveProfile, setDraft, setWants, store, useStore, type Draft, type Want } from './store.ts';
-import { Button, buzz, Chips, Field, go, icons, Rays } from './ui.tsx';
+import { SavePass, Ticket } from './pass.tsx';
+import { clearProblem, enqueue, lookAround, problem, profileJob, saveProfile, setDraft, store, useStore, type Draft } from './store.ts';
+import { Button, buzz, Chips, Field, go, People } from './ui.tsx';
 
-type Step = 'hello' | 'days' | 'name' | 'phone' | 'who' | 'church' | 'about' | 'shifts' | 'wants' | 'ready';
-const STEPS: Step[] = ['hello', 'days', 'name', 'phone', 'who', 'church', 'about', 'shifts', 'wants', 'ready'];
+type Step = 'hello' | 'days' | 'name' | 'phone' | 'who' | 'church' | 'about' | 'shifts' | 'ready';
+const STEPS: Step[] = ['hello', 'days', 'name', 'phone', 'who', 'church', 'about', 'shifts', 'ready'];
 
 const Answer = ({ on = false, onPick, children }: { on?: boolean; onPick: () => void; children: ComponentChildren }) =>
   <button type="button" class="answer" aria-pressed={on} onClick={() => { buzz(); onPick(); }}>{children}</button>;
@@ -17,7 +18,7 @@ export function Welcome() {
   const { guest, draft: saved, profile } = useStore();
   const me = guest?.me;
   const draft: Draft = saved ?? {
-    step: 0, name: profile.name || me?.name || '', phone: profile.phone || me?.phone || '', wants: store.wants, church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '',
+    step: 0, name: profile.name || me?.name || '', phone: profile.phone || me?.phone || '', church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '',
     party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [],
   };
   const [error, setError] = useState('');
@@ -37,11 +38,9 @@ export function Welcome() {
   const first = draft.name.trim().split(/\s+/)[0] ?? '';
 
   const finish = () => {
-    const { church, gender, ageGroup, party, people, emergency, shifts, days, wants } = draft;
-    setWants(wants);
+    const { church, gender, ageGroup, party, people, emergency, shifts, days } = draft;
     saveProfile(draft.name.trim(), draft.phone.trim());
-    const wishes = wants.filter((w) => w !== 'care');
-    enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token: store.profile.token, body: { church, gender, ageGroup, party, people, emergency, shifts, days, wishes } });
+    enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token: store.profile.token, body: { church, gender, ageGroup, party, people, emergency, shifts, days } });
     buzz();
     next();
   };
@@ -68,12 +67,12 @@ export function Welcome() {
     const failed = problem('registration') ?? problem('profile');
     const leave = (to: string) => { setDraft(null); go(to); };
     return (
-      <div class="welcome"><main class="ask" key="ready" style="align-items:center;text-align:center">
+      <div class="welcome"><main class="ask done" key="ready">
         {failed ? <>{heading(t('That didn’t go through'), t(failed.message))}<Button class="wide" onClick={() => { clearProblem(failed.key); leave('#/register'); }}>{t('Check my answers')}</Button></> : <>
-          <Rays><path class="tick" d="M98 104l15 15 29-33" /></Rays>
-          {heading(t('You’re in, {name}!', { name: first }), t('This is your pass. Show it when you arrive.'))}
-          <div class="ticket still"><Ticket /></div>
-          <Button class="wide" onClick={() => leave('#/')}>{t('See what’s next')}</Button>
+          <div class="row"><svg class="done-tick" aria-hidden="true" viewBox="0 0 48 48"><path class="tick" d="M12 25l9 9 16-19" /></svg><h1 ref={title} tabIndex={-1}>{t('You’re in, {name}!', { name: first })}</h1></div>
+          <div class="pass"><Ticket /></div>
+          <SavePass />
+          <Button class="wide" onClick={() => leave('#/')}>{t('Go to the menu')}</Button>
         </>}
       </main></div>
     );
@@ -107,8 +106,7 @@ export function Welcome() {
       <Answer on={draft.party === 'group'} onPick={() => keep({ party: 'group', people: Math.max(2, draft.people) })}>{t('A small group')}</Answer>
       {draft.party !== 'individual' && <>
         <h2>{t('How many of you, counting yourself?')}</h2>
-        <span class="count"><button type="button" class="round" aria-label={t('One less')} disabled={draft.people <= 2} onClick={() => keep({ people: draft.people - 1 })}>−</button><b aria-live="polite">{draft.people}</b>
-          <button type="button" class="round" aria-label={t('One more')} disabled={draft.people >= 200} onClick={() => keep({ people: draft.people + 1 })}>+</button></span>
+        <People value={draft.people} onValue={(people) => keep({ people })} />
         <Button onClick={() => next()}>{t('Continue')}</Button></>}
     </>,
     church: () => {
@@ -131,20 +129,12 @@ export function Welcome() {
       <Button disabled={!draft.gender || !draft.ageGroup} onClick={() => next()}>{t('Continue')}</Button>
     </>,
     shifts: () => <>
-      {heading(t('When will you be praying with us?'), t('Pick as many as you like. You can change this later.'))}
-      <Answer on={draft.shifts.length === shifts.length} onPick={() => next({ shifts })}>{t('The whole time')}</Answer>
-      {[...new Set(shifts.map(shiftDay))].map((d) => <section class="stack" key={d}><h2>{dayName(event, d, lang())}</h2>
+      {heading(t('Last one, {name}. When will you be praying with us?', { name: first }), t('Pick as many as you like. You can change this later.'))}
+      <Answer on={draft.shifts.length === shifts.length} onPick={() => keep({ shifts: draft.shifts.length === shifts.length ? [] : shifts })}>{t('The whole time')}</Answer>
+      {[...new Set(shifts.map(shiftDay))].map((d) => <section class="stack slots" key={d}><h2>{dayName(event, d, lang())}</h2>
         <Chips label={dayName(event, d, lang())} value={draft.shifts} options={shifts.filter((n) => shiftDay(n) === d).map((n) => ({ value: n, label: shiftLabel(event, n, lang()).split(', ')[1] ?? clockLabel(shiftStart(event, n)) }))} onPick={(n) => keep({ shifts: toggle(draft.shifts, n) })} /></section>)}
-      <Button onClick={() => next()}>{t(draft.shifts.length ? 'Continue' : 'I’ll decide later')}</Button>
+      <Button onClick={finish}>{t(draft.shifts.length ? 'Get my pass' : 'I’ll decide later')}</Button>
     </>,
-    wants: () => {
-      const choices: [Want, string, string, boolean][] = [['room', t('A room for the night'), t('At the hotel, paid with MoMo'), event.showRoom && event.nights > 0], ['tent', t('My own tent in the day'), t('A quiet place to pray. The big tent is free for everyone.'), event.showTent], ['food', t('Food brought to me'), t('Order from your phone'), event.showFood], ['care', t('Time with a pastor'), t('Free and private'), event.showCare]];
-      return <>
-        {heading(t('Last one, {name}. What can we help you with?', { name: first }), t('Pick as many as you like. Nothing is booked yet.'))}
-        {choices.filter((c) => c[3]).map(([want, label, about]) => <Answer key={want} on={draft.wants.includes(want)} onPick={() => keep({ wants: toggle(draft.wants, want) })}>{icons[want]}<span class="grow">{label}<br /><small>{about}</small></span></Answer>)}
-        <Button onClick={finish}>{t(draft.wants.length ? 'Get my pass' : 'Nothing for now, get my pass')}</Button>
-      </>;
-    },
   }[step];
 
   return (

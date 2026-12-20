@@ -30,6 +30,15 @@ Database changes run by themselves when the server starts.
 
 Run one copy of the server. Rate limits are kept in its memory.
 
+## Wallet passes (optional)
+
+Guests can always save their pass as a PDF. The wallet buttons appear once these are set in the environment.
+
+- **Apple Wallet** needs a paid Apple Developer account. Create a Pass Type ID and its certificate, then set `APPLE_TEAM_ID`, `APPLE_PASS_TYPE`, `APPLE_CERT_FILE`, `APPLE_KEY_FILE`, `APPLE_WWDR_FILE` (Apple's WWDR certificate) and, if the key has one, `APPLE_KEY_PASSWORD`. The files are PEM.
+- **Google Wallet** needs a Google Wallet issuer account with publishing access. Set `GOOGLE_WALLET_ISSUER` to the issuer ID and `GOOGLE_WALLET_KEY_FILE` to the service account's JSON key.
+
+Keep these files out of the repository. Try each button on a real phone before telling guests. A saved pass does not update itself when details change, but its code stays valid.
+
 ## Before opening day
 
 - Rooms: Locations, Rooms, Add. Enter each number the hotel gives you.

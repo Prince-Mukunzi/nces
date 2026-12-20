@@ -246,7 +246,7 @@ function Payments({ staff }: { staff: StaffState }) {
   };
   return (
     <>
-      <div class="row between wrap"><h1>{t('Payments')}</h1><Button kind="blue" onClick={() => setOpen(true)}>{t('Paste MoMo messages')}</Button></div>
+      <div class="row between wrap"><h1>{t('Payments')}</h1><Button kind="light" onClick={() => setOpen(true)}>{t('Paste MoMo messages')}</Button></div>
       {staff.payments.length ? <div class="stack">{staff.payments.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div> : <p>{t('All payments are checked.')}</p>}
       {staff.receipts.length > 0 && <section><h2>{t('Money without an order')}</h2><p class="muted">{t('These may be contributions.')}</p>
         <div class="list">{staff.receipts.map((r) => <div class="item" key={r.txid}><span class="grow"><b>{rwf(r.amount)}</b>, {r.sender}<br /><small>{r.txid}</small></span></div>)}</div></section>}
@@ -298,7 +298,7 @@ function Guests({ staff }: { staff: StaffState }) {
   return (
     <>
       <div class="row between wrap"><div><h1>{t('Guests')}</h1><p class="muted">{t('{n} registered, {m} people here', { n: staff.guests.filter((g) => g.registered).length, m: here })}</p></div>
-        <div class="row wrap">{'BarcodeDetector' in window && <Button kind="blue" onClick={() => setScan(true)}>{t('Scan a pass')}</Button>}
+        <div class="row wrap">{'BarcodeDetector' in window && <Button kind="light" onClick={() => setScan(true)}>{t('Scan a pass')}</Button>}
           <Button onClick={() => { helpSomeone(); go('#/register'); }}>{t('Help someone')}</Button></div></div>
       <Field label={t('Find by name, phone, code or tent')} type="search" value={find} onValue={setFind} />
       <div class="list">{list.slice(0, 60).map((g) => (

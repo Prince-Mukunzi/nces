@@ -5,7 +5,7 @@ import type { Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
-import { Button, buzz, go, Head, Rays, rwf, shrink } from './ui.tsx';
+import { Button, buzz, go, Head, isApple, Rays, rwf, shrink } from './ui.tsx';
 
 const REBOOK: Record<string, string> = { food: '#/food', tent: '#/tent', igitaka: '#/igitaka', room: '#/room' };
 
@@ -78,8 +78,6 @@ function Status({ order }: { order: Order }) {
     </main>
   );
 }
-
-const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 function Pay({ order }: { order: Order }) {
   const { guest } = useStore();
@@ -163,7 +161,7 @@ function Proof({ order }: { order: Order }) {
   if (waiting) return <p class="card" role="status"><b>{t(offline ? 'Saved. It sends when you have internet.' : 'Sending…')}</b></p>;
   return (
     <div class="stack">
-      <label class={`btn ${image ? 'blue' : 'light'} wide file`}>{image && <img src={image} alt="" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
+      <label class="btn light wide file">{image && <img src={image} alt="" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
         <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
       <label class="field"><span>{t('Transaction ID, or paste the whole MoMo message')}</span>
         <textarea value={text} placeholder="TxId:12345678901*S*Your payment of…" onInput={(e) => { setText(e.currentTarget.value); setError(''); }} /></label>

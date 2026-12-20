@@ -1,11 +1,11 @@
 import { buildApp } from './app.ts';
-import { config } from './config.ts';
+import { config, walletKeys } from './config.ts';
 import { openPool, tx } from './db.ts';
 import { migrate } from './migrate.ts';
 import { expireHolds } from './orders.ts';
 
 const pool = openPool(config.DATABASE_URL);
-const app = await buildApp(pool, { logger: true, publicUrl: config.PUBLIC_URL });
+const app = await buildApp(pool, { logger: true, publicUrl: config.PUBLIC_URL, wallets: walletKeys });
 
 const applied = await migrate(pool);
 if (applied.length) app.log.info({ applied }, 'database updated');
