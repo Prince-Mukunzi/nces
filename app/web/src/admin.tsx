@@ -254,7 +254,7 @@ function People({ staff }: { staff: StaffState }) {
         {person.roles.includes('usher') && <><h3>{t('Which shifts? None means always.')}</h3><Chips label={t('Shift')} value={person.shifts} options={Array.from({ length: staff.event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(staff.event, i + 1, lang())}` }))} onPick={(n) => setPerson({ ...person, shifts: toggle(person.shifts, n).sort((a, b) => a - b) })} /></>}
         <Button type="submit" disabled={!person.name.trim()}>{t(person.id ? 'Save' : 'Give access')}</Button>
         {person.id && <Button kind="light" onClick={() => makeLink(person.id, person.name, person.phone)}>{t('Make a new link and PIN')}</Button>}{person.id && <Button kind="text" onClick={() => remove(person)}>{t('Remove')}</Button>}</form></Sheet>}
-      {invite && <Sheet title={t('Send this to {name}', { name: invite.name })} onClose={() => setInvite(null)}><p>{t('It works once, on one phone. You won’t see the PIN again.')}</p><pre class="card">{message}</pre>
+      {invite && <Sheet title={t('Send this to {name}', { name: invite.name })} onClose={() => setInvite(null)}><p>{t('It works once, on one phone, within 7 days. You won’t see the PIN again.')}</p><pre class="card">{message}</pre>
         <Button onClick={async () => { try { await navigator.clipboard.writeText(message); say(t('Copied')); } catch { say(t('Press and hold the text to copy it.'), { bad: true }); } }}>{t('Copy')}</Button><a class="btn light" href={`https://wa.me/${digits(invite.phone).replace(/^0/, '250')}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">{t('Send on WhatsApp')}</a></Sheet>}
     </>
   );

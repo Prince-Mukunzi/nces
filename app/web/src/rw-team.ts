@@ -56,7 +56,7 @@ export const rwTeam: Record<string, string> = {
   "I can’t go": "Sinshobora kujyayo",
   "I can’t take it": "Sinshobora kuyijyana",
   "I have the food, going now": "Mfite amafunguro, ndagiye",
-  "It works once, on one phone. You won’t see the PIN again.": "Ikora rimwe gusa, kuri telefoni imwe. Ntuzongera kubona iyi PIN.",
+  "It works once, on one phone, within 7 days. You won’t see the PIN again.": "Ikora rimwe gusa, kuri telefoni imwe, mu minsi 7. Ntuzongera kubona iyi PIN.",
   "I’ll go": "Ndajyayo",
   "I’ll take it": "Ndayijyana",
   "Leaving": "Aragiye",
