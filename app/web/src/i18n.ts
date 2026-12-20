@@ -9,6 +9,9 @@ function initial(): Lang {
   return /^rw/i.test(navigator.language) ? 'rw' : 'en';
 }
 
+let words = rw;
+export const addWords = (more: Record<string, string>) => { words = { ...words, ...more }; };
+
 let current = initial();
 document.documentElement.lang = current;
 
@@ -21,6 +24,6 @@ export function setLang(next: Lang) {
 }
 
 export function t(text: string, values: Record<string, string | number> = {}): string {
-  const found = current === 'rw' ? rw[text] ?? text : text;
+  const found = current === 'rw' ? words[text] ?? text : text;
   return found.replace(/\{(\w+)\}/g, (blank, key: string) => String(values[key] ?? blank));
 }

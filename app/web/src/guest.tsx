@@ -4,9 +4,10 @@ import { cleanPhone } from '../../shared/momo.ts';
 import { choices, orderRef, overlaps, slotsLabel, stayPrice, type Choice } from '../../shared/time.ts';
 import type { Care as CareRequest, GuestState, Order, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
+import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
-import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type Job } from './store.ts';
-import { Button, buzz, Chevron, Chips, dishIcon, Field, go, Head, icons, LangSwitch, Logo, rwf, Select, Sheet, when } from './ui.tsx';
+import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type NewJob } from './store.ts';
+import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, LangSwitch, Logo, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
 
@@ -79,7 +80,7 @@ export function Home() {
   const heading = t('What do you need?');
   const content = (
     <>
-      {!guest && <p class="card">{offline ? t('Connect to the internet once to see what is available.') : t('One moment…')}</p>}
+      {!guest && (offline ? <Empty icon="offline" title={t('No internet')} text={t('Connect to the internet once to see what is available.')} /> : <Skeleton rows={2} tiles={4} />)}
       {e?.notice && <p class="card yellow"><b>{e.notice}</b></p>}
       {urgent && (
         <a class="card out" href={`#/order/${urgent.id}`}>
@@ -105,19 +106,13 @@ export function Home() {
 }
 
 function CareCard({ care }: { care: CareRequest }) {
-  const [error, setError] = useState('');
-  const cancel = async () => {
-    const reply = await send('DELETE', `/care/${care.id}`, store.profile.token);
-    if (reply.ok) await refresh();
-    else setError(t(reply.message));
-  };
+  const cancel = () => enqueue({ key: `care-cancel:${care.id}`, method: 'DELETE', path: `/care/${care.id}`, token: store.profile.token, body: null });
   const place = care.meetPlace || care.place;
   return (
     <div class="card">
       <b>{care.status === 'assigned' ? care.meetAt ? t('{name} will meet you at {place}, {time}', { name: care.helper, place, time: when(care.meetAt) }) : t('{name} will come to you at {place}', { name: care.helper, place }) : t('We’re finding you a pastor')}</b>
       {care.status === 'new' && <><br /><small>{care.wanted ? when(care.wanted) : t('Now')}, {care.place}</small></>}
       {care.status === 'new' && <div><Button kind="text" class="small flush" onClick={cancel}>{t('I don’t need this anymore')}</Button></div>}
-      {error && <p class="error" role="alert">{error}</p>}
     </div>
   );
 }
@@ -150,7 +145,7 @@ export function PlacePick({ value, onPick }: { value: string | null; onPick: (id
 function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
   title: string; action: string; place?: string | null; onPlace?: (p: string) => void; onClose: () => void; onGo: () => void;
 }) {
-  const { profile } = useStore();
+  const { profile, own } = useStore();
   const [name, setName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
   const [edit, setEdit] = useState(!profile.name);
@@ -159,7 +154,7 @@ function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
     event.preventDefault();
     if (onPlace && !place) return setError(t('Choose where you are.'));
     if (name.trim().length < 2) return setError(t('Write your name.'));
-    if (!cleanPhone(phone)) return setError(t('Check the phone number. It should look like 078 123 4567.'));
+    if (!cleanPhone(phone) && !(own && !phone.trim())) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     saveProfile(name.trim(), phone.trim());
     buzz();
     onGo();
@@ -171,7 +166,7 @@ function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
         {edit ? <>
           <Field label={t('Your name')} name="name" autoComplete="name" value={name} onValue={setName} />
           <Field label={t('Phone')} name="tel" type="tel" inputMode="tel" autoComplete="tel" placeholder="078 123 4567" value={phone} onValue={setPhone} hint={t('We ask once. No password.')} />
-        </> : <div class="row between"><span><b>{profile.name}</b><br /><small>{profile.phone}</small></span><Button kind="text" onClick={() => setEdit(true)}>{t('Change')}</Button></div>}
+        </> : <div class="row between"><span><b>{profile.name}</b><br /><small>{profile.phone || t('No phone')}</small></span><Button kind="text" onClick={() => setEdit(true)}>{t('Change')}</Button></div>}
         {error && <p class="error" role="alert">{error}</p>}
         <Button type="submit" class="wide">{action}</Button>
       </form>
@@ -180,7 +175,7 @@ function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
 }
 
 function submitOrder(id: string, body: Record<string, unknown>) {
-  const job: Job = { key: `order:${id}`, method: 'POST', path: '/orders', token: store.profile.token, body: { id, ...body } };
+  const job: NewJob = { key: `order:${id}`, method: 'POST', path: '/orders', token: store.profile.token, body: { id, ...body } };
   enqueue(profileJob(), job);
   go(`#/order/${id}`);
 }
@@ -218,7 +213,8 @@ export function Food() {
             </div>
           );
         })}
-        {guest && !dishes.length && <p>{t('The menu isn’t ready yet.')}</p>}
+        {!guest && <Skeleton />}
+        {guest && !dishes.length && <Empty icon="menu" title={t('The menu isn’t ready yet.')} text={t('Look again a little later.')} />}
       </main>
       {count > 0 && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{t('{n} in your order', { n: count })}</span><span>{rwf(total)}</span></Button></div>}
       {open && <WhoSheet title={t('Almost done')} action={`${t('Order')}, ${rwf(total)}`} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={order} />}
@@ -237,7 +233,7 @@ export function Stay({ first }: { first: StayKind }) {
   const [open, setOpen] = useState(false);
   const title = t({ room: 'Pick a room', igitaka: 'Pick your igitaka', tent: 'Pick your tent' }[kind]);
   const color = 'blue';
-  if (!guest) return <Head title={title} color={color} />;
+  if (!guest) return <><Head title={title} color={color} /><main class="body"><Skeleton rows={0} tiles={8} /></main></>;
 
   const times = choices(guest.event, kind, now(), lang());
   const days = guest.me?.days ?? [];
@@ -259,7 +255,7 @@ export function Stay({ first }: { first: StayKind }) {
         {kind !== 'room' && hasShelters && <Chips label={t('Pick your tent')} value={kind} options={[{ value: 'tent', label: t('Tent') }, { value: 'igitaka', label: t('Igitaka') }]} onPick={(k) => { setKind(k as StayKind); setPicked(null); }} />}
       </Head>
       <main class="body">
-        {!times.length ? <p>{t('Booking has ended.')}</p> : <>
+        {!times.length ? <Empty icon="clock" title={t('Booking has ended.')} /> : <>
           {kind === 'room' ? <Chips label={t('When')} value={time} options={times.map((c, i) => ({ value: i, label: c.label }))} onPick={setTime} /> : <>
             <Chips label={t('When')} value={choice?.day ?? 0} options={[...new Map(times.map((c) => [c.day, { value: c.day, label: c.label.split(', ')[0] ?? '' }])).values()]}
               onPick={(day) => { const same = times.findIndex((c) => c.day === day && partOf(c) === (choice && partOf(choice))); setTime(same >= 0 ? same : times.findIndex((c) => c.day === day)); }} />
@@ -279,12 +275,12 @@ export function Stay({ first }: { first: StayKind }) {
             <div class="map">
               {units.map((u) => (
                 <button type="button" class="unit" key={u.id} aria-pressed={u.id === unit?.id} disabled={!free(u)} aria-label={`${kindName(kind)} ${u.name}, ${free(u) ? t('Free') : t('Taken')}`} onClick={() => pick(u.id)}>
-                  {kind === 'igitaka' ? icons.igitaka : icons.tent}{u.name}
+                  <Icon name={kind === 'igitaka' ? 'igitaka' : 'tent'} size={28} />{u.name}
                 </button>
               ))}
             </div>
           )}
-          {!units.length ? <p>{t(kind === 'room' ? 'Rooms open here soon.' : 'Nothing to book here yet.')}</p>
+          {!units.length ? <Empty icon={kind} title={t(kind === 'room' ? 'Rooms open here soon.' : 'Nothing to book here yet.')} text={t('Look again a little later.')} />
             : !units.some(free) ? <p><b>{t('All taken for this time.')}</b> {t('Try another time.')}</p>
             : kind !== 'room' && <p class="muted">{t('Dashed ones are taken.')}</p>}
         </>}
@@ -352,6 +348,8 @@ export function SiteMap() {
       <main class="body">
         {!!guest?.event.mapVersion && <a href={`/api/map?v=${guest.event.mapVersion}`}><img class="map-img" src={`/api/map?v=${guest.event.mapVersion}`} alt={t('Map of the site')} loading="lazy" /></a>}
         <Field label={t('Find a code or place')} type="search" value={find} onValue={setFind} />
+        {!guest && <Skeleton />}
+        {guest && !units.length && <Empty icon="search" title={t('Nothing matches.')} text={t('Ask at the information desk')} />}
         <div class="list">{units.map((u) => <div class="item" key={u.id}>{icons[u.kind]}<span class="grow"><b>{u.name}</b>{u.label && `, ${t(u.label)}`}<br /><small>{u.direction || t('Ask at the information desk')}</small></span></div>)}</div>
       </main>
     </>
@@ -377,7 +375,8 @@ export function Pass() {
           </a>
         ))}</div>
         {me && <a class="btn light wide" href="#/register">{t(me.registered ? 'Change my details' : 'Finish registering')}</a>}
-        {!orders.length && <p>{t('Nothing booked yet.')}</p>}
+        {guest && !orders.length && <Empty icon="orders" title={t('Nothing booked yet.')} text={t('Tents, rooms and food you order show up here.')} />}
+        {!guest && <Skeleton />}
       </main>
     </>
   );

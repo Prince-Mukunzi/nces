@@ -10,11 +10,15 @@ const serviceWorker = (): Plugin => ({
   generateBundle(_, bundle) {
     const files = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/assets\/(team|admin|browser)/.test(f) || /latin-wght.*woff2$/.test(f) && !/latin-ext/.test(f)).map((f) => `/${f}`).sort();
     const list = [...SHELL, ...files];
+    const team = Object.keys(bundle).filter((f) => /assets\/(team|admin|browser).*\.js$/.test(f)).map((f) => `/${f}`);
     const version = createHash('sha256').update(JSON.stringify(Object.values(bundle).map((f) => f.type === 'chunk' ? f.code : String(f.source)))).digest('hex').slice(0, 10);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
 const CACHE = 'app-${version}';
 const FILES = ${JSON.stringify(list)};
-self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+const TEAM = ${JSON.stringify(team)};
+const fresh = (files) => files.map((f) => new Request(f, { cache: 'reload' }));
+const usedByTeam = async () => { for (const k of await caches.keys()) if ((await (await caches.open(k)).keys()).some((r) => /assets\\/team/.test(r.url))) return true; return false; };
+self.addEventListener('install', (e) => e.waitUntil(usedByTeam().then((staff) => caches.open(CACHE).then((c) => c.addAll(fresh(staff ? FILES.concat(TEAM) : FILES)))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);

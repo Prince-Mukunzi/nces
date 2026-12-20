@@ -8,7 +8,7 @@ import { enqueue, profileJob, saveProfile, store, useStore, uuid } from './store
 import { Button, buzz, Chips, Field, go, Head, People } from './ui.tsx';
 
 export function Register() {
-  const { guest, profile } = useStore();
+  const { guest, profile, own } = useStore();
   const me = guest?.me;
   const [name, setName] = useState(profile.name || me?.name || '');
   const [phone, setPhone] = useState(profile.phone || me?.phone || '');
@@ -24,7 +24,7 @@ export function Register() {
   const submit = (e: Event) => {
     e.preventDefault();
     if (name.trim().length < 2) return setError(t('Write your name.'));
-    if (!cleanPhone(phone)) return setError(t('Check the phone number. It should look like 078 123 4567.'));
+    if (!cleanPhone(phone) && !(own && !phone.trim())) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     if (!more.church.trim() || !more.gender || !more.ageGroup) return setError(t('Add your church, gender and age group.'));
     if (pastor && !where) return setError(t('Choose where you are.'));
     saveProfile(name.trim(), phone.trim());

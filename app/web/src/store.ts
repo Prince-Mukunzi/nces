@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import type { GuestState, Registration, StaffState } from '../../shared/types.ts';
+import type { GuestState, Registration, StaffGuest, StaffState } from '../../shared/types.ts';
+import { guestView, staffView, type Change } from './overlay.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
 export type Draft = { step: number; name: string; phone: string } & Registration;
-export type Job = { key: string; method: 'POST' | 'PUT' | 'DELETE'; path: string; body: Record<string, unknown> | null; token: string; staff?: boolean };
-export type Problem = { key: string; code: string; message: string };
+export type NewJob = Change & { key: string; token: string; staff?: boolean; label?: string };
+export type Job = NewJob & { id: string; tries: number };
+export type Problem = { key: string; code: string; message: string; label?: string };
 type Reply = { ok: true; data: unknown } | { ok: false; status: number; code: string; message: string };
 
 const API = '/api';
@@ -28,13 +30,15 @@ function save(key: string, value: unknown): boolean {
   }
 }
 
+const server = { guest: load<GuestState>('guest-state'), staff: load<StaffState>('staff-state') };
+
 export const store = {
-  guest: load<GuestState>('guest-state'),
-  staff: load<StaffState>('staff-state'),
+  guest: server.guest,
+  staff: server.staff,
   profile: load<Profile>('profile') ?? { id: uuid(), token: secret(), name: '', phone: '' },
   own: load<Profile>('own-profile'),
   staffToken: load<string>('staff-token'),
-  jobs: load<Job[]>('jobs') ?? [],
+  jobs: (load<Job[]>('jobs') ?? []).map((job) => ({ ...job, id: job.id ?? uuid(), tries: job.tries ?? 0 })),
   problems: load<Problem[]>('problems') ?? [],
   cart: load<Record<string, number>>('cart') ?? {},
   here: load<string>('here'),
@@ -45,6 +49,14 @@ export const store = {
   staffError: '',
 };
 save('profile', store.profile);
+
+let landed: Job[] = [];
+function compose() {
+  const changes = [...landed, ...store.jobs];
+  store.staff = server.staff && staffView(server.staff, changes.filter((job) => job.staff));
+  store.guest = server.guest && guestView(server.guest, changes.filter((job) => !job.staff && job.token === store.profile.token));
+}
+compose();
 
 export const now = () => Date.now() + store.skew;
 export const changed = () => listeners.forEach((fn) => fn());
@@ -112,49 +124,69 @@ function setOffline(value: boolean) {
 let lastGuest = '';
 let lastStaff = '';
 
+const forget = (seen: Job[]) => { landed = landed.filter((job) => !seen.includes(job)); };
+
 export async function refresh() {
   const token = store.profile.token;
+  const seen = landed.filter((job) => !job.staff);
   const reply = await send('GET', '/state', token);
   if (!reply.ok || token !== store.profile.token) return;
+  forget(seen);
   const text = JSON.stringify(reply.data);
-  if (text === lastGuest) return;
+  if (text === lastGuest && !seen.length) return;
   lastGuest = text;
-  store.guest = reply.data as GuestState;
-  save('guest-state', store.guest);
+  server.guest = reply.data as GuestState;
+  save('guest-state', server.guest);
+  compose();
+  changed();
+}
+
+function loseAccess(message: string) {
+  store.staffError = message;
+  server.staff = null;
+  lastStaff = '';
+  save('staff-state', null);
+  compose();
   changed();
 }
 
 export async function refreshStaff() {
-  if (!store.staffToken) return;
-  const reply = await send('GET', '/staff/state', store.staffToken);
+  const token = store.staffToken;
+  if (!token) return;
+  const seen = landed.filter((job) => job.staff);
+  const reply = await send('GET', '/staff/state', token);
+  if (token !== store.staffToken) return;
   if (!reply.ok) {
-    if (reply.status === 401) {
-      store.staffError = reply.message;
-      store.staff = null;
-      save('staff-state', null);
-      changed();
-    }
+    if (reply.status === 401) loseAccess(reply.message);
     return;
   }
+  forget(seen);
   const text = JSON.stringify(reply.data);
-  if (text === lastStaff) return;
+  if (text === lastStaff && !seen.length) return;
   lastStaff = text;
   store.staffError = '';
-  store.staff = reply.data as StaffState;
-  save('staff-state', store.staff);
+  server.staff = reply.data as StaffState;
+  save('staff-state', server.staff);
+  compose();
   changed();
 }
 
 export const onTeam = () => location.hash.startsWith('#/team');
 
-export function enqueue(...jobs: Job[]): boolean {
-  const keys = new Set(jobs.map((j) => j.key));
+let stored = true;
+function setJobs(change: (jobs: Job[]) => Job[]) {
+  store.jobs = change(stored ? load<Job[]>('jobs') ?? [] : store.jobs);
+  stored = save('jobs', store.jobs);
+  compose();
+}
+
+export function enqueue(...added: NewJob[]): boolean {
+  const keys = new Set(added.map((job) => job.key));
   store.problems = store.problems.filter((p) => !keys.has(p.key));
-  store.jobs = [...store.jobs.filter((j) => !keys.has(j.key) || j === sending), ...jobs];
-  const saved = save('jobs', store.jobs);
+  setJobs((jobs) => [...jobs.filter((job) => !keys.has(job.key) || job.id === sending), ...added.map((job) => ({ ...job, id: uuid(), tries: 0 }))]);
   changed();
   void flush();
-  return saved;
+  return stored;
 }
 
 export const queued = (key: string) => store.jobs.find((j) => j.key === key);
@@ -165,34 +197,65 @@ export function clearProblem(key: string) {
   changed();
 }
 
-let sending: Job | null = null;
+const PATIENCE = 6000;
+export function outcome(key: string): Promise<'sent' | 'later' | 'failed'> {
+  return new Promise((done) => {
+    const check = () => {
+      const result = problem(key) ? 'failed' : !queued(key) ? 'sent' : store.offline ? 'later' : null;
+      if (result) finish(result);
+    };
+    const finish = (result: 'sent' | 'later' | 'failed') => { listeners.delete(check); clearTimeout(timer); done(result); };
+    const timer = setTimeout(() => finish('later'), PATIENCE);
+    listeners.add(check);
+    check();
+  });
+}
+
+let sending: string | null = null;
 let failures = 0;
 let retry: ReturnType<typeof setTimeout> | undefined;
 
+const GIVE_WAY = 5;
+const ready = () => store.jobs.find((job) => !job.staff || (store.staffToken && !store.staffError));
+
 export async function flush() {
+  if (sending) return;
+  if (!('locks' in navigator)) return sendAll();
+  await navigator.locks.request('send', { ifAvailable: true }, (lock) => (lock ? sendAll() : undefined));
+}
+
+async function sendAll() {
   if (sending) return;
   clearTimeout(retry);
   let sent = false;
-  for (let job = store.jobs[0]; job; job = store.jobs[0]) {
-    sending = job;
-    const reply = await send(job.method, job.path, job.token, job.body ?? undefined);
+  for (let job = ready(); job; job = ready()) {
+    const { id } = job;
+    sending = id;
+    const reply = await send(job.method, job.path, job.staff ? store.staffToken : job.token, job.body ?? undefined);
     sending = null;
+    if (!reply.ok && job.staff && reply.status === 401) {
+      loseAccess(reply.message);
+      continue;
+    }
     if (!reply.ok && (reply.status === 0 || reply.status >= 500 || reply.status === 429)) {
       failures += 1;
+      const tries = job.tries + (reply.status === 500 ? 1 : 0);
+      const again = { ...job, tries: tries >= GIVE_WAY ? 0 : tries };
+      setJobs((jobs) => (tries >= GIVE_WAY ? [...jobs.filter((j) => j.id !== id), again] : jobs.map((j) => (j.id === id ? again : j))));
       retry = setTimeout(flush, Math.min(60_000, 2000 * 2 ** Math.min(failures, 5)) * (0.7 + Math.random() * 0.6));
       break;
     }
     failures = 0;
     sent = true;
-    const done = job;
-    store.jobs = store.jobs.filter((j) => j !== done);
-    save('jobs', store.jobs);
-    if (!reply.ok) {
-      store.problems = [...store.problems.filter((p) => p.key !== done.key), { key: done.key, code: reply.code, message: reply.message }].slice(-20);
+    if (reply.ok) landed = [...landed, job];
+    else {
+      store.problems = [...store.problems.filter((p) => p.key !== job.key), { key: job.key, code: reply.code, message: reply.message, ...(job.label ? { label: job.label } : {}) }].slice(-20);
       save('problems', store.problems);
     }
+    setJobs((jobs) => jobs.filter((j) => j.id !== id));
+    changed();
   }
-  if (sent) await (onTeam() ? refreshStaff() : refresh());
+  if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
   changed();
 }
 
@@ -212,15 +275,15 @@ export function saveProfile(name: string, phone: string) {
   save('profile', store.profile);
   changed();
 }
-export const profileJob = (): Job => ({
+export const profileJob = (): NewJob => ({
   key: `me:${store.profile.id}`, method: 'PUT', path: '/me', token: store.profile.token,
   body: { id: store.profile.id, name: store.profile.name, phone: store.profile.phone },
 });
 
-export function helpSomeone() {
+export function helpGuest(guest: Pick<StaffGuest, 'id' | 'name' | 'phone'>) {
   store.own ??= store.profile;
   save('own-profile', store.own);
-  swapTo({ id: uuid(), token: secret(), name: '', phone: '' });
+  swapTo({ id: guest.id, token: `${store.staffToken}.${guest.id}`, name: guest.name, phone: guest.phone });
 }
 export function stopHelping() {
   if (!store.own) return;
@@ -235,7 +298,8 @@ function swapTo(profile: Profile) {
   store.here = null;
   save('here', null);
   lastGuest = '';
-  if (store.guest) store.guest = { ...store.guest, me: null, orders: [], care: [] };
+  if (server.guest) server.guest = { ...server.guest, me: null, orders: [], care: [] };
+  compose();
   changed();
   void refresh();
 }
@@ -254,7 +318,9 @@ export function setStaffToken(token: string) {
   store.staffToken = token;
   store.staffError = '';
   save('staff-token', token);
+  void navigator.storage?.persist?.().catch(() => undefined);
   changed();
+  void flush();
 }
 
 let poll: ReturnType<typeof setTimeout> | undefined;
@@ -265,7 +331,7 @@ export async function tickNow() {
     if (store.jobs.length && !sending) void flush();
   }
   const waiting = onTeam() || store.guest?.orders.some((o) => (o.status === 'checking' || o.status === 'unpaid') || (o.kind === 'food' && o.status === 'paid' && o.stage !== 'delivered'));
-  const base = store.offline ? 15_000 : waiting ? 8000 : 25_000;
+  const base = store.offline || !(onTeam() ? store.staff : store.guest) ? 5000 : waiting ? 8000 : 25_000;
   clearTimeout(poll);
   poll = setTimeout(tickNow, base * (0.85 + Math.random() * 0.3));
 }
@@ -275,6 +341,12 @@ export function start() {
   addEventListener('offline', () => setOffline(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void tickNow(); });
   addEventListener('hashchange', () => { scrollTo(0, 0); changed(); void tickNow(); });
+  addEventListener('storage', (e) => {
+    if (e.key !== 'jobs') return;
+    store.jobs = load<Job[]>('jobs') ?? [];
+    compose();
+    changed();
+  });
   void flush();
   void tickNow();
 }

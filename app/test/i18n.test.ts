@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
+import { rwTeam } from '../web/src/rw-team.ts';
 import { rw } from '../web/src/rw.ts';
 
-const read = (dir: string) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== 'rw.ts').map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
+const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx']);
+const read = (dir: string, guestOnly = false) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/^rw/.test(f) && !(guestOnly && TEAM.has(f))).map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
 
-function phrases(): string[] {
-  const web = read('web/src');
+function phrases(guestOnly = false): string[] {
+  const web = read('web/src', guestOnly);
   const server = read('server');
   const found = new Set<string>();
   const add = (re: RegExp, text: string) => { for (const m of text.matchAll(re)) if (m[1] && /[A-Za-z]{2}/.test(m[1])) found.add(m[1].replace(/\\'/g, "'")); };
@@ -29,10 +31,11 @@ function phrases(): string[] {
 }
 
 test('every phrase on screen has Kinyarwanda', () => {
-  expect(phrases().filter((p) => !(p in rw))).toEqual([]);
+  expect(phrases().filter((p) => !(p in rw || p in rwTeam))).toEqual([]);
+  expect(phrases(true).filter((p) => !(p in rw))).toEqual([]);
 });
 
 test('translations keep their blanks', () => {
   const blanks = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().join();
-  expect(Object.entries(rw).filter(([en, text]) => blanks(en) !== blanks(text)).map(([en]) => en)).toEqual([]);
+  expect(Object.entries({ ...rw, ...rwTeam }).filter(([en, text]) => blanks(en) !== blanks(text)).map(([en]) => en)).toEqual([]);
 });

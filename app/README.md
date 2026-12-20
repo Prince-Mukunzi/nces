@@ -46,6 +46,8 @@ Keep these files out of the repository. Try each button on a real phone before t
 - Team: Team, Give someone access. Choose roles and shifts.
 - Event: check dates, times, MoMo code and account name.
 
+- People without a smartphone: volunteers, the desk and admins can add them under Guests, Add a person. A phone number is not needed. The same page orders, books and prints a pass for them.
+
 ## After the event
 
 Download the reports, then delete personal data:

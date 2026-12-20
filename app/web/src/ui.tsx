@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { dateLabel, clockLabel } from '../../shared/time.ts';
 import { lang, setLang, t } from './i18n.ts';
+import { Glyph, Icon, type IconName } from './icons.tsx';
 import { changed, store } from './store.ts';
 
 export const rwf = (n: number) => `${n.toLocaleString('en-US')} RWF`;
@@ -9,27 +10,15 @@ export const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export const go = (path: string) => { location.hash = path; };
 export const buzz = () => { try { navigator.vibrate?.(25); } catch { /* some browsers block vibration until a tap */ } };
 
-const Svg = ({ w, h, children }: { w: number; h: number; children: ComponentChildren }) => (
-  <svg class="line" aria-hidden="true" width={w} height={h} viewBox={`0 0 ${w} ${h}`}>{children}</svg>
-);
-
 export const icons = {
-  food: <Svg w={46} h={44}><path d="M4 22h38a19 19 0 0 1-38 0z" fill="#fff" /><path d="M15 14c-3-4 3-6 0-10M24 14c-3-4 3-6 0-10M33 14c-3-4 3-6 0-10" fill="none" /></Svg>,
-  tent: <Svg w={50} h={44}><path d="M3 40L25 6l22 34z" fill="#fff" /><path d="M17 40l8-17 8 17z" fill="#111" /></Svg>,
-  igitaka: <Svg w={50} h={44}><path d="M25 4v36M15 40h20" fill="none" /><path d="M3 22C5 10 14 5 25 5s20 5 22 17z" fill="#fff" /><path d="M17 22c0-9 4-15 8-17 4 2 8 8 8 17z" fill="#b8cee9" /></Svg>,
-  room: <Svg w={52} h={44}><path d="M4 8v32M48 40V28a6 6 0 0 0-6-6H4v12h44" fill="#fff" /><rect x="9" y="14" width="14" height="8" rx="3" fill="#f7e44d" /></Svg>,
-  care: <Svg w={52} h={44}><path d="M7 4h24a4 4 0 0 1 4 4v12a4 4 0 0 1-4 4H17l-7 7v-7H7a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#b8cee9" /><path d="M24 17h21a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-2v6l-7-6H24a4 4 0 0 1-4-4V21a4 4 0 0 1 4-4z" fill="#f7e44d" /></Svg>,
-  plate: <Svg w={48} h={48}><circle cx="24" cy="24" r="21" fill="#fff" /><circle cx="24" cy="24" r="12" fill="#b8cee9" /><path d="M17 26c4-6 9-6 14-2" fill="none" /></Svg>,
-  cup: <Svg w={48} h={48}><path d="M8 16h26v14a11 11 0 0 1-11 11h-4A11 11 0 0 1 8 30z" fill="#f7e44d" /><path d="M34 20h4a5 5 0 0 1 0 11h-4M16 10c-2-3 2-4 0-7M25 10c-2-3 2-4 0-7" fill="none" /></Svg>,
-  map: <Svg w={46} h={44}><path d="M3 10l13-6 14 6 13-6v30l-13 6-14-6-13 6z" fill="#fff" /><path d="M16 4v30M30 10v30" /><circle cx="23" cy="20" r="4" fill="#b8cee9" /></Svg>,
-  hall: <Svg w={50} h={44}><path d="M4 40V18L25 5l21 13v22z" fill="#fff" /><path d="M19 40V27h12v13z" fill="#111" /></Svg>,
-  desk: <Svg w={50} h={44}><path d="M4 20h42v20H4z" fill="#fff" /><circle cx="25" cy="9" r="6" fill="#f7e44d" /></Svg>,
-  bottle: <Svg w={48} h={48}><path d="M19 4h10v8l4 6v24a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3V18l4-6z" fill="#fff" /><path d="M15 25h18v12H15z" fill="#b8cee9" /></Svg>,
+  food: <Glyph name="food" />, tent: <Glyph name="tent" />, igitaka: <Glyph name="igitaka" />, room: <Glyph name="room" />, care: <Glyph name="talk" />,
+  plate: <Glyph name="food" />, cup: <Glyph name="cup" />, bottle: <Glyph name="bottle" />, map: <Glyph name="map" />, hall: <Glyph name="hall" />, desk: <Glyph name="desk" />,
 };
 
 export const dishIcon = (name: string) => (/water|juice|bottle|amazi|umutobe/i.test(name) ? icons.bottle : /^hot|tea|coffee|drink$/i.test(name) && !/snack/i.test(name) ? icons.cup : icons.plate);
 
-export const Chevron = () => <svg aria-hidden="true" width="12" height="20" viewBox="0 0 12 20"><path d="M2 2l8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>;
+export const Chevron = () => <Icon name="next" />;
+export const Phone = ({ number }: { number: string }) => (number ? <a class="tel" href={`tel:${number}`}><Icon name="call" size={18} />{number}</a> : <small class="tel">{t('No phone')}</small>);
 
 export const when = (iso: string) => {
   const ms = new Date(iso).getTime();
@@ -72,7 +61,7 @@ export function Select({ label, hint, groups, value, onPick }: { label: string; 
   return (
     <div class="select" onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }}>
       <button type="button" class="select-top" ref={trigger} aria-expanded={open} aria-label={`${label}: ${chosen?.label ?? hint}`} onClick={() => setOpen(!open)}>
-        <span class="grow">{chosen?.label ?? hint}</span><svg aria-hidden="true" width="20" height="12" viewBox="0 0 20 12"><path d="M2 2l8 8 8-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        <span class="grow">{chosen?.label ?? hint}</span><Icon name="down" />
       </button>
       {open && <div class="select-list" ref={panel} role="group" aria-label={label}>
         {full.map((g, i) => <div key={g.title ?? i}>
@@ -208,3 +197,15 @@ export async function shrink(file: File, longest = 1100, limit = 350_000): Promi
     URL.revokeObjectURL(url);
   }
 }
+
+export type EmptyProps = { icon: IconName; title: string; text?: string; children?: ComponentChildren };
+export const Empty = ({ icon, title, text, children }: EmptyProps) => (
+  <div class="empty"><span class="empty-icon"><Icon name={icon} size={34} /></span><b>{title}</b>{text && <p>{text}</p>}{children}</div>
+);
+
+export const Skeleton = ({ rows = 5, tiles = 0 }: { rows?: number; tiles?: number }) => (
+  <div class="skeleton" role="status" aria-label={t('One moment…')}>
+    {tiles > 0 && <div class="bones-tiles">{Array.from({ length: tiles }, (_, i) => <i key={i} />)}</div>}
+    {Array.from({ length: rows }, (_, i) => <div class="bones" key={i}><i class="bone-icon" /><span><i /><i /></span></div>)}
+  </div>
+);

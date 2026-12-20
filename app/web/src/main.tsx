@@ -6,7 +6,7 @@ import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
 import { Register } from './register.tsx';
 import { isNew, setHere, start, stopHelping, useStore } from './store.ts';
-import { Button, go, Offline } from './ui.tsx';
+import { Button, go, Offline, Skeleton } from './ui.tsx';
 import { Welcome } from './welcome.tsx';
 
 const Team = lazy(() => import('./team.tsx').catch(() => {
@@ -37,8 +37,8 @@ function Guest({ page, arg }: { page: string; arg: string }) {
 
 function App() {
   useStore();
-  const [, page = '', arg = ''] = location.hash.split('/');
-  if (page === 'team' || page === 'join') return <Suspense fallback={<p class="body">{t('One moment…')}</p>}><Team section={page === 'join' ? 'join' : arg} invite={page === 'join' ? arg : ''} /></Suspense>;
+  const [, page = '', arg = '', item = ''] = location.hash.split('/');
+  if (page === 'team' || page === 'join') return <Suspense fallback={<div class="page body"><Skeleton /></div>}><Team section={page === 'join' ? 'join' : arg} item={item} invite={page === 'join' ? arg : ''} /></Suspense>;
   return <Guest page={page} arg={arg} />;
 }
 

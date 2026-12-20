@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { readTxid } from '../../shared/momo.ts';
+import { isWholeMessage, readTxid } from '../../shared/momo.ts';
 import { orderRef, slotsLabel } from '../../shared/time.ts';
 import type { Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
+import { Icon } from './icons.tsx';
 import { statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
 import { Button, buzz, go, Head, isApple, Rays, rwf, shrink } from './ui.tsx';
@@ -43,17 +44,13 @@ function Status({ order }: { order: Order }) {
   const { guest } = useStore();
   const good = order.status === 'paid';
   useEffect(() => { if (good) buzz(); }, [good]);
-  const [error, setError] = useState('');
   const title = good ? order.kind === 'food' ? t(order.stage === 'onway' ? 'On its way' : order.stage === 'delivered' ? 'Enjoy your meal' : order.stage === 'accepted' ? 'Being prepared' : 'Your order is in') : t('{place} is yours', { place: titleOf(order) })
     : order.status === 'checking' ? t('Checking your payment') : order.status === 'stuck' ? t('Your money is safe') : statusOf(order);
   const about = good ? order.kind !== 'food' ? t('Show your pass when you arrive.') : order.stage === 'delivered' ? '' : order.usher ? t('{name} is bringing it to {place}.', { name: order.usher, place: order.place }) : t('We’ll bring it to {place}.', { place: order.place })
     : order.status === 'checking' ? t('The desk is looking at it. You can close the app.')
     : order.status === 'stuck' ? t('Someone else took this one before your payment came. Come to the information desk for another place or your money back.')
     : order.status === 'expired' ? t('We couldn’t hold it any longer. If you already paid, send the proof now and we’ll sort it out.') : '';
-  const received = async () => {
-    const reply = await send('POST', `/orders/${order.id}/received`, store.profile.token);
-    if (reply.ok) { buzz(); await refresh(); } else setError(t(reply.message));
-  };
+  const received = () => { buzz(); enqueue({ key: `received:${order.id}`, method: 'POST', path: `/orders/${order.id}/received`, token: store.profile.token, body: null }); };
   return (
     <main class="full blue">
       <Rays tone={good ? 'yellow' : order.status === 'stuck' ? 'orange' : 'white'}>
@@ -71,7 +68,6 @@ function Status({ order }: { order: Order }) {
       </div>
       {order.status === 'expired' && <Proof order={order} />}
       {(order.status === 'expired' || order.status === 'cancelled') && <a class="btn main wide" href={REBOOK[order.kind] ?? '#/'}>{t('Choose again')}</a>}
-      {error && <p class="error" role="alert">{error}</p>}
       {good && order.kind === 'food' && (order.stage === 'accepted' || order.stage === 'onway') && <Button class="wide" onClick={received}>{t('I received it')}</Button>}
       {good && order.kind !== 'food' && <a class="btn main wide" href="#/pass">{t('Show my pass')}</a>}
       <a class="btn text" href="#/">{t('Back to home')}</a>
@@ -82,7 +78,6 @@ function Status({ order }: { order: Order }) {
 function Pay({ order }: { order: Order }) {
   const { guest } = useStore();
   const [copied, setCopied] = useState('');
-  const [error, setError] = useState('');
   useClock(15_000);
   const event = guest?.event;
   if (!event) return null;
@@ -92,10 +87,9 @@ function Pay({ order }: { order: Order }) {
   const copy = async (what: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied(''); }
   };
-  const cancel = async () => {
-    const reply = await send('DELETE', `/orders/${order.id}`, store.profile.token);
-    if (!reply.ok) return setError(t(reply.message));
-    await refresh();
+  const stopped = problem(`cancel:${order.id}`);
+  const cancel = () => {
+    enqueue({ key: `cancel:${order.id}`, method: 'DELETE', path: `/orders/${order.id}`, token: store.profile.token, body: null });
     go(REBOOK[order.kind] ?? '#/');
   };
   const copyRow = (key: string, label: string, value: string) => (
@@ -127,7 +121,7 @@ function Pay({ order }: { order: Order }) {
           <h2 class="row"><span class="num">2</span>{t('Show us you paid')}</h2>
           <Proof order={order} />
         </section>
-        {error && <p class="error" role="alert">{error}</p>}
+        {stopped && <p class="error" role="alert">{t(stopped.message)}</p>}
         {!order.confirmed && !queued(`proof:${order.id}`) && <Button kind="text" onClick={cancel}>{t('I don’t want this anymore')}</Button>}
       </main>
     </>
@@ -143,11 +137,12 @@ function Proof({ order }: { order: Order }) {
   const [image, setImage] = useState<string | null>(null);
   const [error, setError] = useState('');
   const txid = readTxid(text);
+  const whole = isWholeMessage(text);
 
   const submit = () => {
-    if (!image) return setError(t('Add the screenshot too.'));
     if (!txid) return setError(t('We can’t see a transaction ID. It’s the long number after TxId.'));
-    const saved = enqueue({ key, method: 'POST', path: '/proofs', token: store.profile.token, body: { id: uuid(), orderId: order.id, message: text.slice(0, 1500), image } });
+    if (!image && !whole) return setError(t('Paste the whole MoMo message, or add the screenshot too.'));
+    const saved = enqueue({ key, method: 'POST', path: '/proofs', token: store.profile.token, body: { id: uuid(), orderId: order.id, message: text.slice(0, 1500), image: whole ? null : image } });
     setError(saved ? '' : t('This phone is full, so keep this screen open until it sends.'));
     buzz();
   };
@@ -161,13 +156,14 @@ function Proof({ order }: { order: Order }) {
   if (waiting) return <p class="card" role="status"><b>{t(offline ? 'Saved. It sends when you have internet.' : 'Sending…')}</b></p>;
   return (
     <div class="stack">
-      <label class="btn light wide file">{image && <img src={image} alt="" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
-        <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
-      <label class="field"><span>{t('Transaction ID, or paste the whole MoMo message')}</span>
+      <label class="field"><span>{t('Paste the MoMo message')}</span>
         <textarea value={text} placeholder="TxId:12345678901*S*Your payment of…" onInput={(e) => { setText(e.currentTarget.value); setError(''); }} /></label>
-      {txid && <small>{t('Transaction ID')}: <b>{txid}</b></small>}
+      {txid && <small class="row"><Icon name={whole ? 'done' : 'alert'} size={20} /><span>{t('Transaction ID')}: <b>{txid}</b>{whole && <>. {t('That’s all we need.')}</>}</span></small>}
+      {!whole && <><p class="muted">{t('Can’t copy the message? Type the transaction ID and add a screenshot.')}</p>
+      <label class="btn light wide file">{image ? <img src={image} alt="" /> : <Icon name="picture" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
+        <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label></>}
       {(error || failed) && <p class="error" role="alert">{error || t(failed?.message ?? '')}</p>}
-      <Button class="wide" disabled={!text && !image} onClick={submit}>{t('Send my proof')}</Button>
+      <Button class="wide" disabled={!text.trim() && !image} onClick={submit}>{t('Send my proof')}</Button>
     </div>
   );
 }

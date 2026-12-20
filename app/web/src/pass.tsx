@@ -6,7 +6,7 @@ import { qrSquares } from './qr.ts';
 import { send, store, useStore } from './store.ts';
 import { Button, isApple } from './ui.tsx';
 
-const qrText = (me: Me) => `NTORA:${me.code}`;
+export const qrText = (me: Pick<Me, 'code'>) => `NTORA:${me.code}`;
 
 function facts(event: EventInfo, me: Me): [string, string][] {
   if (!me.registered) return [];
@@ -14,9 +14,10 @@ function facts(event: EventInfo, me: Me): [string, string][] {
   return [...(days ? [[t('Days'), days] satisfies [string, string]] : []), [t('People'), String(me.people)]];
 }
 
-function Qr({ text, label }: { text: string; label: string }) {
+export function Qr({ text, label, onReady }: { text: string; label: string; onReady?: () => void }) {
   const [squares, setSquares] = useState<boolean[][]>([]);
   useEffect(() => { void qrSquares(text).then(setSquares).catch(() => undefined); }, [text]);
+  useEffect(() => { if (squares.length) onReady?.(); }, [squares]);
   const path = squares.flatMap((line, y) => line.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('');
   return <svg class="qr-code" data-ready={!!path} role="img" aria-label={label} viewBox={`0 0 ${squares.length || 1} ${squares.length || 1}`} shape-rendering="crispEdges"><path d={path} /></svg>;
 }
