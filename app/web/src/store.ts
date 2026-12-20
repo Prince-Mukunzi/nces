@@ -324,20 +324,22 @@ export function setStaffToken(token: string) {
 }
 
 let poll: ReturnType<typeof setTimeout> | undefined;
+let misses = 0;
 export async function tickNow() {
   clearTimeout(poll);
   if (!document.hidden || !(onTeam() ? store.staff : store.guest)) {
     await (onTeam() ? refreshStaff() : refresh());
+    misses = store.offline ? misses + 1 : 0;
     if (store.jobs.length && !sending) void flush();
   }
   const waiting = onTeam() || store.guest?.orders.some((o) => (o.status === 'checking' || o.status === 'unpaid') || (o.kind === 'food' && o.status === 'paid' && o.stage !== 'delivered'));
-  const base = store.offline || !(onTeam() ? store.staff : store.guest) ? 5000 : waiting ? 8000 : 25_000;
+  const base = store.offline ? Math.min(60_000, 4000 * 2 ** Math.min(misses, 4)) : !(onTeam() ? store.staff : store.guest) ? 5000 : waiting ? 8000 : 25_000;
   clearTimeout(poll);
   poll = setTimeout(tickNow, base * (0.85 + Math.random() * 0.3));
 }
 
 export function start() {
-  addEventListener('online', () => { void flush(); void tickNow(); });
+  addEventListener('online', () => { misses = 0; void flush(); void tickNow(); });
   addEventListener('offline', () => setOffline(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void tickNow(); });
   addEventListener('hashchange', () => { scrollTo(0, 0); changed(); void tickNow(); });
