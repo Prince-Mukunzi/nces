@@ -427,4 +427,5 @@ export const rwTeam: Record<string, string> = {
   "{n} of {m} booked": "{n} kuri {m} byafashwe",
   "{n} shifts have no volunteer": "Ibyiciro {n} nta mukorerabushake bifite",
   "{n}% of this shift is done": "{n}% by’aya masaha birarangiye",
+  "You’re already signed in as {name}.": "Usanzwe winjiye nka {name}.",
 };

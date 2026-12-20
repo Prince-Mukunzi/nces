@@ -83,7 +83,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; publicUrl: string 
       await db.query('update staff set token_hash = $2, invite_hash = null, pin_hash = null, pin_tries = 0 where id = $1', [person.id, hash(token)]);
       return 'ok';
     });
-    if (joined === 'dead') throw new Fail(410, 'used', 'This link no longer works. Ask an admin for a new one.');
+    if (joined === 'dead') throw new Fail(410, 'used', 'This link was already used or replaced. Each link works once. Ask an admin for a new one.');
     if (joined === 'wrong') throw new Fail(401, 'pin', 'That PIN is not right.');
     return { token };
   });

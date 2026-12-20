@@ -230,7 +230,7 @@ export const rw: Record<string, string> = {
   "This is closed at the moment.": "Ibi birafunze ubu.",
   "This is no longer held. Make a new booking.": "Uyu mwanya ntukibikiwe. Ongera ufate undi.",
   "This is the only admin. Give someone else admin access first, and have them open their link.": "Uyu ni we muyobozi wenyine. Banza uhe undi ubwo burenganzira, kandi abanze afungure link ye.",
-  "This link no longer works. Ask an admin for a new one.": "Iyi link ntigikora. Saba umuyobozi indi nshya.",
+  "This link was already used or replaced. Each link works once. Ask an admin for a new one.": "Iyi link yarakoreshejwe cyangwa yarasimbuwe. Buri link ikora rimwe gusa. Saba umuyobozi indi nshya.",
   "This phone already has bookings of its own.": "Iyi telefoni isanzwe ifite ibyo yafashe.",
   "This phone could not be recognised.": "Iyi telefoni ntiyamenyekanye.",
   "This phone is full, so keep this screen open until it sends.": "Iyi telefoni yuzuye, ntufunge hano bitaroherezwa.",

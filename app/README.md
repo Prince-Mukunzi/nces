@@ -15,7 +15,7 @@ npm run cli -- admin "Full Name" 078XXXXXXX
 npm start
 ```
 
-The last `cli` command prints the first admin's link and PIN. It works once, on one phone. Run it again if the phone is lost. After that, the team screens are at `/#/team`, or through **Open the team screens** on the home page.
+The last `cli` command prints the first admin's link and PIN. It works once, on one phone. If a phone is lost or someone is locked out, run `npm run cli -- link "Full Name"` to print a new link for the same person. After that, the team screens are at `/#/team`, or through **Open the team screens** on the home page.
 
 Database changes run by themselves when the server starts.
 

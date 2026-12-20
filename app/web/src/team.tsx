@@ -59,6 +59,8 @@ export default function Team({ section, item, invite }: { section: string; item:
 }
 
 function Join({ invite }: { invite: string }) {
+  const { staff, staffToken, staffError } = useStore();
+  const me = staffToken && !staffError ? staff?.me : undefined;
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const submit = async (e: Event) => {
@@ -72,10 +74,11 @@ function Join({ invite }: { invite: string }) {
   return (
     <main class="full blue">
       <LangSwitch /><h1>{t('Welcome to the team')}</h1><p>{t('Enter the PIN that came with your link. You only do this once on this phone.')}</p>
+      {me && <div class="card stack wide"><p><b>{t('You’re already signed in as {name}.', { name: me.name })}</b></p><a class="btn main" href="#/team">{t('Open the team screens')}</a></div>}
       <form class="form wide" onSubmit={submit} noValidate>
         <Field label="PIN" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin} onValue={setPin} />
         {error && <p class="error" role="alert">{error}</p>}
-        <Button type="submit">{t('Start')}</Button>
+        <Button kind={me ? 'light' : 'main'} type="submit">{t('Start')}</Button>
       </form>
     </main>
   );
