@@ -18,6 +18,8 @@ export function readAmount(text: string): number | null {
   return digits ? Number(digits) : null;
 }
 
+export const isWholeMessage = (text: string) => ID.test(text) && readAmount(text) !== null;
+
 export function readReceipts(paste: string): Receipt[] {
   const blocks = paste
     .replace(/\r\n/g, '\n')

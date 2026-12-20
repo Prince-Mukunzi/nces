@@ -174,7 +174,7 @@ test('paid food goes to one volunteer, then delivered, and the guest can tap rec
   const body = await foodOrder(token, 'Chicken', 1);
   await call(token, 'POST', '/orders', body);
   expect((await staffState(a.token)).orders).toHaveLength(0);
-  await call(money.token, 'POST', `/staff/orders/${body.id}/cash`, { id: uuid(), amount: 10000 });
+  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
   expect((await staffState(a.token)).orders[0]).toMatchObject({ place: 'T07', stage: 'new' });
   const both = await Promise.all([a, b].map((u) => call(u.token, 'POST', `/staff/orders/${body.id}/stage`, { stage: 'accepted' })));
   expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
@@ -191,7 +191,7 @@ test('volunteers see new orders only during their shift, and no phone list', asy
   const token = await guest();
   const body = await foodOrder(token, 'Chicken', 1);
   await call(token, 'POST', '/orders', body);
-  await call(admin.token, 'POST', `/staff/orders/${body.id}/cash`, { id: uuid(), amount: 10000 });
+  await call(admin.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
   await pool.query(`update event set first_day = (now() at time zone 'Africa/Kigali')::date, day_starts = '00:00', shift_hours = 24, shifts = 2`);
   await pool.query(`update staff set shifts = '{2}' where id = $1`, [usher.id]);
   expect((await staffState(usher.token)).orders).toHaveLength(0);
@@ -214,12 +214,14 @@ test('pastors plan a meeting; admin can reassign without seeing who asked', asyn
   expect((await staffState(ben.token)).care[0]?.note).toBe('secret note');
 });
 
-test('both the screenshot and the transaction ID are required', async () => {
+test('the whole MoMo message is enough proof, a bare number needs the screenshot', async () => {
   const token = await guest();
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000010' })).status).toBe(400);
+  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000010' })).body['code']).toBe('no_image');
   expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '', image: JPEG })).body['code']).toBe('no_txid');
+  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: paid('900000010', 10000) })).status).toBe(200);
+  expect((await order(token))?.status).toBe('checking');
 });
 
 test('registration is saved and every report runs', async () => {
@@ -229,7 +231,7 @@ test('registration is saved and every report runs', async () => {
   expect((await state(token)).me).toMatchObject({ registered: true, people: 4, shifts: [1, 3] });
   const tent = await tentOrder(token);
   await call(token, 'POST', '/orders', tent);
-  await call(admin.token, 'POST', `/staff/orders/${tent.id}/cash`, { id: uuid(), amount: 10000 });
+  await call(admin.token, 'POST', `/staff/orders/${tent.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
   await call(admin.token, 'PUT', `/staff/log/${uuid()}`, { kind: 'lost', item: 'Keys', detail: '', foundAt: 'T02', owner: '', returned: false });
   for (const name of ['attendance', 'bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk']) {
     const reply = await call(admin.token, 'GET', `/staff/reports/${name}`);
@@ -252,4 +254,88 @@ test('booked places cannot be removed and bookings follow a guest to a new phone
   expect((await call(fresh, 'POST', '/recover', { phone: me?.phone, code: me?.code })).status).toBe(200);
   expect((await state(fresh)).orders).toHaveLength(1);
   expect((await state(token)).me).toBeNull();
+});
+
+const person = { name: 'No Phone', phone: '', church: 'Ntora', gender: 'male', ageGroup: 'adult', party: 'individual', people: 1, emergency: '', shifts: [], days: [0], arrived: true };
+
+test('the team can add people without phones and order for them', async () => {
+  const [usher, other, admin] = [await member('usher'), await member('usher'), await member('admin')];
+  const ids = [uuid(), uuid(), uuid(), uuid(), uuid(), uuid(), uuid(), uuid()];
+  for (const id of ids) expect((await call(usher.token, 'PUT', `/staff/guests/${id}`, person)).status).toBe(200);
+  const first = ids[0] ?? '';
+  expect((await call(usher.token, 'PUT', `/staff/guests/${first}`, person)).status).toBe(200);
+  expect((await staffState(admin.token)).guests).toHaveLength(8);
+  expect((await staffState(admin.token)).guests[0]).toMatchObject({ phone: '', arrived: true, registered: true, addedBy: 'Staff usher' });
+  expect((await call(other.token, 'PUT', `/staff/guests/${first}`, person)).status).toBe(403);
+  expect((await call(usher.token, 'PUT', `/staff/guests/${uuid()}`, { ...person, phone: '07812' })).body['code']).toBe('phone');
+
+  for (const [index, id] of ids.entries()) {
+    const helper = `${usher.token}.${id}`;
+    expect((await call(helper, 'PUT', '/me', { id, name: 'No Phone', phone: '' })).status).toBe(200);
+    expect((await call(helper, 'POST', '/orders', await tentOrder(helper, [0, 2], 10000, index))).status).toBe(200);
+  }
+  expect((await staffState(admin.token)).orders).toHaveLength(8);
+  expect((await call(admin.token, 'DELETE', `/staff/guests/${first}`)).body['code']).toBe('in_use');
+  expect((await call(`${'q'.repeat(32)}.${first}`, 'GET', '/state')).status).toBe(401);
+  expect((await call(`${(await member('care')).token}.${first}`, 'GET', '/state')).status).toBe(401);
+});
+
+test('a volunteer helping someone does not see their phone number', async () => {
+  const [usher, money] = [await member('usher'), await member('money')];
+  await guest('Private Person');
+  const id = (await staffState(money.token)).guests[0]?.id ?? '';
+  expect((await state(`${usher.token}.${id}`)).me?.phone).toBe('');
+  expect((await state(`${money.token}.${id}`)).me?.phone).toMatch(/^\+250/);
+  await call(`${usher.token}.${id}`, 'PUT', '/me', { id, name: 'Private Person', phone: '' });
+  expect((await staffState(money.token)).guests[0]?.phone).toMatch(/^\+250/);
+});
+
+test('loose money can be attached to an order, once, and an approval can be undone', async () => {
+  const money = await member('money');
+  const [a, b] = [await guest('One'), await guest('Two')];
+  const [first, second] = [await tentOrder(a), await tentOrder(b, [0, 2], 10000, 1)];
+  await call(a, 'POST', '/orders', first);
+  await call(b, 'POST', '/orders', second);
+  await call(money.token, 'POST', '/staff/receipts', { text: sms('700000001', 10000) });
+  const attach = { id: uuid(), method: 'momo', amount: 10000, txid: '700000001' };
+  expect((await call(money.token, 'POST', `/staff/orders/${first.id}/payment`, attach)).status).toBe(200);
+  expect((await call(money.token, 'POST', `/staff/orders/${first.id}/payment`, attach)).status).toBe(200);
+  expect((await order(a))?.status).toBe('paid');
+  expect((await staffState(money.token)).receipts).toEqual([]);
+  expect((await call(money.token, 'POST', `/staff/orders/${second.id}/payment`, { ...attach, id: uuid() })).body['code']).toBe('txid_used');
+
+  const payment = (await staffState(money.token)).payments[0];
+  expect(payment).toMatchObject({ status: 'confirmed', amount: 10000, checkedBy: 'Staff money' });
+  expect((await call(money.token, 'POST', `/staff/payments/${payment?.id}/undo`)).status).toBe(200);
+  expect((await order(a))?.status).toBe('checking');
+  expect((await staffState(money.token)).receipts).toHaveLength(1);
+  await call(money.token, 'POST', `/staff/payments/${payment?.id}/reject`, { reason: 'This is for a different order' });
+  expect((await call(money.token, 'POST', `/staff/orders/${second.id}/payment`, { ...attach, id: uuid() })).status).toBe(200);
+  expect([(await order(a))?.status, (await order(b))?.status]).toEqual(['unpaid', 'paid']);
+});
+
+test('recording money the guest already sent proof for approves that proof', async () => {
+  const money = await member('money');
+  const token = await guest();
+  const body = await tentOrder(token);
+  await call(token, 'POST', '/orders', body);
+  await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: paid('700000002', 10000) });
+  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'momo', amount: 10000, txid: '700000002' });
+  expect((await staffState(money.token)).payments.map((p) => p.status)).toEqual(['confirmed']);
+  await pool.query(`update orders set stage = 'in'`);
+  const id = (await staffState(money.token)).payments[0]?.id;
+  expect((await call(money.token, 'POST', `/staff/payments/${id}/undo`)).body['code']).toBe('late');
+});
+
+test('putting a dish back on the menu does not undo stock sold meanwhile', async () => {
+  const admin = await member('admin');
+  const token = await guest();
+  const dish = (await state(token)).dishes.find((d) => d.name === 'Beef');
+  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Beef', detail: '', price: 10000, stock: 5, open: true });
+  await call(token, 'POST', '/orders', await foodOrder(token, 'Beef', 2));
+  const beef = async () => (await state(token)).dishes.find((d) => d.name === 'Beef');
+  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Beef', detail: 'Spicy', price: 10000, open: true });
+  expect(await beef()).toMatchObject({ stock: 3, detail: 'Spicy' });
+  await call(admin.token, 'POST', `/staff/dishes/${dish?.id}/open`, { open: false });
+  expect(await beef()).toMatchObject({ stock: 3, open: false });
 });

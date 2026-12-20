@@ -94,8 +94,9 @@ export type GuestState = {
   wallets: WalletKind[];
 };
 
-export type StaffGuest = { id: string; name: string; phone: string; code: string; church: string; people: number; arrived: boolean; registered: boolean; stays: { orderId: string; label: string; stage: Stage }[] };
+export type StaffGuest = Me & { id: string; addedBy: string; createdAt: string; stays: { orderId: string; label: string; stage: Stage }[] };
 export type StaffOrder = Order & { guestId: string; guest: string; phone: string; code: string; usherId: string | null };
+export type PaymentStatus = 'checking' | 'confirmed' | 'rejected';
 export type StaffPayment = {
   id: string;
   orderId: string;
@@ -105,6 +106,12 @@ export type StaffPayment = {
   what: string;
   total: number;
   confirmed: number;
+  method: 'momo' | 'cash';
+  status: PaymentStatus;
+  amount: number | null;
+  reason: string;
+  checkedBy: string;
+  checkedAt: string | null;
   txid: string | null;
   message: string;
   hasImage: boolean;

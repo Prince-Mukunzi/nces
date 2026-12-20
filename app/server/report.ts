@@ -12,8 +12,12 @@ const at = (value: string | Date | null) => {
   const ms = new Date(value).getTime();
   return `${dateLabel(ms)} ${clockLabel(ms)}`;
 };
+const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const yes = (value: boolean) => (value ? 'Yes' : 'No');
 const minutes = (from: string | Date, to: string | Date) => (new Date(to).getTime() - new Date(from).getTime()) / 60_000;
+
+const ORDER = { unpaid: 'Waiting for payment', checking: 'Payment being checked', paid: 'Paid', stuck: 'Needs help', expired: 'Not paid in time', cancelled: 'Cancelled' };
+const PAYMENT: Record<string, string> = { confirmed: 'Approved', rejected: 'Rejected', checking: 'Waiting' };
 
 export async function report(db: Db, name: ReportName): Promise<Report[]> {
   const event = await readEvent(db);
@@ -38,14 +42,14 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
         ...group('Church', churches.map((c) => [c, (g) => g.church === c])),
       ] },
       { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Emergency contact', 'Days', 'Shifts', 'Arrived'],
-        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, g.gender, g.age_group, g.party, g.people, g.emergency, g.days.map((d) => dayName(event, d)).join(', '), g.shifts.join(', '), at(g.arrived_at)]) },
+        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, capital(g.gender), capital(g.age_group), capital(g.party), g.people, g.emergency, g.days.map((d) => dayName(event, d)).join(', '), g.shifts.join(', '), at(g.arrived_at)]) },
     ];
   }
 
   if (name === 'bookings' || name === 'rooms') {
     const orders = await readOrders(db, name === 'rooms' ? `o.kind = 'room'` : isStay);
     return [{ title: name === 'rooms' ? 'Room enquiry log' : 'Booking records', columns: ['Order', 'Asked', 'Type', 'Location', 'When', 'Payer', 'Phone', 'Amount', 'Received', 'Status', 'Stage'],
-      rows: orders.map((o) => [orderRef(o.number), at(o.createdAt), o.kind, o.unitName ?? '', o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.total, o.confirmed, o.status, o.stage === 'in' ? 'checked in' : o.stage === 'out' ? 'finished' : 'not arrived']) }];
+      rows: orders.map((o) => [orderRef(o.number), at(o.createdAt), capital(o.kind), o.unitName ?? '', o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.total, o.confirmed, ORDER[o.status], o.stage === 'in' ? 'Checked in' : o.stage === 'out' ? 'Finished' : 'Not arrived']) }];
   }
 
   if (name === 'allocation') {
@@ -53,7 +57,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     return [{ title: 'Retreat allocation list', columns: ['Location', 'Type', 'Direction', 'When', 'Guest', 'Phone', 'ID', 'Checked in'],
       rows: units.filter((u) => u.kind !== 'desk' && u.kind !== 'hall').flatMap((u) => {
         const here = orders.filter((o) => o.unitId === u.id).sort((a, b) => (a.slots?.[0] ?? 0) - (b.slots?.[0] ?? 0));
-        return here.length ? here.map((o) => [u.name, u.label || u.kind, u.direction, o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.code, yes(o.stage !== 'new')]) : [[u.name, u.label || u.kind, u.direction, 'Free', '', '', '', '']];
+        return here.length ? here.map((o) => [u.name, u.label || capital(u.kind), u.direction, o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.code, yes(o.stage !== 'new')]) : [[u.name, u.label || capital(u.kind), u.direction, 'Free', '', '', '', '']];
       }) }];
   }
 
@@ -64,7 +68,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     for (const o of paid) {
       const day = dateLabel(new Date(o.paidAt ?? o.createdAt).getTime());
       if (o.kind === 'food') for (const l of o.lines) add(`Item\u0000${l.name}`, l.qty, l.qty * l.price);
-      else add(`Item\u0000${o.kind}`, 1, o.total);
+      else add(`Item\u0000${capital(o.kind)}`, 1, o.total);
       add(`Location\u0000${o.place}`, 1, o.total);
       add(`Day\u0000${day}`, 1, o.total);
     }
@@ -81,7 +85,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     return [
       { title: 'Payment totals', columns: ['Status', 'Payments', 'Amount (RWF)'], rows: [['Approved', ...count('confirmed')], ['Rejected', ...count('rejected')], ['Waiting', ...count('checking')]] },
       { title: 'Payments', columns: ['Order', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
-        rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method, p.txid ?? '', p.total, p.amount ?? '', p.status, p.reason, p.by ?? '', yes(p.image)]) },
+        rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
       { title: 'Money without an order', columns: ['Transaction ID', 'Amount (RWF)', 'From', 'Added'], rows: loose.map((r) => [r.txid, r.amount, r.sender, at(r.created_at)]) },
     ];
   }

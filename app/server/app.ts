@@ -6,10 +6,11 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { cleanPhone, readTxid } from '../shared/momo.ts';
+import { cleanPhone, isWholeMessage, readTxid } from '../shared/momo.ts';
 import type { GuestState, Me } from '../shared/types.ts';
-import { Fail, limiter, newCode, readJpeg, secretOf } from './auth.ts';
+import { Fail, helperOf, limiter, newCode, readJpeg, secretOf } from './auth.ts';
 import { codeOf, one, tx, type Db } from './db.ts';
+import { phoneOrNone, registrationInput, saveRegistration } from './guests.ts';
 import { cancelOrder, createOrder, submitProof } from './orders.ts';
 import { readCare, readDishes, readEvent, readOrders, readUnits } from './read.ts';
 import { staffRoutes } from './staff.ts';
@@ -28,15 +29,8 @@ const orderInput = z.discriminatedUnion('kind', [
   z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), unitId: id, slots, total: z.int().min(0) }),
 ]);
 const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
-const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg });
+const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
 const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id, note: z.string().trim().max(400) });
-const registrationInput = z.object({
-  church: z.string().trim().max(80), gender: z.enum(['', 'female', 'male']), ageGroup: z.enum(['', 'child', 'youth', 'adult']),
-  party: z.enum(['individual', 'family', 'group']), people: z.int().min(1).max(200), emergency: z.string().trim().max(80),
-  shifts: z.array(z.int().min(1).max(48)).max(48).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
-  days: z.array(z.int().min(0).max(13)).max(14).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
-});
-
 export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string; wallets?: WalletKeys }) {
   const wallets = options.wallets ?? {};
   const app = Fastify({ logger: options.logger ? { level: 'info', redact: ['req.headers.authorization'] } : false, bodyLimit: 1_200_000, trustProxy: true });
@@ -71,7 +65,19 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     return reply.status(status).send({ code: status === 413 ? 'too_big' : 'server', message: 'That did not go through. Try again.' });
   });
 
+  async function helped(db: Db, request: FastifyRequest) {
+    const helper = helperOf(request);
+    if (!helper) return null;
+    const person = await one<{ id: string; roles: string[] }>(db, `select id, roles from staff where token_hash = $1 and active and not gone and roles && '{usher,money,admin}'`, [helper.staff]);
+    if (!person) throw new Fail(401, 'no_access', 'Your access is off. Ask an admin for a new link.');
+    if (!await one(db, 'select 1 from guests where id = $1', [helper.guestId])) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
+    if (request.method !== 'GET') await db.query('insert into audit (staff_id, action, detail) values ($1, $2, $3)', [person.id, 'helped', { guest: helper.guestId, did: `${request.method} ${request.url}` }]);
+    return { guestId: helper.guestId, seesPhones: person.roles.some((role) => role === 'money' || role === 'admin') };
+  }
+
   async function guestId(db: Db, request: FastifyRequest): Promise<string> {
+    const helping = await helped(db, request);
+    if (helping) return helping.guestId;
     const secret = secretOf(request);
     if (!secret) throw new Fail(401, 'no_guest', 'Tell us your name first.');
     perGuest(secret);
@@ -87,10 +93,12 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
 
   app.get('/api/state', async (request): Promise<GuestState> => {
     const secret = secretOf(request);
-    const guest = secret
+    const helping = await helped(pool, request);
+    const guest = secret || helping
       ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
-          arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1`, [secret])
+          arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1 or id = $2`, [secret, helping?.guestId ?? null])
       : undefined;
+    if (guest && helping && !helping.seesPhones) Object.assign(guest, { phone: '', emergency: '' });
     const [event, dishes, units, orders, care] = await Promise.all([
       readEvent(pool), readDishes(pool), readUnits(pool),
       guest ? readOrders(pool, 'o.guest_id = $1', [guest.id]) : [],
@@ -126,6 +134,12 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   });
 
   app.put('/api/me', async (request) => {
+    const helping = await helped(pool, request);
+    if (helping) {
+      const { name, phone } = profileInput.parse(request.body);
+      await pool.query(`update guests set name = $2, phone = case when $3 = '' then phone else $3 end where id = $1`, [helping.guestId, name, phoneOrNone(phone)]);
+      return { ok: true };
+    }
     const secret = secretOf(request);
     if (!secret) throw new Fail(401, 'no_guest', 'This phone could not be recognised.');
     perGuest(secret);
@@ -145,8 +159,7 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   app.put('/api/registration', async (request) => {
     const body = registrationInput.parse(request.body);
     const guest = await guestId(pool, request);
-    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8, days = $9,
-      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts, body.days]);
+    await saveRegistration(pool, guest, body);
     return { ok: true };
   });
 
@@ -197,7 +210,8 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const body = proofInput.parse(request.body);
     const txid = readTxid(body.message);
     if (!txid) throw new Fail(400, 'no_txid', 'We could not find a transaction ID in that. Paste the whole MoMo message.');
-    const image = readJpeg(body.image);
+    if (!body.image && !isWholeMessage(body.message)) throw new Fail(400, 'no_image', 'Paste the whole MoMo message, or add the screenshot too.');
+    const image = body.image ? readJpeg(body.image) : null;
     await tx(pool, async (db) => submitProof(db, await guestId(db, request), { id: body.id, orderId: body.orderId, txid, message: body.message, image }));
     return { ok: true };
   });

@@ -50,6 +50,11 @@ export const secretOf = (request: FastifyRequest) => {
   return token ? hash(token) : null;
 };
 
+export const helperOf = (request: FastifyRequest) => {
+  const [, secret, guestId] = /^Bearer ([\w-]{20,100})\.([0-9a-f-]{36})$/.exec(request.headers.authorization ?? '') ?? [];
+  return secret && guestId ? { staff: hash(secret), guestId } : null;
+};
+
 export function readJpeg(data: string): Buffer {
   const image = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
   if (image[0] !== 0xff || image[1] !== 0xd8) throw new Fail(400, 'image', 'That picture could not be read.');

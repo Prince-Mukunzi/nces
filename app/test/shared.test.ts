@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { cleanPhone, readAmount, readReceipts, readTxid } from '../shared/momo.ts';
-import { choices, shiftLabel, shiftNow, stayPrice } from '../shared/time.ts';
+import { choices, comesTo, shiftLabel, shiftNow, stayPrice } from '../shared/time.ts';
 import { paid, sms } from './helpers.ts';
 
 const event = { firstDay: '2026-12-30', days: 2, nights: 2, dayStarts: '05:00', midday: '12:00', dayEnds: '19:00' };
@@ -56,4 +56,13 @@ test('eight prayer shifts of six hours from 5 AM', () => {
   expect(shiftNow(shifts, at('31T23:30'))).toBe(8);
   expect(shiftLabel(shifts, 8)).toBe('Thu 31 Dec, 23:00–05:00');
   expect(shiftLabel(shifts, 1, 'rw')).toBe('Kuwa gatatu 30 Ukuboza, 05:00–11:00');
+});
+
+test('people are expected in their shifts, or all day when they only chose a day', () => {
+  const full = { ...event, shiftHours: 6, shifts: 8 };
+  const shiftsOf = (days: number[], shifts: number[]) => [1, 2, 3, 4, 5, 6, 7, 8].filter((n) => comesTo(full, { days, shifts }, n));
+  expect(shiftsOf([0], [])).toEqual([1, 2, 3, 4]);
+  expect(shiftsOf([1], [])).toEqual([5, 6, 7, 8]);
+  expect(shiftsOf([0, 1], [6])).toEqual([6]);
+  expect(shiftsOf([], [])).toEqual([]);
 });
