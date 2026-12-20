@@ -2,3 +2,9 @@ node_modules
 dist
 .env
 backups
+.vercel
+.env.*
+!.env.example
+*.pem
+*.p12
+*.dump
