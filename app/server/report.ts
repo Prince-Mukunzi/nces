@@ -1,5 +1,6 @@
-import { clockLabel, dateLabel, dayName, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
-import type { Report, StayKind } from '../shared/types.ts';
+import { headcount, wasIn } from '../shared/crowd.ts';
+import { clockLabel, comesTo, dateLabel, dayName, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
+import type { Report, StayKind, Visit } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { rows, type Db } from './db.ts';
 import { readEvent, readOrders, readUnits } from './read.ts';
@@ -24,8 +25,9 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   const isStay = `o.kind <> 'food'`;
 
   if (name === 'attendance') {
-    const guests = await rows<{ name: string; phone: string; code: string; church: string; gender: string; age_group: string; party: string; people: number; emergency: string; shifts: number[]; days: number[]; arrived_at: Date | null }>(db,
-      'select name, phone, code, church, gender, age_group, party, people, emergency, shifts, days, arrived_at from guests order by name');
+    const guests = await rows<{ name: string; phone: string; code: string; church: string; gender: string; age_group: string; party: string; people: number; emergency: string; shifts: number[]; days: number[]; arrived_at: Date | null; children: number; visits: Visit[] }>(db,
+      `select name, phone, code, church, gender, age_group, party, people, children, emergency, shifts, days, arrived_at,
+        (select coalesce(json_agg(json_build_array(v.came_at, v.left_at) order by v.came_at), '[]') from visits v where v.guest_id = guests.id) as visits from guests order by name`);
     const total = (pick: (g: (typeof guests)[number]) => boolean) => [guests.filter(pick).length, guests.filter(pick).reduce((n, g) => n + g.people, 0), guests.filter((g) => pick(g) && g.arrived_at).reduce((n, g) => n + g.people, 0)];
     const churches = [...new Set(guests.map((g) => g.church).filter(Boolean))].sort();
     const days = [...new Set(guests.flatMap((g) => (g.arrived_at ? [dateLabel(g.arrived_at.getTime())] : [])))];
@@ -41,8 +43,9 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
         ...group('Type', [['Individual', (g) => g.party === 'individual'], ['Family', (g) => g.party === 'family'], ['Small group', (g) => g.party === 'group']]),
         ...group('Church', churches.map((c) => [c, (g) => g.church === c])),
       ] },
-      { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Emergency contact', 'Days', 'Shifts', 'Arrived'],
-        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, capital(g.gender), capital(g.age_group), capital(g.party), g.people, g.emergency, g.days.map((d) => dayName(event, d)).join(', '), g.shifts.join(', '), at(g.arrived_at)]) },
+      { title: 'Expected and came', columns: ['Shift', 'Expected', 'Came'], rows: Array.from({ length: event.shifts }, (_, i) => [shiftLabel(event, i + 1), headcount(guests.filter((g) => comesTo(event, g, i + 1))), headcount(guests.filter((g) => wasIn(event, g, i + 1, Date.now())))]) },
+      { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Children', 'Emergency contact', 'Days', 'Shifts', 'Arrived'],
+        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, capital(g.gender), capital(g.age_group), capital(g.party), g.people, g.children, g.emergency, g.days.map((d) => dayName(event, d)).join(', '), g.shifts.join(', '), at(g.arrived_at)]) },
     ];
   }
 

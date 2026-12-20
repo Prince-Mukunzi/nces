@@ -1,4 +1,7 @@
 import { afterAll, beforeEach, expect, test } from 'vitest';
+import { crowdOf } from '../shared/crowd.ts';
+import { shiftStart } from '../shared/time.ts';
+import type { EventInfo, Visit } from '../shared/types.ts';
 import { tx } from '../server/db.ts';
 import { expireHolds } from '../server/orders.ts';
 import { JPEG, app, call, guest, member, paid, pool, reset, sms, staffState, state, uuid } from './helpers.ts';
@@ -338,4 +341,56 @@ test('putting a dish back on the menu does not undo stock sold meanwhile', async
   expect(await beef()).toMatchObject({ stock: 3, detail: 'Spicy' });
   await call(admin.token, 'POST', `/staff/dishes/${dish?.id}/open`, { open: false });
   expect(await beef()).toMatchObject({ stock: 3, open: false });
+});
+
+test('visits count once, remember who left, and undo a wrong tap', async () => {
+  const [usher, pastor] = [await member('usher'), await member('care')];
+  const token = await guest('Coming Going');
+  await call(token, 'PUT', '/registration', { church: 'Ntora', gender: 'female', ageGroup: 'adult', party: 'family', people: 5, children: 3, emergency: '', shifts: [], days: [0] });
+  const id = (await staffState(usher.token)).guests[0]?.id;
+  const tap = (arrived: boolean, minutesAgo: number) => call(usher.token, 'POST', `/staff/guests/${id}/arrived`, { arrived, at: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
+  await tap(true, 120);
+  await tap(true, 100);
+  expect((await staffState(usher.token)).guests[0]).toMatchObject({ arrived: true, children: 3 });
+  expect((await staffState(usher.token)).guests[0]?.visits).toHaveLength(1);
+  await tap(false, 30);
+  expect((await staffState(usher.token)).guests[0]).toMatchObject({ arrived: false });
+  expect((await staffState(usher.token)).guests[0]?.visits[0]?.[1]).not.toBeNull();
+  await tap(true, 2);
+  await tap(false, 1);
+  expect((await staffState(usher.token)).guests[0]?.visits).toHaveLength(1);
+
+  const seen = await staffState(pastor.token);
+  expect(seen.guests).toEqual([]);
+  expect(seen.crowd).toMatchObject({ total: 5, here: 0 });
+  expect(seen.crowd.shifts[0]?.expected).toBe(5);
+  expect(seen.crew.map((c) => c.name).sort()).toEqual(['Staff care', 'Staff usher']);
+});
+
+test('the story counts registrations first, then the people who came', async () => {
+  const [admin, usher] = [await member('admin'), await member('usher')];
+  const join = async (name: string, party: string, people: number, children: number, church: string) => {
+    const token = await guest(name);
+    await call(token, 'PUT', '/registration', { church, gender: 'female', ageGroup: 'adult', party, people, children, emergency: '', shifts: [], days: [] });
+    return (await state(token)).me?.code;
+  };
+  const codes = [await join('Family One', 'family', 6, 4, 'ADEPR Ntora Church'), await join('Family Two', 'family', 3, 9, 'adepr  ntora church'), await join('Alone', 'individual', 1, 0, 'Visitor')];
+  expect((await call(usher.token, 'GET', '/staff/story')).status).toBe(403);
+  const before = (await call(admin.token, 'GET', '/staff/story')).body;
+  expect(before).toMatchObject({ basis: 'registered', people: 10, parties: 3, alone: 1, families: { count: 2, people: 9 }, children: 7, visitors: 1, hours: 0, churches: [{ name: 'ADEPR Ntora Church', people: 9 }] });
+
+  await pool.query(`update event set first_day = (now() at time zone 'Africa/Kigali')::date - 1`);
+  await pool.query(`insert into visits (guest_id, came_at) select id, now() from guests where code = $1`, [codes[0]]);
+  const after = (await call(admin.token, 'GET', '/staff/story')).body;
+  expect(after).toMatchObject({ basis: 'came', people: 6, families: { count: 1, people: 6 }, children: 4, visitors: 0, hours: 36 });
+});
+
+test('people who never checked out stop counting once their own shifts end', () => {
+  const event = { firstDay: '2026-12-30', dayStarts: '05:00', days: 2, shifts: 8, shiftHours: 6 } as EventInfo;
+  const at = (hours: number) => new Date(shiftStart(event, 1) + hours * 3_600_000);
+  const one = (people: number, shifts: number[], visits: Visit[]) => ({ people, shifts, days: [], visits, registered: true });
+  const guests = [one(5, [1], [[at(1).toISOString(), null]]), one(3, [1, 2], [[at(1).toISOString(), null]]), one(2, [1, 2], [[at(1).toISOString(), at(5).toISOString()]]), one(7, [4], [[at(7).toISOString(), null]])];
+  const crowd = crowdOf(event, guests, at(8).getTime());
+  expect(crowd.here).toBe(10);
+  expect(crowd.shifts.slice(0, 3)).toEqual([{ expected: 10, came: 10 }, { expected: 5, came: 10 }, { expected: 0, came: 0 }]);
 });

@@ -1,3 +1,5 @@
+import type { Crowd } from './crowd.ts';
+
 export type StayKind = 'tent' | 'igitaka' | 'room';
 export type UnitKind = StayKind | 'hall' | 'desk';
 export type OrderKind = StayKind | 'food';
@@ -78,6 +80,7 @@ export type Registration = {
   ageGroup: '' | 'child' | 'youth' | 'adult';
   party: 'individual' | 'family' | 'group';
   people: number;
+  children: number;
   emergency: string;
   shifts: number[];
   days: number[];
@@ -94,7 +97,8 @@ export type GuestState = {
   wallets: WalletKind[];
 };
 
-export type StaffGuest = Me & { id: string; addedBy: string; createdAt: string; stays: { orderId: string; label: string; stage: Stage }[] };
+export type Visit = [came: string, left: string | null];
+export type StaffGuest = Me & { id: string; addedBy: string; visits: Visit[]; createdAt: string; stays: { orderId: string; label: string; stage: Stage }[] };
 export type StaffOrder = Order & { guestId: string; guest: string; phone: string; code: string; usherId: string | null };
 export type PaymentStatus = 'checking' | 'confirmed' | 'rejected';
 export type StaffPayment = {
@@ -124,8 +128,34 @@ export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; de
 export type Report = { title: string; columns: string[]; rows: (string | number)[][] };
 export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
 
+export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
+export type Story = {
+  basis: 'came' | 'registered';
+  people: number;
+  parties: number;
+  alone: number;
+  families: { count: number; people: number };
+  groups: { count: number; people: number };
+  children: number;
+  churches: { name: string; people: number }[];
+  visitors: number;
+  shifts: number[];
+  wholeTime: number;
+  hours: number;
+  dishes: { name: string; qty: number }[];
+  deliveries: number;
+  minutes: number | null;
+  shelters: number;
+  rooms: number;
+  nights: number;
+  team: number;
+  talks: number;
+};
+
 export type StaffState = {
   me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean };
+  crowd: Crowd;
+  crew: CrewMember[];
   event: EventInfo;
   units: Unit[];
   dishes: Dish[];

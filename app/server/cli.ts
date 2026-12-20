@@ -33,7 +33,7 @@ try {
     say(`Open this on your phone: ${link}\nPIN: ${pin}`);
   } else if (command === 'forget') {
     if (args[0] !== '--yes') throw new Error('This cannot be undone. Back up first, then run: npm run cli -- forget --yes');
-    await pool.query('truncate orders, order_lines, stays, payments, receipts, care, desk_log, guests, audit');
+    await pool.query('truncate orders, order_lines, stays, payments, receipts, care, desk_log, guests, visits, audit');
     say('Guest data deleted.');
   } else say(HELP);
 } catch (error) {

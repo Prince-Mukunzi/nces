@@ -96,7 +96,7 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const helping = await helped(pool, request);
     const guest = secret || helping
       ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
-          arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1 or id = $2`, [secret, helping?.guestId ?? null])
+          arrived_at is not null as arrived, children, registered_at is not null as registered from guests where token_hash = $1 or id = $2`, [secret, helping?.guestId ?? null])
       : undefined;
     if (guest && helping && !helping.seesPhones) Object.assign(guest, { phone: '', emergency: '' });
     const [event, dishes, units, orders, care] = await Promise.all([
