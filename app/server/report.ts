@@ -1,4 +1,4 @@
-import { clockLabel, dateLabel, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
+import { clockLabel, dateLabel, dayName, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
 import type { Report, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { rows, type Db } from './db.ts';
@@ -20,8 +20,8 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   const isStay = `o.kind <> 'food'`;
 
   if (name === 'attendance') {
-    const guests = await rows<{ name: string; phone: string; code: string; church: string; gender: string; age_group: string; party: string; people: number; emergency: string; shifts: number[]; arrived_at: Date | null }>(db,
-      'select name, phone, code, church, gender, age_group, party, people, emergency, shifts, arrived_at from guests order by name');
+    const guests = await rows<{ name: string; phone: string; code: string; church: string; gender: string; age_group: string; party: string; people: number; emergency: string; shifts: number[]; days: number[]; wishes: string[]; arrived_at: Date | null }>(db,
+      'select name, phone, code, church, gender, age_group, party, people, emergency, shifts, days, wishes, arrived_at from guests order by name');
     const total = (pick: (g: (typeof guests)[number]) => boolean) => [guests.filter(pick).length, guests.filter(pick).reduce((n, g) => n + g.people, 0), guests.filter((g) => pick(g) && g.arrived_at).reduce((n, g) => n + g.people, 0)];
     const churches = [...new Set(guests.map((g) => g.church).filter(Boolean))].sort();
     const days = [...new Set(guests.flatMap((g) => (g.arrived_at ? [dateLabel(g.arrived_at.getTime())] : [])))];
@@ -30,14 +30,16 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
       { title: 'Attendance totals', columns: ['Group', 'Value', 'Registrations', 'People', 'People arrived'], rows: [
         ['All', 'Everyone', ...total(() => true)],
         ...group('Arrival day', days.map((d) => [d, (g) => !!g.arrived_at && dateLabel(g.arrived_at.getTime()) === d])),
+        ...group('Plans to attend', [...Array.from({ length: event.days }, (_, i): [string, (g: (typeof guests)[number]) => boolean] => [dayName(event, i), (g) => g.days.includes(i)]), ['Not sure yet', (g) => !g.days.length]]),
+        ...group('Would like', [['Room', (g) => g.wishes.includes('room')], ['Tent', (g) => g.wishes.includes('tent')], ['Food', (g) => g.wishes.includes('food')]]),
         ...group('Shift', Array.from({ length: event.shifts }, (_, i) => [`${i + 1}: ${shiftLabel(event, i + 1)}`, (g) => g.shifts.includes(i + 1)])),
         ...group('Gender', [['Female', (g) => g.gender === 'female'], ['Male', (g) => g.gender === 'male'], ['Not given', (g) => !g.gender]]),
         ...group('Age group', [['Child', (g) => g.age_group === 'child'], ['Youth', (g) => g.age_group === 'youth'], ['Adult', (g) => g.age_group === 'adult'], ['Not given', (g) => !g.age_group]]),
         ...group('Type', [['Individual', (g) => g.party === 'individual'], ['Family', (g) => g.party === 'family'], ['Small group', (g) => g.party === 'group']]),
         ...group('Church', churches.map((c) => [c, (g) => g.church === c])),
       ] },
-      { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Emergency contact', 'Shifts', 'Arrived'],
-        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, g.gender, g.age_group, g.party, g.people, g.emergency, g.shifts.join(', '), at(g.arrived_at)]) },
+      { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Emergency contact', 'Days', 'Shifts', 'Would like', 'Arrived'],
+        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, g.gender, g.age_group, g.party, g.people, g.emergency, g.days.map((d) => dayName(event, d)).join(', '), g.shifts.join(', '), g.wishes.join(', '), at(g.arrived_at)]) },
     ];
   }
 

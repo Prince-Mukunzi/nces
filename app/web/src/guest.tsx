@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { choices, orderRef, overlaps, slotsLabel, stayPrice, type Choice } from '../../shared/time.ts';
 import type { Care as CareRequest, GuestState, Order, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
-import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type Job } from './store.ts';
+import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type Job, type Want } from './store.ts';
 import { Button, buzz, Chevron, Chips, dishIcon, Field, go, Head, icons, LangSwitch, Logo, rwf, Sheet, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
@@ -26,61 +27,113 @@ function useGuest(): GuestState | null {
   return useStore().guest;
 }
 
-const Hero = () => (
-  <svg class="line" aria-hidden="true" viewBox="0 0 390 216" style="stroke-width:3">
-    <path d="M300 38V26M258 56l-9-9M342 56l9-9" stroke-width="5" fill="none" />
-    <circle cx="300" cy="96" r="44" fill="#f7e44d" stroke-width="4" />
-    <path d="M-8 128C70 84 250 78 400 114V220H-8z" style="fill:var(--hill)" stroke-width="4" />
-    <path d="M30 114V56h62v52M92 106V74h34v29" fill="#fff" /><path d="M22 56h78l-9-13H31z" fill="#f7e44d" />
-    <path d="M42 68v10M61 68v10M80 68v10M42 90v10M80 90v10M108 84v8" fill="none" stroke-width="5" />
-    <path d="M-8 162C90 120 280 116 400 150V220H-8z" fill="#f7e44d" stroke-width="4" />
-    <path d="M150 150l32-46 32 46z" fill="#fff" /><path d="M172 150l10-24 10 24z" fill="#111" />
-    <path d="M236 148l27-39 27 39z" fill="#fff" /><path d="M255 148l8-20 8 20z" fill="#111" />
-    <path d="M312 154l22-32 22 32z" fill="#fff" /><path d="M328 154l6-16 6 16z" fill="#111" />
-  </svg>
-);
+export function Brand() {
+  const [church = '', ...service] = (useGuest()?.event.church ?? '').split(',');
+  return <div class="brand"><Logo size={50} /><span class="grow"><b>{church}</b>{service.length > 0 && <><br /><span>{service.join(',').trim()}</span></>}</span><LangSwitch /></div>;
+}
 
-const hello = () => {
-  const hour = Number(new Date(now()).toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Africa/Kigali' }));
-  return t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+export function useQr(text: string | undefined) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    if (!text) return;
+    void import('qrcode-generator').then(({ default: make }) => {
+      const code = make(0, 'M');
+      code.addData(text);
+      code.make();
+      setSrc(code.createDataURL(8, 0));
+    }).catch(() => undefined);
+  }, [text]);
+  return src;
+}
+
+export function Ticket({ open = true }: { open?: boolean }) {
+  const me = useGuest()?.me;
+  const qr = useQr(me ? `NTORA:${me.code}` : undefined);
+  if (!me) return <p><b>{t('Your pass is on its way')}</b><br />{t('It appears when you have internet.')}</p>;
+  return (
+    <>
+      <span class="row between ticket-top"><span class="grow"><b>{me.name}</b><br /><small>{t('Show this, or say your code')}</small></span><span class="code">{me.code}</span></span>
+      <span class="qrbox">{qr && <img src={qr} alt={open ? t('Your code') : ''} />}</span>
+    </>
+  );
+}
+
+const PULL = 60;
+
+function PullPass({ children }: { children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const sheet = useRef<HTMLElement>(null);
+  const drag = useRef<{ from: number; by: number } | null>(null);
+  const toggle = (to: boolean) => { if (to !== open) buzz(); setOpen(to); };
+  const begin = (e: TouchEvent) => { drag.current = scrollY <= 0 && e.touches.length === 1 ? { from: e.touches[0]?.clientY ?? 0, by: 0 } : null; };
+  const move = (e: TouchEvent) => {
+    if (!drag.current || !sheet.current) return;
+    drag.current.by = (e.touches[0]?.clientY ?? 0) - drag.current.from;
+    const by = open ? Math.min(0, drag.current.by) : Math.max(0, drag.current.by);
+    sheet.current.style.transition = 'none';
+    sheet.current.style.transform = `translateY(clamp(0px, calc(${open ? 'var(--reveal)' : '0px'} + ${by}px), var(--reveal)))`;
+  };
+  const end = () => {
+    if (!drag.current || !sheet.current) return;
+    sheet.current.style.transition = '';
+    sheet.current.style.transform = '';
+    if (Math.abs(drag.current.by) > PULL) toggle(drag.current.by > 0);
+    drag.current = null;
+  };
+  return (
+    <div class="pull" data-open={open} onTouchStart={begin} onTouchMove={move} onTouchEnd={end} onTouchCancel={end}>
+      <button type="button" class="ticket" aria-expanded={open} aria-label={t(open ? 'Hide my pass' : 'Show my pass')} onClick={() => toggle(!open)}><Ticket open={open} /></button>
+      <main class="home body" ref={sheet}><i class="grab" aria-hidden="true" />{children}</main>
+    </div>
+  );
+}
+
+const NEXT: Record<Want, [title: string, about: string, href: string, show: 'showFood' | 'showTent' | 'showRoom' | 'showCare']> = {
+  room: ['Pick your room', 'A place to sleep for the night', '#/room', 'showRoom'],
+  tent: ['Pick your tent', 'Your own quiet place for the day', '#/tent', 'showTent'],
+  food: ['Order food', 'A volunteer brings it to you', '#/food', 'showFood'],
+  care: ['Talk to a pastor', 'It’s free, and only the pastors see this.', '#/care', 'showCare'],
 };
+const TILES: [Want, string][] = [['food', 'Order food'], ['tent', 'Book a tent'], ['room', 'Get a room'], ['care', 'Talk to a pastor']];
 
 export function Home() {
   const guest = useGuest();
-  const { profile, offline } = useStore();
-  const first = profile.name.split(' ')[0];
+  const { offline, own, wants: mine } = useStore();
+  const wants = own ? [] : mine;
   const live = guest?.orders.filter(active) ?? [];
   const urgent = live.find((o) => o.status === 'stuck') ?? live.find((o) => o.status === 'unpaid') ?? live.find((o) => o.kind === 'food' && o.status === 'paid') ?? live[0];
   const e = guest?.event;
-  return (
+  const has = (want: Want) => (want === 'care' ? !!guest?.care.length : !!guest?.orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && (o.kind === want || (want === 'tent' && o.kind === 'igitaka'))));
+  const next = e ? wants.filter((w) => e[NEXT[w][3]] && !has(w)) : [];
+  const rest = e ? TILES.filter(([w]) => e[NEXT[w][3]] && !next.includes(w)) : [];
+  const known = !!guest?.me || !!queued('registration');
+  const heading = t(next.length ? 'Anything else?' : 'What do you need?');
+  const content = (
     <>
-      <div class="hero"><Hero /><div class="hero-top"><div><h1>{hello()}{first ? <>,<br />{first}</> : ''}</h1></div><div class="corner"><Logo size={78} /><LangSwitch /></div></div></div>
-      <main class="home body">
-        {!guest && <p class="card">{offline ? t('Connect to the internet once to see what is available.') : t('One moment…')}</p>}
-        {e?.notice && <p class="card yellow"><b>{e.notice}</b></p>}
-        {urgent && (
-          <a class="card ink" href={`#/order/${urgent.id}`}>
-            <span class="row between"><span class="grow"><b>{statusOf(urgent)}</b><br /><small>{titleOf(urgent)}</small></span><Chevron /></span>
-            {urgent.kind === 'food' && urgent.status === 'paid' && <span class="steps">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(urgent) >= n ? 'on' : ''} />)}</span>}
-          </a>
-        )}
-        {guest?.care.map((c) => <CareCard key={c.id} care={c} />)}
-        {guest && !guest.me?.registered && !queued('registration') && (
-          <a class="card row" href="#/register"><span class="grow"><b>{t('Register, it’s free')}</b><br /><small>{t('Takes about 30 seconds')}</small></span><Chevron /></a>
-        )}
-        {e && <h2>{t('What do you need?')}</h2>}
-        {e && <nav class="tiles" aria-label={t('What do you need?')}>
-          {e.showFood && <a class="tile yellow" href="#/food">{icons.food}{t('Order food')}</a>}
-          {e.showTent && <a class="tile blue" href="#/tent">{icons.tent}{t('Book a tent')}</a>}
-          {e.showRoom && <a class="tile blue" href="#/room">{icons.room}{t('Get a room')}</a>}
-          {e.showCare && <a class="tile yellow" href="#/care">{icons.care}{t('Talk to a pastor')}</a>}
-        </nav>}
-        {guest && <a class="card row" href="#/map">{icons.map}<b class="grow">{t('Find your way')}</b><Chevron /></a>}
-        {guest?.me ? <a class="btn light wide" href="#/pass">{t('My pass and bookings')}</a>
-          : guest && <a class="btn text" href="#/recover">{t('I booked on another phone')}</a>}
-      </main>
+      {!guest && <p class="card">{offline ? t('Connect to the internet once to see what is available.') : t('One moment…')}</p>}
+      {e?.notice && <p class="card yellow"><b>{e.notice}</b></p>}
+      {urgent && (
+        <a class="card out" href={`#/order/${urgent.id}`}>
+          <span class="row between"><span class="grow"><b>{statusOf(urgent)}</b><br /><small>{titleOf(urgent)}</small></span><Chevron /></span>
+          {urgent.kind === 'food' && urgent.status === 'paid' && <span class="steps">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(urgent) >= n ? 'on' : ''} />)}</span>}
+        </a>
+      )}
+      {guest?.care.map((c) => <CareCard key={c.id} care={c} />)}
+      {guest && !guest.me?.registered && !queued('registration') && (
+        <a class="card row" href="#/welcome"><span class="grow"><b>{t('Get your pass')}</b><br /><small>{t('A few quick questions, about a minute')}</small></span><Chevron /></a>
+      )}
+      {next.length > 0 && <section class="stack"><h2>{t('Next for you')}</h2>
+        {next.map((w, i) => <a key={w} class={`next ${i % 2 ? 'blue' : 'yellow'}`} href={NEXT[w][2]}>{icons[w]}<span class="grow"><b>{t(NEXT[w][0])}</b><br /><small>{t(NEXT[w][1])}</small></span><Chevron /></a>)}</section>}
+      {rest.length > 0 && <h2>{heading}</h2>}
+      {rest.length > 0 && <nav class="tiles" aria-label={heading}>
+        {rest.map(([w, label], i) => <a key={w} class={`tile ${i % 4 === 0 || i % 4 === 3 ? 'yellow' : 'blue'}`} href={NEXT[w][2]}>{icons[w]}{t(label)}</a>)}
+      </nav>}
+      {guest && <a class="card row" href="#/map">{icons.map}<b class="grow">{t('Find your way')}</b><Chevron /></a>}
+      {guest?.orders.length ? <a class="btn light wide" href="#/pass">{t('My bookings')}</a>
+        : guest && !guest.me && <a class="btn text" href="#/recover">{t('I booked on another phone')}</a>}
     </>
   );
+  return <><Brand />{known ? <PullPass>{content}</PullPass> : <main class="body">{content}</main>}</>;
 }
 
 function CareCard({ care }: { care: CareRequest }) {
@@ -209,7 +262,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function Stay({ first }: { first: StayKind }) {
   const guest = useGuest();
   const [kind, setKind] = useState<StayKind>(first);
-  const [time, setTime] = useState(0);
+  const [chosen, setTime] = useState<number | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const title = t({ room: 'Pick a room', igitaka: 'Pick your igitaka', tent: 'Pick your tent' }[kind]);
@@ -217,6 +270,9 @@ export function Stay({ first }: { first: StayKind }) {
   if (!guest) return <Head title={title} color={color} />;
 
   const times = choices(guest.event, kind, now(), lang());
+  const days = guest.me?.days ?? [];
+  const wanted = times.findIndex((c) => (days.length > 1 && kind === 'room' ? c.slots[1] - c.slots[0] === 2 * days.length : c.day === days[0]));
+  const time = chosen ?? Math.max(0, wanted);
   const choice = times[time] ?? times[0];
   const units = guest.units.filter((u) => u.kind === kind);
   const free = (u: Unit) => u.open && !!choice && !u.busy.some((b) => overlaps(b, choice.slots)) && stayPrice(u, choice.slots) !== null;
@@ -335,24 +391,11 @@ export function SiteMap() {
 export function Pass() {
   const guest = useGuest();
   const me = guest?.me;
-  const [qr, setQr] = useState('');
-  useEffect(() => {
-    if (!me) return;
-    void import('qrcode-generator').then(({ default: make }) => {
-      const code = make(0, 'M');
-      code.addData(`NTORA:${me.code}`);
-      code.make();
-      setQr(code.createDataURL(6, 0));
-    }).catch(() => undefined);
-  }, [me?.code]);
   const orders = guest?.orders ?? [];
   return (
     <>
       <Head title={t('My pass')} color="blue">
-        {me ? <div class="card out row">
-          {qr && <img src={qr} alt={t('Your code')} width={116} height={116} style="image-rendering:pixelated" />}
-          <span class="grow"><b>{me.name}</b><br /><small>{t('Show this, or say your code')}</small><br /><span class="code">{me.code}</span></span>
-        </div> : <p class="card out">{t('Register or book something to get your pass.')}</p>}
+        {me || queued('registration') ? <div class="ticket still"><Ticket /></div> : <p class="card out">{t('Register or book something to get your pass.')}</p>}
       </Head>
       <main class="body">
         <div class="list">{orders.map((o) => (

@@ -16,8 +16,8 @@ const DISHES: [string, string, number][] = [
 
 export async function seed(db: Db): Promise<boolean> {
   if (await one(db, 'select 1 from event')) return false;
-  await db.query(`insert into event (name, motto, first_day, days, nights, day_starts, midday, day_ends, pay_code, pay_name)
-    values ('48 Hours End of the Year Thanksgiving Prayers', 'Rooted in Christ, deeper in Prayer', '2026-12-30', 2, 2, '05:00', '12:00', '19:00', '828766', 'ADEPR PAROISSE NTORA')`);
+  await db.query(`insert into event (name, motto, church, first_day, days, nights, day_starts, midday, day_ends, pay_code, pay_name)
+    values ('48 Hours End of the Year Thanksgiving Prayers', 'Rooted in Christ, deeper in Prayer', 'ADEPR Ntora Church, English Service', '2026-12-30', 2, 2, '05:00', '12:00', '19:00', '828766', 'ADEPR PAROISSE NTORA')`);
   for (const [sort, [name, detail, price]] of DISHES.entries()) {
     await db.query('insert into dishes (id, name, detail, price, sort) values ($1, $2, $3, $4, $5)', [randomUUID(), name, detail, price, sort]);
   }

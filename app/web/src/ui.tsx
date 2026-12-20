@@ -40,7 +40,7 @@ export const LangSwitch = () => {
   return <button type="button" class="lang" lang={other} onClick={() => { setLang(other); changed(); }}>{other === 'rw' ? 'Kinyarwanda' : 'English'}</button>;
 };
 
-export const Logo = ({ size = 72 }: { size?: number }) => <img class="logo" src="/logo.png" alt="" width={size} height={size * 0.92} />;
+export const Logo = ({ size = 72 }: { size?: number }) => <img src="/logo.png" alt="" width={size} height={size * 0.92} />;
 
 export function Button({ kind = 'main', ...props }: JSX.IntrinsicElements['button'] & { kind?: 'main' | 'blue' | 'light' | 'text' }) {
   return <button type="button" {...props} class={`btn ${kind} ${props.class ?? ''}`} />;

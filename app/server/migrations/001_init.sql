@@ -4,6 +4,7 @@ create table event (
   id int primary key default 1 check (id = 1),
   name text not null,
   motto text not null default '',
+  church text not null default '',
   first_day date not null,
   days int not null check (days between 1 and 14),
   nights int not null check (nights between 0 and 14),
@@ -66,6 +67,8 @@ create table guests (
   people int not null default 1 check (people between 1 and 200),
   emergency text not null default '',
   shifts int[] not null default '{}',
+  days int[] not null default '{}',
+  wishes text[] not null default '{}' check (wishes <@ array['room', 'tent', 'food']),
   registered_at timestamptz,
   arrived_at timestamptz,
   created_at timestamptz not null default now()

@@ -9,6 +9,7 @@ export type Slots = [from: number, to: number];
 export type EventInfo = {
   name: string;
   motto: string;
+  church: string;
   firstDay: string;
   days: number;
   nights: number;
@@ -70,6 +71,7 @@ export type Order = {
 export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
 export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
 export type Care = { id: string; topic: Topic; wanted: string | null; place: string; note: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
+export type Wish = 'room' | 'tent' | 'food';
 export type Registration = {
   church: string;
   gender: '' | 'female' | 'male';
@@ -78,6 +80,8 @@ export type Registration = {
   people: number;
   emergency: string;
   shifts: number[];
+  days: number[];
+  wishes: Wish[];
 };
 export type Me = Registration & { name: string; phone: string; code: string; arrived: boolean; registered: boolean };
 

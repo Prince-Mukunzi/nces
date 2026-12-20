@@ -225,7 +225,7 @@ test('both the screenshot and the transaction ID are required', async () => {
 test('registration is saved and every report runs', async () => {
   const [admin, care] = [await member('admin'), await member('care')];
   const token = await guest();
-  expect((await call(token, 'PUT', '/registration', { church: 'Ntora', gender: 'female', ageGroup: 'youth', party: 'family', people: 4, emergency: '', shifts: [3, 1, 3] })).status).toBe(200);
+  expect((await call(token, 'PUT', '/registration', { church: 'Ntora', gender: 'female', ageGroup: 'youth', party: 'family', people: 4, emergency: '', shifts: [3, 1, 3], days: [1, 0, 1], wishes: ['room'] })).status).toBe(200);
   expect((await state(token)).me).toMatchObject({ registered: true, people: 4, shifts: [1, 3] });
   const tent = await tentOrder(token);
   await call(token, 'POST', '/orders', tent);

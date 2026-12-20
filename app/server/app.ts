@@ -33,6 +33,8 @@ const registrationInput = z.object({
   church: z.string().trim().max(80), gender: z.enum(['', 'female', 'male']), ageGroup: z.enum(['', 'child', 'youth', 'adult']),
   party: z.enum(['individual', 'family', 'group']), people: z.int().min(1).max(200), emergency: z.string().trim().max(80),
   shifts: z.array(z.int().min(1).max(48)).max(48).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
+  days: z.array(z.int().min(0).max(13)).max(14).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
+  wishes: z.array(z.enum(['room', 'tent', 'food'])).max(3).transform((list) => [...new Set(list)]),
 });
 
 export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string }) {
@@ -85,7 +87,7 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   app.get('/api/state', async (request): Promise<GuestState> => {
     const secret = secretOf(request);
     const guest = secret
-      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts,
+      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days, wishes,
           arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1`, [secret])
       : undefined;
     const [event, dishes, units, orders, care] = await Promise.all([
@@ -120,8 +122,8 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
   app.put('/api/registration', async (request) => {
     const body = registrationInput.parse(request.body);
     const guest = await guestId(pool, request);
-    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8,
-      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts]);
+    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8, days = $9, wishes = $10,
+      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts, body.days, body.wishes]);
     return { ok: true };
   });
 

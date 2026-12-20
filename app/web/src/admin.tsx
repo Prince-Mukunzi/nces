@@ -251,13 +251,13 @@ function EventPage({ staff }: { staff: StaffState }) {
   const [e, setE] = useState<EventInfo>(staff.event);
   const set = (change: Partial<EventInfo>) => setE({ ...e, ...change });
   const number = (label: string, key: 'days' | 'nights' | 'holdMinutes' | 'shifts' | 'shiftHours') => <Field label={t(label)} inputMode="numeric" value={String(e[key])} onValue={(v) => set({ [key]: Number(digits(v)) })} />;
-  const text = (label: string, key: 'name' | 'motto' | 'payCode' | 'payName' | 'payDial' | 'helpPhone', hint = '') => <Field label={t(label)} value={e[key]} onValue={(v) => set({ [key]: v })} hint={t(hint)} />;
+  const text = (label: string, key: 'name' | 'motto' | 'church' | 'payCode' | 'payName' | 'payDial' | 'helpPhone', hint = '') => <Field label={t(label)} value={e[key]} onValue={(v) => set({ [key]: v })} hint={t(hint)} />;
   const clock = (label: string, key: 'dayStarts' | 'midday' | 'dayEnds') => <Field label={t(label)} type="time" value={e[key]} onValue={(v) => set({ [key]: v })} />;
   const save = async (event: Event) => { event.preventDefault(); const { notice: _n, mapVersion: _m, ...body } = e; if (await act('PUT', '/event', body)) say(t('Saved')); };
   return (
     <form class="form" onSubmit={save}>
       <h1>{t('Event')}</h1>
-      <div class="grid">{text('Name', 'name')}{text('Theme', 'motto')}<Field label={t('First day')} type="date" value={e.firstDay} onValue={(firstDay) => set({ firstDay })} />{number('Days', 'days')}{number('Nights for rooms', 'nights')}</div>
+      <div class="grid">{text('Name', 'name')}{text('Theme', 'motto')}{text('Church and service', 'church', 'A comma starts a second line on the home screen.')}<Field label={t('First day')} type="date" value={e.firstDay} onValue={(firstDay) => set({ firstDay })} />{number('Days', 'days')}{number('Nights for rooms', 'nights')}</div>
       <h2>{t('Times')}</h2><div class="grid">{clock('Day starts', 'dayStarts')}{clock('Afternoon starts', 'midday')}{clock('Day ends', 'dayEnds')}{number('Prayer shifts', 'shifts')}{number('Hours in a shift', 'shiftHours')}{number('Minutes to pay', 'holdMinutes')}</div>
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>

@@ -5,8 +5,9 @@ import { Care, Food, Home, Pass, Recover, SiteMap, Stay } from './guest.tsx';
 import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
 import { Register } from './register.tsx';
-import { setHere, start, stopHelping, useStore } from './store.ts';
+import { isNew, setHere, start, stopHelping, useStore } from './store.ts';
 import { Button, go, Offline } from './ui.tsx';
+import { Welcome } from './welcome.tsx';
 
 const Team = lazy(() => import('./team.tsx').catch(() => {
   if (!sessionStorage.getItem('reloaded')) {
@@ -28,7 +29,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
         </div>
       )}
       {page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
-        : page === 'register' ? <Register /> : page === 'map' ? <SiteMap />
+        : page === 'welcome' ? <Welcome /> : page === 'register' ? <Register /> : page === 'map' ? <SiteMap />
         : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>
   );
@@ -41,15 +42,16 @@ function App() {
   return <Guest page={page} arg={arg} />;
 }
 
-function readSign() {
+function arrive() {
+  if (/^(#\/?)?$/.test(location.hash) && isNew()) history.replaceState(null, '', '#/welcome');
   const code = /^#\/at\/([^/]+)/.exec(location.hash)?.[1];
   if (!code) return;
   setHere(decodeURIComponent(code).toUpperCase());
   history.replaceState(null, '', '#/food');
 }
 
-readSign();
-addEventListener('hashchange', readSign);
+arrive();
+addEventListener('hashchange', arrive);
 const root = document.getElementById('app');
 if (root) render(<App />, root);
 start();

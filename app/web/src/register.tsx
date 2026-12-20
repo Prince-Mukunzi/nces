@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
-import { shiftLabel } from '../../shared/time.ts';
+import { dayName, shiftLabel } from '../../shared/time.ts';
 import type { Registration } from '../../shared/types.ts';
 import { PlacePick } from './guest.tsx';
 import { lang, t } from './i18n.ts';
@@ -13,7 +13,7 @@ export function Register() {
   const [name, setName] = useState(profile.name || me?.name || '');
   const [phone, setPhone] = useState(profile.phone || me?.phone || '');
   const [more, setMore] = useState<Registration>(() => ({
-    church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '', party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [],
+    church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '', party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [], wishes: me?.wishes ?? [],
   }));
   const [pastor, setPastor] = useState(false);
   const [where, setWhere] = useState<string | null>(null);
@@ -53,6 +53,7 @@ export function Register() {
             <button type="button" class="round" aria-label={t('One less')} disabled={more.people <= 2} onClick={() => set({ people: more.people - 1 })}>−</button><b aria-live="polite">{more.people}</b>
             <button type="button" class="round" aria-label={t('One more')} onClick={() => set({ people: more.people + 1 })}>+</button></span></div>}
         </div>
+        {event && event.days > 1 && <div class="stack"><h3>{t('Which days?')}</h3><Chips label={t('Which days?')} value={more.days} options={Array.from({ length: event.days }, (_, i) => ({ value: i, label: dayName(event, i, lang()) }))} onPick={(d) => set({ days: more.days.includes(d) ? more.days.filter((x) => x !== d) : [...more.days, d] })} /></div>}
         {event && <div class="stack"><h3>{t('Which prayer shifts will you attend?')}</h3>
           <Chips label={t('Which prayer shifts will you attend?')} value={more.shifts} options={Array.from({ length: event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(event, i + 1, lang())}` }))}
             onPick={(n) => set({ shifts: more.shifts.includes(n) ? more.shifts.filter((x) => x !== n) : [...more.shifts, n] })} /></div>}
