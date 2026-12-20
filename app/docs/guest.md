@@ -1,0 +1,57 @@
+# Guest guide / Amabwiriza y'abitabiriye
+
+## English
+
+**Start.** Scan the QR code or open the address you were given. Answer the questions one at a time. At the end you get your pass, with a QR code and a 5-letter code.
+
+**Keep your pass.** Open **My pass** and tap **Save as PDF**, or take a screenshot. You show it when you arrive.
+
+**Order or book**
+1. On the home page choose **Order food**, **Book a tent** or **Get a room**.
+2. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
+
+**Pay**
+1. Tap **Open MoMo on this phone**. On an iPhone, tap **Copy the MoMo code**, then paste it in the Phone app and call.
+2. Check the name before you type your PIN. It must match the name the app shows.
+3. Come back to the app. Paste the whole MoMo message, or add a screenshot and the transaction ID. Tap **Send my proof**.
+4. Someone checks it. The order changes to paid by itself.
+
+**Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, send the proof on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
+
+**Receive food.** Stay near the place you chose. When it arrives, tap **I received it**.
+
+**Talk to a pastor.** Tap **Talk to a pastor**. It is free. Only pastors can read what you write.
+
+**New phone, or lost everything?** Tap **Find my bookings** and type your phone number and the code from your pass. If you lost the code, go to the information desk.
+
+**No internet?** Keep going. The app sends your request when the internet comes back.
+
+**Nobody from the church will ask for your MoMo PIN.**
+
+## Kinyarwanda
+
+**Gutangira.** Sikana kode ya QR cyangwa ufungure aderesi baguhaye. Subiza ibibazo kimwe kimwe. Urangije ubona ikarita yawe iriho QR na kode y'inyuguti 5.
+
+**Bika ikarita yawe.** Fungura **Ikarita yanjye**, ukande **Bika nka PDF**, cyangwa ufate ifoto ya ekara. Uyerekana uhageze.
+
+**Gutumiza cyangwa gufata umwanya**
+1. Ku rupapuro rw'ibanze hitamo **Tumiza amafunguro**, **Fata ihema** cyangwa **Fata icyumba**.
+2. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
+
+**Kwishyura**
+1. Kanda **Fungura MoMo kuri iyi telefoni**. Kuri iPhone, kanda **Kopora kode ya MoMo**, uyishyire aho bahamagarira, uhamagare.
+2. Reba izina mbere yo kwandika PIN. Rigomba kuba ari ryo porogaramu ikwereka.
+3. Garuka muri porogaramu. Shyiramo ubutumwa bwa MoMo bwose, cyangwa ifoto n'umubare w'igikorwa. Kanda **Ohereza icyemezo**.
+4. Hari ubigenzura. Komande ihinduka iyishyuwe ubwayo.
+
+**Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, ohereza icyemezo kuri urwo rupapuro.
+
+**Kwakira amafunguro.** Guma hafi y'aho wahisemo. Nibikugeraho, kanda **Nabibonye**.
+
+**Ganira na pasiteri.** Kanda **Ganira na pasiteri**. Ni ubuntu. Abapasiteri ni bo bonyine basoma ibyo wanditse.
+
+**Telefoni nshya?** Kanda **Shaka ibyo nafashe**, wandike nimero yawe na kode iri ku ikarita. Niba warayitaye, jya ku biro by'amakuru.
+
+**Nta interineti?** Komeza. Byiyohereza interineti igarutse.
+
+**Nta muntu wo mu itorero uzagusaba PIN ya MoMo.**
