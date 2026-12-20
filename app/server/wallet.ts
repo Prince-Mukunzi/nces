@@ -1,7 +1,6 @@
-import { createHmac, createSign, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, createSign, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PKPass } from 'passkit-generator';
 import { z } from 'zod';
 import { dayName, type Lang } from '../shared/time.ts';
 import type { EventInfo, WalletKind } from '../shared/types.ts';
@@ -12,8 +11,12 @@ export type GoogleKeys = { issuer: string; email: string; key: string };
 export type WalletKeys = { apple?: AppleKeys | undefined; google?: GoogleKeys | undefined };
 
 const account = z.object({ client_email: z.email(), private_key: z.string().includes('PRIVATE KEY') });
+/** Hosts without a disk, such as Vercel, get the contents pasted into the setting instead of a path. */
+export const fileOrText = (value: string) => (/^\s*(-----BEGIN|\{)/.test(value) ? Buffer.from(value.replaceAll('\\n', '\n')) : readFileSync(value));
+
 export function readGoogleKeys(issuer: string, file: string): GoogleKeys {
-  const found = account.parse(JSON.parse(readFileSync(file, 'utf8')));
+  const text = /^\s*\{/.test(file) ? file : readFileSync(file, 'utf8');
+  const found = account.parse(JSON.parse(text));
   return { issuer, email: found.client_email, key: found.private_key };
 }
 
@@ -24,9 +27,10 @@ const daysOf = (event: EventInfo, days: number[], lang: Lang) =>
   (days.length ? days : Array.from({ length: event.days }, (_, i) => i)).map((d) => dayName(event, d, lang)).join(', ');
 
 const picture = (name: string) => readFileSync(fileURLToPath(new URL(`./wallet/${name}`, import.meta.url)));
-const pictures = Object.fromEntries(['icon.png', 'icon@2x.png', 'icon@3x.png', 'logo.png', 'logo@2x.png'].map((name) => [name, picture(name)]));
+const PICTURES = ['icon.png', 'icon@2x.png', 'icon@3x.png', 'logo.png', 'logo@2x.png'];
 
-export function applePass(keys: AppleKeys, event: EventInfo, holder: Holder, lang: Lang): Buffer {
+export async function applePass(keys: AppleKeys, event: EventInfo, holder: Holder, lang: Lang): Promise<Buffer> {
+  const { PKPass } = await import('passkit-generator');
   const labels = LABELS[lang];
   const design = {
     formatVersion: 1,
@@ -45,7 +49,7 @@ export function applePass(keys: AppleKeys, event: EventInfo, holder: Holder, lan
       auxiliaryFields: [{ key: 'days', label: labels.days, value: daysOf(event, holder.days, lang) }, { key: 'code', label: labels.code, value: holder.code }],
     },
   };
-  const pass = new PKPass({ ...pictures, 'pass.json': Buffer.from(JSON.stringify(design)) }, {
+  const pass = new PKPass({ ...Object.fromEntries(PICTURES.map((name) => [name, picture(name)])), 'pass.json': Buffer.from(JSON.stringify(design)) }, {
     wwdr: keys.wwdr, signerCert: keys.cert, signerKey: keys.key, ...(keys.password ? { signerKeyPassphrase: keys.password } : {}),
   });
   pass.setBarcodes({ format: 'PKBarcodeFormatQR', message: `NTORA:${holder.code}`, messageEncoding: 'iso-8859-1', altText: holder.code });
@@ -72,15 +76,14 @@ export function googleLink(keys: GoogleKeys, event: EventInfo, holder: Holder, l
   return `https://pay.google.com/gp/v/save/${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(keys.key, 'base64url')}`;
 }
 
-const secret = randomBytes(32);
-const sign = (text: string) => createHmac('sha256', secret).update(text).digest('base64url');
-export function makeTicket(guestId: string, lang: Lang, ms = 5 * 60_000): string {
+const sign = (key: Buffer, text: string) => createHmac('sha256', key).update(`ticket:${text}`).digest('base64url');
+export function makeTicket(key: Buffer, guestId: string, lang: Lang, ms = 5 * 60_000): string {
   const text = `${guestId}.${lang}.${Date.now() + ms}`;
-  return `${text}.${sign(text)}`;
+  return `${text}.${sign(key, text)}`;
 }
-export function readTicket(ticket: string): { guestId: string; lang: Lang } | null {
+export function readTicket(key: Buffer, ticket: string): { guestId: string; lang: Lang } | null {
   const [guestId = '', lang, until = '', mark = ''] = ticket.split('.');
-  const expected = Buffer.from(sign(`${guestId}.${lang}.${until}`));
+  const expected = Buffer.from(sign(key, `${guestId}.${lang}.${until}`));
   const given = Buffer.from(mark);
   if (given.length !== expected.length || !timingSafeEqual(given, expected) || Number(until) < Date.now()) return null;
   return { guestId, lang: lang === 'rw' ? 'rw' : 'en' };

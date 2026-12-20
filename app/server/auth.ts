@@ -30,6 +30,7 @@ export function pinMatches(pin: string, stored: string): boolean {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+// Kept in memory, so on several copies of the app it only softens a single noisy phone. Anything worth guarding uses limit.ts.
 export function limiter(max: number, windowMs: number) {
   const hits = new Map<string, { count: number; until: number }>();
   return (key: string) => {
@@ -57,6 +58,6 @@ export const helperOf = (request: FastifyRequest) => {
 
 export function readJpeg(data: string): Buffer {
   const image = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
-  if (image[0] !== 0xff || image[1] !== 0xd8) throw new Fail(400, 'image', 'That picture could not be read.');
+  if (image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw new Fail(400, 'image', 'That picture could not be read.');
   return image;
 }

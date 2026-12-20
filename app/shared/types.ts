@@ -72,7 +72,7 @@ export type Order = {
 
 export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
 export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
-export type Care = { id: string; topic: Topic; wanted: string | null; place: string; note: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
+export type Care = { id: string; wanted: string | null; place: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
 export type WalletKind = 'apple' | 'google';
 export type Registration = {
   church: string;
@@ -122,7 +122,7 @@ export type StaffPayment = {
   createdAt: string;
 };
 export type StaffReceipt = { txid: string; amount: number; sender: string; createdAt: string };
-export type StaffCare = Care & { guest: string; phone: string; direction: string; createdAt: string };
+export type StaffCare = Care & { topic: Topic; note: string; guest: string; phone: string; direction: string; createdAt: string };
 export type CareTicket = { id: string; status: CareStatus; staffId: string | null; helper: string; createdAt: string };
 export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; createdAt: string };
 export type Report = { title: string; columns: string[]; rows: (string | number)[][] };

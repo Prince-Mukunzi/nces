@@ -57,7 +57,7 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
   }));
 }
 
-export const CARE_COLUMNS = `c.id, c.topic, c.wanted, coalesce(u.name, '') as place, c.note, c.status, coalesce(s.name, '') as helper,
+export const CARE_COLUMNS = `c.id, c.wanted, coalesce(u.name, '') as place, c.status, coalesce(s.name, '') as helper,
   c.meet_at as "meetAt", c.meet_place as "meetPlace"`;
 
 export const readCare = (db: Db, guestId: string) =>

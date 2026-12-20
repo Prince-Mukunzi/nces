@@ -1,8 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { constants } from 'node:zlib';
 import compress from '@fastify/compress';
-import etag from '@fastify/etag';
-import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -11,9 +10,12 @@ import type { GuestState, Me } from '../shared/types.ts';
 import { Fail, helperOf, limiter, newCode, readJpeg, secretOf } from './auth.ts';
 import { codeOf, one, tx, type Db } from './db.ts';
 import { phoneOrNone, registrationInput, saveRegistration } from './guests.ts';
+import { limit } from './limit.ts';
+import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
 import { cancelOrder, createOrder, submitProof } from './orders.ts';
-import { readCare, readDishes, readEvent, readOrders, readUnits } from './read.ts';
+import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
+import { PAGE_HEADERS } from './headers.ts';
 import { applePass, googleLink, makeTicket, offered, readTicket, type Holder, type WalletKeys } from './wallet.ts';
 
 const WEB = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -31,22 +33,25 @@ const orderInput = z.discriminatedUnion('kind', [
 const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
 const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
 const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id, note: z.string().trim().max(400) });
-export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string; wallets?: WalletKeys }) {
-  const wallets = options.wallets ?? {};
-  const app = Fastify({ logger: options.logger ? { level: 'info', redact: ['req.headers.authorization'] } : false, bodyLimit: 1_200_000, trustProxy: true });
-  const perGuest = limiter(60, 60_000);
-  const perRecovery = limiter(6, 10 * 60_000);
 
-  await app.register(compress, { threshold: 800 });
-  await app.register(etag, { weak: true });
+type Options = { logger?: boolean; publicUrl: string; wallets?: WalletKeys; behindCdn?: boolean };
+
+export async function buildApp(pool: pg.Pool, options: Options) {
+  const wallets = options.wallets ?? {};
+  const app = Fastify({ logger: options.logger ? { level: 'info', redact: ['req.headers.authorization'] } : false, bodyLimit: 1_200_000, trustProxy: (_address, hop) => hop < 1 });
+  const perGuest = limiter(60, 60_000);
+  const live = liveData(pool);
+
+  // Vercel compresses small replies itself but refuses function replies over 4.5 MB, which the full team list can reach uncompressed.
+  await app.register(compress, { threshold: options.behindCdn ? 100_000 : 800, brotliOptions: { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } } });
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('x-now', Date.now());
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('x-frame-options', 'DENY');
-    if (request.url.startsWith('/api/')) reply.header('cache-control', 'private, no-cache').header('vary', 'Authorization, Origin');
-    else reply.header('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'private, no-cache').header('vary', 'Authorization').header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
+    else for (const [name, value] of Object.entries(PAGE_HEADERS)) reply.header(name, value);
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -72,12 +77,14 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     if (!person) throw new Fail(401, 'no_access', 'Your access is off. Ask an admin for a new link.');
     if (!await one(db, 'select 1 from guests where id = $1', [helper.guestId])) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
     if (request.method !== 'GET') await db.query('insert into audit (staff_id, action, detail) values ($1, $2, $3)', [person.id, 'helped', { guest: helper.guestId, did: `${request.method} ${request.url}` }]);
-    return { guestId: helper.guestId, seesPhones: person.roles.some((role) => role === 'money' || role === 'admin') };
+    return { guestId: helper.guestId, staffId: person.id, seesPhones: person.roles.some((role) => role === 'money' || role === 'admin') };
   }
 
   async function guestId(db: Db, request: FastifyRequest): Promise<string> {
-    const helping = await helped(db, request);
-    if (helping) return helping.guestId;
+    return (await helped(db, request))?.guestId ?? ownId(db, request);
+  }
+
+  async function ownId(db: Db, request: FastifyRequest): Promise<string> {
     const secret = secretOf(request);
     if (!secret) throw new Fail(401, 'no_guest', 'Tell us your name first.');
     perGuest(secret);
@@ -86,29 +93,42 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     return guest.id;
   }
 
-  app.get('/api/health', async () => {
+  app.get('/api/health', async (_request, reply) => {
+    reply.header('cache-control', 'no-store');
     await pool.query('select 1');
     return { ok: true };
   });
 
-  app.get('/api/state', async (request): Promise<GuestState> => {
+  type Found = Revision & { me: Me & { id: string } | null };
+  const findMe = (secret: string | null, helping: string | null) => one<Found>(pool, `select ${REVISION}, to_json(g) as me from revision r left join lateral (
+      select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
+        arrived_at is not null as arrived, children, registered_at is not null as registered from guests where token_hash = $1 or id = $2) g on true`, [secret, helping]);
+
+  app.get('/api/state', async (request, reply) => {
     const secret = secretOf(request);
     const helping = await helped(pool, request);
-    const guest = secret || helping
-      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
-          arrived_at is not null as arrived, children, registered_at is not null as registered from guests where token_hash = $1 or id = $2`, [secret, helping?.guestId ?? null])
-      : undefined;
+    const look = () => findMe(secret, helping?.guestId ?? null);
+    let found = await look();
+    if (found?.late) {
+      await live.release().catch((error: unknown) => request.log.error(error, 'releasing unpaid bookings failed'));
+      found = await look();
+    }
+    if (!found) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
+    const guest = found.me;
+    const version = guest ? `guest:${found.everything}:${guest.id}:${helping?.seesPhones ?? 'self'}` : `anyone:${found.shared}`;
+    if (seen(request, version)) return same(reply);
     if (guest && helping && !helping.seesPhones) Object.assign(guest, { phone: '', emergency: '' });
-    const [event, dishes, units, orders, care] = await Promise.all([
-      readEvent(pool), readDishes(pool), readUnits(pool),
+    const [shared, orders, care] = await Promise.all([
+      live.shared(found),
       guest ? readOrders(pool, 'o.guest_id = $1', [guest.id]) : [],
       guest ? readCare(pool, guest.id) : [],
     ]);
-    return {
-      event, dishes, units, care, wallets: offered(wallets),
+    const state: GuestState = {
+      ...shared, care, wallets: offered(wallets),
       me: guest ? (({ id: _id, ...me }) => me)(guest) : null,
       orders: orders.map(({ guestId: _g, guest: _n, phone: _p, code: _c, usherId: _u, ...order }) => order),
     };
+    return answer(request, reply, version, state);
   });
 
   const holderOf = async (guest: string): Promise<Holder> => {
@@ -121,15 +141,16 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const guest = await guestId(pool, request);
     const { kind } = z.object({ kind: z.enum(['apple', 'google']) }).parse(request.params);
     const { lang } = z.object({ lang: z.enum(['en', 'rw']) }).parse(request.body);
-    if (kind === 'apple' && wallets.apple) return { url: `/api/wallet/apple/${makeTicket(guest, lang)}/pass.pkpass` };
+    if (kind === 'apple' && wallets.apple) return { url: `/api/wallet/apple/${makeTicket(wallets.apple.key, guest, lang)}/pass.pkpass` };
     if (kind === 'google' && wallets.google) return { url: googleLink(wallets.google, await readEvent(pool), await holderOf(guest), lang, options.publicUrl) };
     throw new Fail(404, 'no_wallet', 'That did not go through. Try again.');
   });
 
   app.get('/api/wallet/apple/:ticket/pass.pkpass', { logLevel: 'warn' }, async (request, reply) => {
-    const ticket = readTicket(z.object({ ticket: z.string().max(300) }).parse(request.params).ticket);
+    const { ticket: given } = z.object({ ticket: z.string().max(300) }).parse(request.params);
+    const ticket = wallets.apple && readTicket(wallets.apple.key, given);
     if (!ticket || !wallets.apple) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
-    const pass = applePass(wallets.apple, await readEvent(pool), await holderOf(ticket.guestId), ticket.lang);
+    const pass = await applePass(wallets.apple, await readEvent(pool), await holderOf(ticket.guestId), ticket.lang);
     return reply.type('application/vnd.apple.pkpass').header('content-disposition', 'attachment; filename="pass.pkpass"').send(pass);
   });
 
@@ -137,7 +158,9 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const helping = await helped(pool, request);
     if (helping) {
       const { name, phone } = profileInput.parse(request.body);
-      await pool.query(`update guests set name = $2, phone = case when $3 = '' then phone else $3 end where id = $1`, [helping.guestId, name, phoneOrNone(phone)]);
+      const saved = await pool.query(`update guests set name = $2, phone = case when $3 = '' then phone else $3 end
+        where id = $1 and ($3 = '' or phone in ('', $3) or $4::boolean or added_by = $5)`, [helping.guestId, name, phoneOrNone(phone), helping.seesPhones, helping.staffId]);
+      if (!saved.rowCount) throw new Fail(403, 'role', 'Your role cannot do that.');
       return { ok: true };
     }
     const secret = secretOf(request);
@@ -147,6 +170,9 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const { name, phone: typed } = profileInput.parse(request.body);
     const phone = cleanPhone(typed);
     if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    const known = await pool.query('update guests set name = $2, phone = $3 where token_hash = $1', [secret, name, phone]);
+    if (known.rowCount) return { ok: true };
+    await limit(pool, 'new-guest', request.ip, 300, 10);
     for (let attempt = 0; attempt < 5; attempt++) {
       const saved = await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, $2, $3, $4, $5)
         on conflict (token_hash) do update set name = excluded.name, phone = excluded.phone`, [newId, secret, name, phone, newCode()])
@@ -158,15 +184,15 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
 
   app.put('/api/registration', async (request) => {
     const body = registrationInput.parse(request.body);
-    const guest = await guestId(pool, request);
-    await saveRegistration(pool, guest, body);
+    const helping = await helped(pool, request);
+    await saveRegistration(pool, helping?.guestId ?? await ownId(pool, request), body, helping?.seesPhones);
     return { ok: true };
   });
 
   app.get('/api/map', async (_request, reply) => {
     const found = await one<{ map: Buffer | null }>(pool, 'select map from event');
     if (!found?.map) throw new Fail(404, 'missing', 'There is no map yet.');
-    return reply.header('cache-control', 'public, max-age=31536000, immutable').type('image/jpeg').send(found.map);
+    return reply.removeHeader('vary').header('cache-control', 'public, max-age=31536000, s-maxage=31536000, immutable').type('image/jpeg').send(found.map);
   });
 
   app.post('/api/recover', async (request) => {
@@ -174,7 +200,8 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     const body = z.object({ phone: z.string().max(25), code: z.string().trim().toUpperCase().length(5) }).parse(request.body);
     const phone = cleanPhone(body.phone);
     if (!secret || !phone) throw new Fail(400, 'phone', 'Check the phone number.');
-    perRecovery(phone);
+    await limit(pool, 'recover-from', request.ip, 60, 10);
+    await limit(pool, 'recover', phone, 6, 10);
     await tx(pool, async (db) => {
       const found = await one<{ id: string }>(db, 'select id from guests where phone = $1 and code = $2', [phone, body.code]);
       if (!found) throw new Fail(404, 'no_match', 'That phone number and code do not match.');
@@ -234,10 +261,10 @@ export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publi
     return { ok: true };
   });
 
-  await app.register(staffRoutes, { pool, publicUrl: options.publicUrl });
+  await app.register(staffRoutes, { pool, live, publicUrl: options.publicUrl });
 
   if (existsSync(WEB)) {
-    await app.register(fastifyStatic, {
+    await app.register((await import('@fastify/static')).default, {
       root: WEB,
       setHeaders: (reply, path) => {
         reply.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');

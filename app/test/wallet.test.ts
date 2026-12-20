@@ -55,7 +55,8 @@ test('a Google link is signed, short enough to open, and carries the same code',
 });
 
 test('pass links expire and cannot be changed', () => {
-  expect(readTicket(makeTicket('someone', 'rw'))).toEqual({ guestId: 'someone', lang: 'rw' });
-  expect(readTicket(makeTicket('someone', 'en', -1))).toBeNull();
-  expect(readTicket(makeTicket('someone', 'en').replace('someone', 'another'))).toBeNull();
+  expect(readTicket(key, makeTicket(key, 'someone', 'rw'))).toEqual({ guestId: 'someone', lang: 'rw' });
+  expect(readTicket(key, makeTicket(key, 'someone', 'en', -1))).toBeNull();
+  expect(readTicket(key, makeTicket(key, 'someone', 'en').replace('someone', 'another'))).toBeNull();
+  expect(readTicket(Buffer.from('another key'), makeTicket(key, 'someone', 'en'))).toBeNull();
 });

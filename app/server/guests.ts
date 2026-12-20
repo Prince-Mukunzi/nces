@@ -12,9 +12,10 @@ export const registrationInput = z.object({
 });
 type Registration = z.infer<typeof registrationInput>;
 
-export function saveRegistration(db: Db, id: string, r: Registration) {
-  return db.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8, days = $9, children = least($10::int, $6::int),
-    registered_at = coalesce(registered_at, now()) where id = $1`, [id, r.church, r.gender, r.ageGroup, r.party, r.people, r.emergency, r.shifts, r.days, r.party === 'individual' ? 0 : r.children]);
+/** `seesPhones` is false for volunteers, who get contact details blanked out and so must not save the blanks back. */
+export function saveRegistration(db: Db, id: string, r: Registration, seesPhones = true) {
+  return db.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = case when $7 = '' and not $11::boolean then emergency else $7 end, shifts = $8, days = $9, children = least($10::int, $6::int),
+    registered_at = coalesce(registered_at, now()) where id = $1`, [id, r.church, r.gender, r.ageGroup, r.party, r.people, r.emergency, r.shifts, r.days, r.party === 'individual' ? 0 : r.children, seesPhones]);
 }
 
 const UNDO_MS = 5 * 60_000;

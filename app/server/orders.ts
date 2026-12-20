@@ -5,6 +5,7 @@ import { codeOf, one, rows, type Db } from './db.ts';
 import { readEvent } from './read.ts';
 
 const MAX_OPEN_ORDERS = 6;
+const MAX_PROOFS = 12;
 
 type Row = { id: string; guest_id: string; kind: OrderKind; total: number; status: OrderStatus };
 
@@ -158,6 +159,9 @@ export async function submitProof(db: Db, guestId: string, proof: Proof) {
   if (!order || order.guest_id !== guestId) throw new Fail(404, 'missing', 'That order was not found.');
   if (await one(db, 'select 1 from payments where id = $1', [proof.id])) return;
   if (order.status === 'paid') throw new Fail(409, 'paid', 'This is already paid.');
+
+  const sent = await one<{ n: number }>(db, 'select count(*)::int as n from payments where order_id = $1', [proof.orderId]);
+  if ((sent?.n ?? 0) >= MAX_PROOFS) throw new Fail(429, 'too_many', 'Too many tries. Wait a few minutes and try again.');
 
   if (await one(db, `select 1 from payments where txid = $1 and status <> 'rejected'`, [proof.txid])) {
     throw new Fail(409, 'txid_used', 'That transaction ID was already used. Check the number.');
