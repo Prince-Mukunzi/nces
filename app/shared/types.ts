@@ -1,0 +1,130 @@
+export type StayKind = 'tent' | 'igitaka' | 'room';
+export type UnitKind = StayKind | 'hall' | 'desk';
+export type OrderKind = StayKind | 'food';
+export type OrderStatus = 'unpaid' | 'checking' | 'paid' | 'stuck' | 'expired' | 'cancelled';
+export type Stage = 'new' | 'accepted' | 'onway' | 'delivered' | 'in' | 'out';
+export type Role = 'usher' | 'care' | 'money' | 'admin';
+export type Slots = [from: number, to: number];
+
+export type EventInfo = {
+  name: string;
+  motto: string;
+  firstDay: string;
+  days: number;
+  nights: number;
+  dayStarts: string;
+  midday: string;
+  dayEnds: string;
+  payCode: string;
+  payName: string;
+  payDial: string;
+  helpPhone: string;
+  holdMinutes: number;
+  shiftHours: number;
+  shifts: number;
+  mapVersion: number;
+  showFood: boolean;
+  showTent: boolean;
+  showRoom: boolean;
+  showCare: boolean;
+  notice: string;
+};
+
+export type Dish = { id: string; name: string; detail: string; price: number; stock: number | null; open: boolean; sort: number };
+export type Unit = {
+  id: string;
+  kind: UnitKind;
+  name: string;
+  label: string;
+  direction: string;
+  sleeps: number;
+  priceHalf: number | null;
+  priceFull: number;
+  open: boolean;
+  busy: Slots[];
+};
+export type Line = { dishId: string; name: string; price: number; qty: number };
+
+export type Order = {
+  id: string;
+  number: number;
+  kind: OrderKind;
+  total: number;
+  confirmed: number;
+  status: OrderStatus;
+  stage: Stage;
+  place: string;
+  direction: string;
+  hasPhoto: boolean;
+  paidAt: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  lines: Line[];
+  unitId: string | null;
+  unitName: string | null;
+  slots: Slots | null;
+  rejected: string;
+  usher: string;
+};
+
+export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
+export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
+export type Care = { id: string; topic: Topic; wanted: string | null; place: string; note: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
+export type Registration = {
+  church: string;
+  gender: '' | 'female' | 'male';
+  ageGroup: '' | 'child' | 'youth' | 'adult';
+  party: 'individual' | 'family' | 'group';
+  people: number;
+  emergency: string;
+  shifts: number[];
+};
+export type Me = Registration & { name: string; phone: string; code: string; arrived: boolean; registered: boolean };
+
+export type GuestState = {
+  event: EventInfo;
+  dishes: Dish[];
+  units: Unit[];
+  me: Me | null;
+  orders: Order[];
+  care: Care[];
+};
+
+export type StaffGuest = { id: string; name: string; phone: string; code: string; church: string; people: number; arrived: boolean; registered: boolean; stays: { orderId: string; label: string; stage: Stage }[] };
+export type StaffOrder = Order & { guestId: string; guest: string; phone: string; code: string; usherId: string | null };
+export type StaffPayment = {
+  id: string;
+  orderId: string;
+  number: number;
+  guest: string;
+  phone: string;
+  what: string;
+  total: number;
+  confirmed: number;
+  txid: string | null;
+  message: string;
+  hasImage: boolean;
+  createdAt: string;
+};
+export type StaffReceipt = { txid: string; amount: number; sender: string; createdAt: string };
+export type StaffCare = Care & { guest: string; phone: string; direction: string; createdAt: string };
+export type CareTicket = { id: string; status: CareStatus; staffId: string | null; helper: string; createdAt: string };
+export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; createdAt: string };
+export type Report = { title: string; columns: string[]; rows: (string | number)[][] };
+export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
+
+export type StaffState = {
+  me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean };
+  event: EventInfo;
+  units: Unit[];
+  dishes: Dish[];
+  guests: StaffGuest[];
+  orders: StaffOrder[];
+  payments: StaffPayment[];
+  receipts: StaffReceipt[];
+  care: StaffCare[];
+  careWaiting: number;
+  careTickets: CareTicket[];
+  log: DeskEntry[];
+  team: TeamMember[];
+};

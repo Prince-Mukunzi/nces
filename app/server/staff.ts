@@ -1,0 +1,440 @@
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { cleanPhone, readReceipts } from '../shared/momo.ts';
+import { shiftNow, slotsLabel } from '../shared/time.ts';
+import type { CareTicket, DeskEntry, EventInfo, Role, Slots, StaffCare, StaffGuest, StaffPayment, StaffReceipt, StaffState, StayKind, TeamMember } from '../shared/types.ts';
+import { Fail, hash, hashPin, limiter, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
+import { one, rows, tx, type Db } from './db.ts';
+import { cancelOrder, confirmPayment, expireHolds, matchReceipt, moveStay, rejectPayment, takeCash } from './orders.ts';
+import { CARE_COLUMNS, readDishes, readEvent, readOrders, readUnits } from './read.ts';
+import { report, REPORTS } from './report.ts';
+
+const id = z.uuid();
+const name = z.string().trim().min(1).max(60);
+const money = z.int().min(0).max(10_000_000);
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const roles = z.array(z.enum(['usher', 'care', 'money', 'admin'])).min(1);
+const unitKind = z.enum(['tent', 'igitaka', 'room', 'hall', 'desk']);
+const shiftList = z.array(z.int().min(1).max(48)).max(48);
+
+const unitInput = z.object({
+  kind: unitKind, name: name.max(12).transform((v) => v.toUpperCase()), label: z.string().trim().max(60), direction: z.string().trim().max(160),
+  sleeps: z.int().min(1).max(50), priceHalf: money.nullable(), priceFull: money, open: z.boolean(),
+});
+const dishInput = z.object({ name, detail: z.string().trim().max(120), price: money, stock: z.int().min(0).max(100_000).nullable(), open: z.boolean() });
+const eventInput = z.object({
+  name, motto: z.string().trim().max(120), firstDay: z.iso.date(), days: z.int().min(1).max(14), nights: z.int().min(0).max(14), dayStarts: clock, midday: clock, dayEnds: clock,
+  payCode: z.string().trim().regex(/^\d{0,12}$/), payName: z.string().trim().max(60), payDial: z.string().trim().regex(/^[*#\d]*(\{code\}|\{amount\}|[*#\d])*$/).max(60),
+  helpPhone: z.string().trim().max(25), holdMinutes: z.int().min(5).max(240), shiftHours: z.int().min(1).max(24), shifts: z.int().min(1).max(48),
+  showFood: z.boolean(), showTent: z.boolean(), showRoom: z.boolean(), showCare: z.boolean(),
+}).refine((e) => e.dayStarts < e.midday && e.midday < e.dayEnds, { path: ['midday'] });
+
+type Staff = { id: string; name: string; roles: Role[]; shifts: number[] };
+type Params = { Params: { id: string } };
+
+export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; publicUrl: string }> = async (app, { pool, publicUrl }) => {
+  const perInvite = limiter(20, 10 * 60_000);
+
+  async function staff(request: FastifyRequest, ...need: Role[]): Promise<Staff> {
+    const secret = secretOf(request);
+    const person = secret && await one<Staff>(pool, 'select id, name, roles, shifts from staff where token_hash = $1 and active and not gone', [secret]);
+    if (!person) throw new Fail(401, 'no_access', 'Your access is off. Ask an admin for a new link.');
+    if (need.length && !need.some((role) => person.roles.includes(role))) throw new Fail(403, 'role', 'Your role cannot do that.');
+    return person;
+  }
+
+  const onDuty = (person: Staff, event: EventInfo) => {
+    const shift = shiftNow(event, Date.now());
+    return person.roles.includes('admin') || !person.shifts.length || shift === null || person.shifts.includes(shift);
+  };
+
+  const log = (db: Db, who: Staff, action: string, detail: object = {}) =>
+    db.query('insert into audit (staff_id, action, detail) values ($1, $2, $3)', [who.id, action, detail]);
+
+  async function keepAnAdmin(db: Db) {
+    await db.query(`select id from staff where 'admin' = any(roles) for update`);
+    const left = await one(db, `select 1 from staff where 'admin' = any(roles) and active and not gone and token_hash is not null`);
+    if (!left) throw new Fail(409, 'last_admin', 'This is the only admin. Give someone else admin access first, and have them open their link.');
+  }
+
+  app.post('/api/staff/join', async (request) => {
+    const body = z.object({ invite: z.string().min(20).max(100), pin: z.string().trim().regex(/^\d{6}$/) }).parse(request.body);
+    const invite = hash(body.invite);
+    perInvite(invite);
+    const token = newSecret();
+    const joined = await tx(pool, async (db) => {
+      const person = await one<{ id: string; pin_hash: string | null; pin_tries: number }>(db,
+        'select id, pin_hash, pin_tries from staff where invite_hash = $1 and active and not gone for update', [invite]);
+      if (!person?.pin_hash || person.pin_tries >= 5) return 'dead';
+      if (!pinMatches(body.pin, person.pin_hash)) {
+        await db.query('update staff set pin_tries = pin_tries + 1 where id = $1', [person.id]);
+        return 'wrong';
+      }
+      await db.query('update staff set token_hash = $2, invite_hash = null, pin_hash = null, pin_tries = 0 where id = $1', [person.id, hash(token)]);
+      return 'ok';
+    });
+    if (joined === 'dead') throw new Fail(410, 'used', 'This link no longer works. Ask an admin for a new one.');
+    if (joined === 'wrong') throw new Fail(401, 'pin', 'That PIN is not right.');
+    return { token };
+  });
+
+  app.get('/api/staff/state', async (request): Promise<StaffState> => {
+    const me = await staff(request);
+    const can = (...r: Role[]) => r.some((role) => me.roles.includes(role));
+    const [event, units, dishes] = await Promise.all([readEvent(pool), readUnits(pool), readDishes(pool)]);
+    const duty = onDuty(me, event);
+    const all = can('admin', 'money');
+
+    const scope = all ? `o.status in ('unpaid', 'checking', 'paid', 'stuck')`
+      : can('usher') ? `o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or (o.stage = 'new' and $2::boolean))` : 'false';
+    const [orders, guests, payments, receipts, care, waiting, careTickets, log, team] = await Promise.all([
+      readOrders(pool, scope, !all && can('usher') ? [me.id, duty] : []),
+      can('admin', 'money', 'usher') ? rows<Omit<StaffGuest, 'stays'>>(pool, `select id, name, case when $1 then phone else '' end as phone, code, church, people,
+        arrived_at is not null as arrived, registered_at is not null as registered from guests order by name, id`, [all]) : [],
+      all ? rows<Omit<StaffPayment, 'what'> & { kind: string }>(pool, `
+        select p.id, p.order_id as "orderId", o.number, g.name as guest, g.phone, o.kind, o.total, p.txid, p.message, p.image is not null as "hasImage", p.created_at as "createdAt",
+          (select coalesce(sum(x.amount), 0)::int from payments x where x.order_id = o.id and x.status = 'confirmed') as confirmed
+        from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id where p.status = 'checking' order by p.created_at`) : [],
+      all ? rows<StaffReceipt>(pool, 'select txid, amount, sender, created_at as "createdAt" from receipts where payment_id is null order by created_at desc limit 200') : [],
+      can('care') ? rows<StaffCare>(pool, `
+        select ${CARE_COLUMNS}, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
+        from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join units u on u.id = c.place_id
+        where c.status = 'new' or (c.staff_id = $1 and c.status in ('assigned', 'met')) order by c.status desc, c.created_at`, [me.id]) : [],
+      one<{ n: number }>(pool, `select count(*)::int as n from care where status = 'new'`),
+      can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.staff_id as "staffId", coalesce(s.name, '') as helper, c.created_at as "createdAt"
+        from care c left join staff s on s.id = c.staff_id where c.status in ('new', 'assigned') order by c.created_at`) : [],
+      all ? rows<DeskEntry>(pool, `select id, kind, item, detail, found_at as "foundAt", owner, returned, created_at as "createdAt" from desk_log order by created_at desc limit 300`) : [],
+      can('admin') ? rows<TeamMember>(pool, 'select id, name, phone, roles, shifts, active, token_hash is not null as joined from staff where not gone order by name, id') : [],
+    ]);
+
+    const label = (kind: StayKind, unit: string, slots: Slots) => `${unit}, ${slotsLabel(event, kind, slots)}`;
+    const whatOf = (order: (typeof orders)[number] | undefined, kind: string) => {
+      if (!order) return kind;
+      return order.kind === 'food' ? order.lines.map((l) => `${l.qty} ${l.name}`).join(', ')
+        : order.unitName && order.slots ? label(order.kind, order.unitName, order.slots) : kind;
+    };
+    const stays = new Map<string, StaffGuest['stays']>();
+    for (const o of orders) {
+      if (o.status !== 'paid' || o.kind === 'food' || !o.unitName || !o.slots) continue;
+      stays.set(o.guestId, [...(stays.get(o.guestId) ?? []), { orderId: o.id, label: label(o.kind, o.unitName, o.slots), stage: o.stage }]);
+    }
+    const byId = new Map(orders.map((o) => [o.id, o]));
+    return {
+      me: { ...me, onDuty: duty }, event, units, dishes, orders, receipts, care, careTickets, log, team,
+      guests: guests.map((g) => ({ ...g, stays: stays.get(g.id) ?? [] })),
+      payments: payments.map(({ kind, ...p }) => ({ ...p, what: whatOf(byId.get(p.orderId), kind) })),
+      careWaiting: waiting?.n ?? 0,
+    };
+  });
+
+  app.get<Params>('/api/staff/proof/:id', async (request, reply) => {
+    await staff(request, 'money', 'admin');
+    const found = await one<{ image: Buffer | null }>(pool, 'select image from payments where id = $1', [id.parse(request.params.id)]);
+    if (!found?.image) throw new Fail(404, 'missing', 'There is no picture for this payment.');
+    return reply.type('image/jpeg').send(found.image);
+  });
+
+  app.post<Params>('/api/staff/guests/:id/arrived', async (request) => {
+    const me = await staff(request, 'usher', 'money', 'admin');
+    const { arrived } = z.object({ arrived: z.boolean() }).parse(request.body);
+    await pool.query('update guests set arrived_at = case when $2 then coalesce(arrived_at, now()) end where id = $1', [id.parse(request.params.id), arrived]);
+    await log(pool, me, 'arrived', { guest: request.params.id, arrived });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/stays/:id', async (request) => {
+    const me = await staff(request, 'usher', 'money', 'admin');
+    const { stage } = z.object({ stage: z.enum(['new', 'in', 'out']) }).parse(request.body);
+    const orderId = id.parse(request.params.id);
+    await tx(pool, async (db) => {
+      const order = await one<{ guest_id: string }>(db, `update orders set stage = $2, updated_at = now() where id = $1 and kind <> 'food' and status = 'paid' returning guest_id`, [orderId, stage]);
+      if (!order) throw new Fail(409, 'missing', 'That booking is not paid or no longer active.');
+      if (stage === 'in') await db.query('update guests set arrived_at = coalesce(arrived_at, now()) where id = $1', [order.guest_id]);
+      await log(db, me, 'stay', { order: orderId, stage });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/orders/:id/stage', async (request) => {
+    const me = await staff(request, 'usher', 'admin');
+    const body = z.object({ stage: z.enum(['new', 'accepted', 'onway', 'delivered']), photo: z.string().max(900_000).optional() }).parse(request.body);
+    const { stage } = body;
+    await tx(pool, async (db) => {
+      const order = await one<{ stage: string; usher_id: string | null }>(db,
+        `select stage, usher_id from orders where id = $1 and kind = 'food' and status = 'paid' for update`, [id.parse(request.params.id)]);
+      if (!order) throw new Fail(409, 'missing', 'That order is no longer active.');
+      if (order.usher_id && order.usher_id !== me.id && !me.roles.includes('admin')) throw new Fail(409, 'taken', 'Another volunteer already has this order.');
+      if (order.stage === 'delivered' && stage !== 'delivered') return;
+      await db.query(`update orders set stage = $2, usher_id = $3, photo = coalesce($4, photo), updated_at = now(),
+        accepted_at = case when $2 = 'new' then null else coalesce(accepted_at, now()) end,
+        delivered_at = case when $2 = 'delivered' then coalesce(delivered_at, now()) end where id = $1`,
+        [request.params.id, stage, stage === 'new' ? null : order.usher_id ?? me.id, body.photo ? readJpeg(body.photo) : null]);
+      await log(db, me, 'stage', { order: request.params.id, stage });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/orders/:id/assign', async (request) => {
+    const me = await staff(request, 'admin');
+    const { staffId } = z.object({ staffId: id }).parse(request.body);
+    const done = await pool.query(`update orders set usher_id = $2, stage = case when stage = 'new' then 'accepted' else stage end, accepted_at = coalesce(accepted_at, now())
+      where id = $1 and kind = 'food' and status = 'paid' and stage <> 'delivered'
+        and exists (select 1 from staff where id = $2 and active and not gone and 'usher' = any(roles))`, [id.parse(request.params.id), staffId]);
+    if (!done.rowCount) throw new Fail(409, 'missing', 'That order is no longer active.');
+    await log(pool, me, 'order_assigned', { order: request.params.id, staffId });
+    return { ok: true };
+  });
+
+  app.get<Params>('/api/staff/photo/:id', async (request, reply) => {
+    await staff(request, 'money', 'admin');
+    const found = await one<{ photo: Buffer | null }>(pool, 'select photo from orders where id = $1', [id.parse(request.params.id)]);
+    if (!found?.photo) throw new Fail(404, 'missing', 'There is no picture for this order.');
+    return reply.type('image/jpeg').send(found.photo);
+  });
+
+  app.post<Params>('/api/staff/care/:id', async (request) => {
+    const me = await staff(request, 'care');
+    const body = z.object({ status: z.enum(['new', 'assigned', 'met', 'closed']), meetAt: z.iso.datetime().nullable().default(null), meetPlace: z.string().trim().max(80).default('') }).parse(request.body);
+    const done = await pool.query(`update care set status = $2, staff_id = case when $2 = 'new' then null else $3::uuid end,
+        meet_at = case when $2 = 'new' then null else coalesce($4, meet_at) end, meet_place = case when $2 = 'new' then '' when $5 <> '' then $5 else meet_place end
+      where id = $1 and status <> 'cancelled' and (staff_id is null or staff_id = $3)`, [id.parse(request.params.id), body.status, me.id, body.meetAt, body.meetPlace]);
+    if (!done.rowCount) throw new Fail(409, 'taken', 'Someone else is already helping.');
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/care/:id/assign', async (request) => {
+    const me = await staff(request, 'admin');
+    const { staffId } = z.object({ staffId: id }).parse(request.body);
+    const done = await pool.query(`update care set staff_id = $2, status = 'assigned' where id = $1 and status in ('new', 'assigned')
+      and exists (select 1 from staff where id = $2 and active and not gone and 'care' = any(roles))`, [id.parse(request.params.id), staffId]);
+    if (!done.rowCount) throw new Fail(409, 'missing', 'That request is no longer open.');
+    await log(pool, me, 'care_assigned', { care: request.params.id, staffId });
+    return { ok: true };
+  });
+
+  app.put<Params>('/api/staff/log/:id', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const d = z.object({ kind: z.enum(['enquiry', 'lost']), item: name.max(80), detail: z.string().trim().max(300), foundAt: z.string().trim().max(80), owner: z.string().trim().max(80), returned: z.boolean() }).parse(request.body);
+    await pool.query(`insert into desk_log (id, kind, item, detail, found_at, owner, returned, staff_id) values ($1, $2, $3, $4, $5, $6, $7, $8)
+      on conflict (id) do update set kind = excluded.kind, item = excluded.item, detail = excluded.detail, found_at = excluded.found_at, owner = excluded.owner, returned = excluded.returned`,
+      [id.parse(request.params.id), d.kind, d.item, d.detail, d.foundAt, d.owner, d.returned, me.id]);
+    return { ok: true };
+  });
+
+  app.get<{ Params: { name: string } }>('/api/staff/reports/:name', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const which = z.enum(REPORTS).parse(request.params.name);
+    await log(pool, me, 'report', { which });
+    return { tables: await report(pool, which) };
+  });
+
+  app.put('/api/staff/map', async (request) => {
+    const me = await staff(request, 'admin');
+    const { image } = z.object({ image: z.string().max(1_100_000).nullable() }).parse(request.body);
+    await pool.query('update event set map = $1, map_version = case when $1::bytea is null then 0 else floor(extract(epoch from now()))::int end', [image ? readJpeg(image) : null]);
+    await log(pool, me, 'map');
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/payments/:id/confirm', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const { amount } = z.object({ amount: money.min(1) }).parse(request.body);
+    await tx(pool, async (db) => {
+      await confirmPayment(db, id.parse(request.params.id), amount, me.id);
+      await db.query(`update receipts r set payment_id = p.id from payments p where p.id = $1 and r.txid = p.txid and r.payment_id is null`, [request.params.id]);
+      await log(db, me, 'payment_confirmed', { payment: request.params.id, amount });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/payments/:id/match', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const { txid } = z.object({ txid: z.string().regex(/^\d{6,20}$/) }).parse(request.body);
+    await tx(pool, async (db) => {
+      const receipt = await one<{ amount: number }>(db, 'select amount from receipts where txid = $1 and payment_id is null for update', [txid]);
+      if (!receipt) throw new Fail(409, 'txid_used', 'That money was already matched to another order.');
+      const linked = await db.query(`update payments set txid = $2 where id = $1 and status = 'checking'`, [id.parse(request.params.id), txid]);
+      if (!linked.rowCount) throw new Fail(409, 'missing', 'That payment was already handled.');
+      await matchReceipt(db, txid);
+      await log(db, me, 'payment_matched', { payment: request.params.id, txid });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/payments/:id/reject', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const { reason } = z.object({ reason: z.string().trim().min(1).max(160) }).parse(request.body);
+    await tx(pool, async (db) => {
+      await rejectPayment(db, id.parse(request.params.id), reason, me.id);
+      await log(db, me, 'payment_rejected', { payment: request.params.id, reason });
+    });
+    return { ok: true };
+  });
+
+  app.post('/api/staff/receipts', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const { text } = z.object({ text: z.string().max(200_000) }).parse(request.body);
+    const found = readReceipts(text);
+    return tx(pool, async (db) => {
+      let added = 0;
+      let matched = 0;
+      for (const r of found) {
+        const saved = await db.query('insert into receipts (txid, amount, sender, message, added_by) values ($1, $2, $3, $4, $5) on conflict (txid) do nothing',
+          [r.txid, r.amount, r.sender, r.message, me.id]);
+        added += saved.rowCount ?? 0;
+        if (await matchReceipt(db, r.txid)) matched += 1;
+      }
+      await log(db, me, 'receipts', { found: found.length, added, matched });
+      return { found: found.length, added, matched };
+    });
+  });
+
+  app.post<Params>('/api/staff/orders/:id/cash', async (request) => {
+    const me = await staff(request, 'money', 'admin');
+    const body = z.object({ id, amount: money.min(1) }).parse(request.body);
+    await tx(pool, async (db) => {
+      await takeCash(db, id.parse(request.params.id), body.id, body.amount, me.id);
+      await log(db, me, 'cash', { order: request.params.id, amount: body.amount });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/orders/:id/cancel', async (request) => {
+    const me = await staff(request, 'admin', 'money');
+    await tx(pool, async (db) => {
+      await cancelOrder(db, id.parse(request.params.id));
+      await log(db, me, 'order_cancelled', { order: request.params.id });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/orders/:id/move', async (request) => {
+    const me = await staff(request, 'admin');
+    const { unitId } = z.object({ unitId: id }).parse(request.body);
+    await tx(pool, async (db) => {
+      await expireHolds(db);
+      await moveStay(db, id.parse(request.params.id), unitId);
+      await log(db, me, 'order_moved', { order: request.params.id, unitId });
+    });
+    return { ok: true };
+  });
+
+  app.put<Params>('/api/staff/units/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    const u = unitInput.parse(request.body);
+    await pool.query(`insert into units (id, kind, name, label, sleeps, price_half, price_full, open, direction) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      on conflict (id) do update set name = excluded.name, label = excluded.label, sleeps = excluded.sleeps, price_half = excluded.price_half,
+        price_full = excluded.price_full, open = excluded.open, direction = excluded.direction, gone = false`,
+      [id.parse(request.params.id), u.kind, u.name, u.label, u.sleeps, u.priceHalf, u.priceFull, u.open, u.direction]);
+    await log(pool, me, 'unit_saved', { unit: request.params.id, ...u });
+    return { ok: true };
+  });
+
+  app.post('/api/staff/units', async (request) => {
+    const me = await staff(request, 'admin');
+    const body = z.object({ units: z.array(unitInput.extend({ id })).min(1).max(200) }).parse(request.body);
+    await tx(pool, async (db) => {
+      for (const u of body.units) {
+        await db.query('insert into units (id, kind, name, label, sleeps, price_half, price_full, open, direction) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing',
+          [u.id, u.kind, u.name, u.label, u.sleeps, u.priceHalf, u.priceFull, u.open, u.direction]);
+      }
+      await log(db, me, 'units_added', { count: body.units.length });
+    });
+    return { ok: true };
+  });
+
+  app.delete<Params>('/api/staff/units/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    await tx(pool, async (db) => {
+      await expireHolds(db);
+      await db.query('select 1 from units where id = $1 for update', [id.parse(request.params.id)]);
+      const booked = await one<{ name: string }>(db, `select g.name from stays s join orders o on o.id = s.order_id join guests g on g.id = o.guest_id
+        where s.unit_id = $1 and s.live limit 1`, [request.params.id]);
+      if (booked) throw new Fail(409, 'booked', `${booked.name} booked this. Move or cancel the booking first.`);
+      await db.query('update units set gone = true where id = $1', [request.params.id]);
+      await log(db, me, 'unit_removed', { unit: request.params.id });
+    });
+    return { ok: true };
+  });
+
+  app.put<Params>('/api/staff/dishes/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    const d = dishInput.parse(request.body);
+    await pool.query(`insert into dishes (id, name, detail, price, stock, open, sort) values ($1, $2, $3, $4, $5, $6, (select coalesce(max(sort), 0) + 1 from dishes))
+      on conflict (id) do update set name = excluded.name, detail = excluded.detail, price = excluded.price, stock = excluded.stock, open = excluded.open, gone = false`,
+      [id.parse(request.params.id), d.name, d.detail, d.price, d.stock, d.open]);
+    await log(pool, me, 'dish_saved', { dish: request.params.id, ...d });
+    return { ok: true };
+  });
+
+  app.delete<Params>('/api/staff/dishes/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    await pool.query('update dishes set gone = true where id = $1', [id.parse(request.params.id)]);
+    await log(pool, me, 'dish_removed', { dish: request.params.id });
+    return { ok: true };
+  });
+
+  app.put('/api/staff/event', async (request) => {
+    const me = await staff(request, 'admin');
+    const e = eventInput.parse(request.body);
+    await tx(pool, async (db) => {
+      const outside = await one(db, `select 1 from stays s join units u on u.id = s.unit_id
+        where s.live and upper(s.slots) > case when u.kind = 'room' then $1::int else $2::int end`, [2 * e.nights, 2 * e.days]);
+      if (outside) throw new Fail(409, 'booked', 'Some bookings fall outside those days. Cancel them first.');
+      await db.query(`update event set name = $1, first_day = $2, days = $3, nights = $4, day_starts = $5, midday = $6, day_ends = $7, pay_code = $8, pay_name = $9,
+        pay_dial = $10, help_phone = $11, hold_minutes = $12, shift_hours = $13, show_food = $14, show_tent = $15, show_room = $16, show_care = $17, shifts = $18, motto = $19`,
+        [e.name, e.firstDay, e.days, e.nights, e.dayStarts, e.midday, e.dayEnds, e.payCode, e.payName, e.payDial, e.helpPhone, e.holdMinutes, e.shiftHours, e.showFood, e.showTent, e.showRoom, e.showCare, e.shifts, e.motto]);
+      await log(db, me, 'event_saved', e);
+    });
+    return { ok: true };
+  });
+
+  app.put('/api/staff/notice', async (request) => {
+    const me = await staff(request, 'admin');
+    const { notice } = z.object({ notice: z.string().trim().max(200) }).parse(request.body);
+    await pool.query('update event set notice = $1, notice_at = now()', [notice]);
+    await log(pool, me, 'notice', { notice });
+    return { ok: true };
+  });
+
+  app.put<Params>('/api/staff/team/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    const body = z.object({ name, phone: z.string().max(25), roles, shifts: shiftList, active: z.boolean() }).parse(request.body);
+    const phone = cleanPhone(body.phone);
+    if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    await tx(pool, async (db) => {
+      await db.query(`insert into staff (id, name, phone, roles, active, shifts) values ($1, $2, $3, $4, $5, $6)
+        on conflict (id) do update set name = excluded.name, phone = excluded.phone, roles = excluded.roles, active = excluded.active, shifts = excluded.shifts, gone = false`,
+        [id.parse(request.params.id), body.name, phone, body.roles, body.active, body.shifts]);
+      await keepAnAdmin(db);
+      await log(db, me, 'team_saved', { person: request.params.id, roles: body.roles, active: body.active });
+    });
+    return { ok: true };
+  });
+
+  app.delete<Params>('/api/staff/team/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    await tx(pool, async (db) => {
+      await db.query('update staff set gone = true, token_hash = null, invite_hash = null, pin_hash = null where id = $1', [id.parse(request.params.id)]);
+      await keepAnAdmin(db);
+      await log(db, me, 'team_removed', { person: request.params.id });
+    });
+    return { ok: true };
+  });
+
+  app.post<Params>('/api/staff/team/:id/invite', async (request) => {
+    const me = await staff(request, 'admin');
+    const invite = await makeInvite(pool, id.parse(request.params.id), publicUrl);
+    await log(pool, me, 'team_invited', { person: request.params.id });
+    return invite;
+  });
+};
+
+export async function makeInvite(db: Db, staffId: string, publicUrl: string) {
+  const invite = newSecret();
+  const pin = newPin();
+  const saved = await db.query('update staff set invite_hash = $2, pin_hash = $3, pin_tries = 0 where id = $1 and not gone', [staffId, hash(invite), hashPin(pin)]);
+  if (!saved.rowCount) throw new Fail(404, 'missing', 'That person was not found.');
+  return { link: `${publicUrl}/#/join/${invite}`, pin };
+}

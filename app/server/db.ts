@@ -1,0 +1,41 @@
+import pg from 'pg';
+
+pg.types.setTypeParser(1082, (v) => v);
+
+export type Db = { query: <T extends pg.QueryResultRow>(sql: string, args?: unknown[]) => Promise<pg.QueryResult<T>> };
+
+export function openPool(url: string) {
+  const pool = new pg.Pool({ connectionString: url, max: 12, connectionTimeoutMillis: 5000, statement_timeout: 8000, idle_in_transaction_session_timeout: 10_000 });
+  pool.on('error', (error) => process.stderr.write(`${JSON.stringify({ level: 'error', msg: 'idle database connection lost', error: error.message })}\n`));
+  return pool;
+}
+
+export async function tx<T>(pool: pg.Pool, work: (db: Db) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const result = await work(client);
+      await client.query('commit');
+      return result;
+    } catch (error) {
+      await client.query('rollback').catch(() => undefined);
+      if (attempt < 4 && (codeOf(error) === '40P01' || codeOf(error) === '40001')) continue;
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+}
+
+export async function rows<T extends pg.QueryResultRow>(db: Db, sql: string, args: unknown[] = []): Promise<T[]> {
+  return (await db.query<T>(sql, args)).rows;
+}
+
+export async function one<T extends pg.QueryResultRow>(db: Db, sql: string, args: unknown[] = []): Promise<T | undefined> {
+  return (await db.query<T>(sql, args)).rows[0];
+}
+
+export function codeOf(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+}

@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>__TITLE__</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+a{color:#1f4e86}a:hover{color:#111111}
+button,input{font-family:inherit}
+button{transition:transform .12s ease-out}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:3px solid #1f4e86;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;min-width:600px;text-align:left;font-size:17px}
+.t thead th{padding:8px 14px 10px 0;font-size:15px;font-weight:600;color:#47515e;border-bottom:3px solid #111111}
+.t tbody th,.t tbody td{padding:8px 14px 8px 0;border-bottom:1px solid #d5dbe3;height:44px}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+@keyframes pop{from{transform:scale(.85)}60%{transform:scale(1.06)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 1000px; box-sizing: border-box; background: #ffffff; color: #111111; font-family: Figtree, 'Helvetica Neue', sans-serif; font-size: 16px; line-height: 1.4; display: flex; flex-wrap: wrap; align-items: stretch">
+<div style="flex: 1 1 220px; box-sizing: border-box; background: #b8cee9; padding: 26px 18px; display: flex; flex-direction: column; gap: 26px">
+<img src="__LOGO__" alt="Church logo" style="box-sizing: border-box; flex: none; width: 100px; height: 90px; padding: 7px; background: #ffffff; border: 3px solid #111111; border-radius: 20px; object-fit: contain; margin-left: 6px">
+<nav aria-label="Admin" style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="7"><button onClick="{{n.go}}" aria-pressed="{{n.on}}" style="flex: 1 1 150px; border: 0; height: 48px; border-radius: 16px; padding: 0 16px; text-align: left; font-size: 17px; font-weight: 700; background: {{n.bg}}; color: {{n.fg}}; cursor: pointer">{{n.label}}</button></sc-for>
+</nav>
+</div>
+
+<div style="flex: 999 1 620px; min-width: 0; box-sizing: border-box; padding: 34px clamp(16px, 3vw, 44px) 40px; display: flex; flex-direction: column; gap: 26px">
+
+<sc-if value="{{isToday}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; gap: 20px 44px; align-items: flex-end">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px"><h1 style="margin: 0; font-size: 36px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">Hour 18 of 48</h1><div role="img" aria-label="18 of 48 hours" style="height: 16px; max-width: 420px; border: 3px solid #111111; border-radius: 12px; overflow: hidden; background: #ffffff"><div style="width: 37.5%; height: 16px; background: #f7e44d; border-right: 3px solid #111111"></div></div></div>
+<div><div style="font-size: 34px; line-height: 1.05; font-weight: 800">212</div><div style="font-size: 15px; color: #47515e">of 240 arrived</div></div>
+<div><div style="font-size: 34px; line-height: 1.05; font-weight: 800">{{tentsBooked}}</div><div style="font-size: 15px; color: #47515e">of {{tentsTotal}} tents booked</div></div>
+<div><div style="font-size: 34px; line-height: 1.05; font-weight: 800">{{roomsBooked}}</div><div style="font-size: 15px; color: #47515e">of {{roomsTotal}} rooms booked</div></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 32px 44px">
+<div style="flex: 2 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 30px">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 800">Needs you now</h2>
+<sc-for list="{{alerts}}" as="a" hint-placeholder-count="3"><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: {{a.bg}}; border: 3px solid #111111; border-radius: 22px; padding: 12px 12px 12px 18px"><div style="flex: 1 1 240px"><div style="font-size: 18px; font-weight: 700">{{a.t}}</div><div style="font-size: 15px">{{a.s}}</div></div><button onClick="{{a.go}}" style="border: 0; height: 46px; padding: 0 20px; border-radius: 23px; background: #111111; color: #ffffff; font-size: 15px; font-weight: 700; cursor: pointer">{{a.b}}</button></div></sc-for>
+<sc-if value="{{calm}}" hint-placeholder-val="{{false}}"><div style="background: #e4edf8; border-radius: 22px; padding: 24px; font-size: 18px; font-weight: 700">All quiet. Nothing is waiting on you.</div></sc-if>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px"><h2 style="margin: 0; font-size: 22px; font-weight: 800">Latest orders</h2>
+<div style="overflow-x: auto"><table class="t" style="min-width: 500px">
+<thead><tr><th scope="col" style="width: 22%">Where</th><th scope="col" style="width: 42%">Order</th><th scope="col" style="width: 20%">Status</th><th scope="col" style="width: 16%">Waiting</th></tr></thead>
+<tbody>
+<tr><th scope="row">Main hall</th><td>2 ginger tea, fruit bowl</td><td>No usher yet</td><td style="font-weight: 800">9 min</td></tr>
+<tr><th scope="row">Tent B4</th><td>Vegetable soup</td><td>With Samuel</td><td>6 min</td></tr>
+<tr><th scope="row">Garden</th><td>Bean stew and flatbread</td><td>Cooking</td><td>3 min</td></tr>
+<tr><th scope="row">Chapel</th><td>4 water</td><td>Received</td><td>1 min</td></tr>
+</tbody></table></div></div>
+<div style="display: flex; flex-direction: column; gap: 10px"><label for="msg" style="font-size: 22px; font-weight: 800">Tell everyone</label><div style="display: flex; flex-wrap: wrap; gap: 10px"><input id="msg" value="{{msg}}" onChange="{{setMsg}}" style="flex: 1 1 260px; min-width: 0; box-sizing: border-box; height: 54px; border: 3px solid #111111; border-radius: 18px; padding: 0 16px; font-size: 17px; color: #111111"><button onClick="{{send}}" style="border: 3px solid #111111; height: 54px; padding: 0 28px; border-radius: 27px; background: #ee7d45; color: #111111; font-size: 17px; font-weight: 700; cursor: pointer">{{sendText}}</button></div></div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 22px; font-weight: 800">Tents</h2>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px"><sc-for list="{{tents}}" as="t" hint-placeholder-count="20"><button onClick="{{t.go}}" aria-label="{{t.aria}}" style="border: 2px solid {{t.line}}; height: 66px; border-radius: 14px; background: {{t.bg}}; color: {{t.fg}}; font-size: 14px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer"><svg aria-hidden="true" width="28" height="20" viewBox="0 0 38 28"><path d="M2 26L19 3l17 23z" fill="{{t.l}}"/><path d="M13.500 26L19 15l5.500 11z" fill="{{t.o}}"/></svg>{{t.name}}</button></sc-for></div>
+<div style="font-size: 15px; color: #47515e">Black is booked, yellow is free. Tap one to change it.</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isList}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px">
+<div style="flex: 1 1 240px"><h1 style="margin: 0; font-size: 36px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">{{title}}</h1><div style="font-size: 16px; color: #47515e; margin-top: 4px">{{sub}}</div></div>
+<button onClick="{{add}}" style="border: 3px solid #111111; height: 56px; padding: 0 26px; border-radius: 28px; background: #ee7d45; color: #111111; font-size: 17px; font-weight: 700; cursor: pointer">{{addText}}</button>
+</div>
+<sc-if value="{{toast}}" hint-placeholder-val="{{false}}"><div role="status" style="align-self: flex-start; background: #111111; color: #ffffff; border-radius: 20px; padding: 4px 8px 4px 20px; min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; animation: pop .25s ease-out"><span>{{toastText}}</span><sc-if value="{{canUndo}}" hint-placeholder-val="{{true}}"><button onClick="{{undo}}" style="border: 0; background: none; color: #f7e44d; height: 44px; padding: 0 12px; font-size: 16px; font-weight: 800; cursor: pointer">Undo</button></sc-if></div></sc-if>
+<div style="display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 28px 36px">
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<sc-if value="{{canSearch}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 6px"><label for="find" style="font-weight: 600">Find by name or phone</label><input id="find" value="{{q}}" onChange="{{setQ}}" style="box-sizing: border-box; width: 100%; max-width: 420px; height: 50px; border: 3px solid #111111; border-radius: 16px; padding: 0 16px; font-size: 17px; color: #111111"></div></sc-if>
+<sc-if value="{{isTable}}" hint-placeholder-val="{{true}}">
+<div style="overflow-x: auto"><table class="t">
+<thead><tr><th scope="col" style="width: 30%">{{h.a}}</th><th scope="col" style="width: 20%">{{h.b}}</th><th scope="col" style="width: 22%">{{h.c}}</th><th scope="col" style="width: 16%">{{h.d}}</th><th scope="col" style="width: 12%"><br></th></tr></thead>
+<tbody><sc-for list="{{rows}}" as="r" hint-placeholder-count="6"><tr>
+<th scope="row" style="font-weight: 700">{{r.a}}</th><td>{{r.b}}</td><td>{{r.c}}</td>
+<td><button onClick="{{r.flip}}" role="switch" aria-checked="{{r.on}}" aria-label="{{r.aria}}" style="border: 0; background: none; padding: 0; height: 44px; display: flex; align-items: center; gap: 10px; font-size: 15px; white-space: nowrap; font-weight: 600; color: #111111; cursor: pointer"><span style="flex: none; width: 52px; height: 30px; border-radius: 15px; border: 3px solid #111111; background: {{r.bg}}; box-sizing: border-box; padding: 2px; display: flex; justify-content: {{r.pos}}"><span style="width: 20px; height: 20px; border-radius: 10px; background: #111111"></span></span>{{r.word}}</button></td>
+<td><button onClick="{{r.edit}}" aria-label="{{r.editAria}}" style="border: 0; height: 44px; padding: 0 18px; border-radius: 22px; background: {{r.ebg}}; color: {{r.efg}}; font-size: 16px; font-weight: 700; cursor: pointer">Edit</button></td>
+</tr></sc-for></tbody></table></div>
+</sc-if>
+<sc-if value="{{isTents}}" hint-placeholder-val="{{false}}">
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 12px"><sc-for list="{{tents}}" as="t" hint-placeholder-count="20"><button onClick="{{t.go}}" aria-label="{{t.aria}}" style="border: 3px solid {{t.line}}; min-height: 128px; border-radius: 20px; background: {{t.bg}}; color: {{t.fg}}; padding: 12px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; box-shadow: {{t.ring}}; cursor: pointer"><span style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 22px; font-weight: 800">{{t.name}}</span><svg aria-hidden="true" width="38" height="28" viewBox="0 0 38 28"><path d="M2 26L19 3l17 23z" fill="{{t.l}}"/><path d="M13.500 26L19 15l5.500 11z" fill="{{t.o}}"/></svg></span><span style="font-size: 15px; font-weight: 600; line-height: 1.25">{{t.who}}</span><span style="font-size: 14px">Sleeps {{t.sleeps}}</span></button></sc-for></div>
+</sc-if>
+<sc-if value="{{empty}}" hint-placeholder-val="{{false}}"><div style="padding: 20px 0; color: #47515e">Nothing matches. Check the spelling, or add them.</div></sc-if>
+</div>
+
+<sc-if value="{{panel}}" hint-placeholder-val="{{false}}">
+<div style="flex: 1 1 340px; max-width: 420px; box-sizing: border-box; min-width: 0; background: #e4edf8; border-radius: 28px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-size: 24px; line-height: 1.1; font-weight: 800">{{panelTitle}}</h2><button onClick="{{close}}" aria-label="Close" style="border: 0; flex: none; width: 44px; height: 44px; border-radius: 22px; background: #ffffff; display: grid; place-items: center; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" stroke="#111111" stroke-width="3" stroke-linecap="round"><path d="M2 2l12 12M14 2L2 14"/></svg></button></div>
+<sc-if value="{{isForm}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<sc-for list="{{fields}}" as="f" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-if value="{{f.isText}}" hint-placeholder-val="{{true}}"><label for="{{f.id}}" style="font-weight: 700">{{f.label}}</label><input id="{{f.id}}" type="{{f.type}}" value="{{f.value}}" onChange="{{f.set}}" style="box-sizing: border-box; width: 100%; height: 52px; border: 3px solid {{f.line}}; border-radius: 16px; background: #ffffff; padding: 0 16px; font-size: 17px; color: #111111"></sc-if>
+<sc-if value="{{f.isPick}}" hint-placeholder-val="{{false}}"><div style="font-weight: 700">{{f.label}}</div><div role="group" aria-label="{{f.label}}" style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{f.opts}}" as="o" hint-placeholder-count="3"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="border: 0; min-height: 44px; padding: 0 16px; border-radius: 22px; background: {{o.bg}}; color: {{o.fg}}; font-size: 16px; font-weight: 600; cursor: pointer">{{o.label}}</button></sc-for></div></sc-if>
+<sc-if value="{{f.isRole}}" hint-placeholder-val="{{false}}"><div style="font-weight: 700">{{f.label}}</div><div role="group" aria-label="{{f.label}}" style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{f.opts}}" as="o" hint-placeholder-count="4"><button onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="border: 0; text-align: left; padding: 10px 16px; border-radius: 18px; background: {{o.bg}}; color: {{o.fg}}; cursor: pointer"><span style="display: block; font-size: 17px; font-weight: 700">{{o.label}}</span><span style="display: block; font-size: 15px">{{o.sub}}</span></button></sc-for></div></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{error}}" hint-placeholder-val="{{false}}"><div role="alert" style="background: #ffffff; border: 3px solid #ee7d45; border-radius: 16px; padding: 10px 14px; font-weight: 600">{{errorText}}</div></sc-if>
+<button onClick="{{save}}" style="border: 3px solid #111111; height: 56px; border-radius: 28px; background: #ee7d45; color: #111111; font-size: 17px; font-weight: 700; cursor: pointer">{{saveText}}</button>
+<sc-if value="{{canRelink}}" hint-placeholder-val="{{false}}"><button onClick="{{relink}}" style="border: 3px solid #111111; height: 52px; border-radius: 26px; background: #ffffff; color: #111111; font-size: 16px; font-weight: 700; cursor: pointer">Make a new link and PIN</button></sc-if>
+<sc-if value="{{canRemove}}" hint-placeholder-val="{{false}}"><button onClick="{{remove}}" style="border: 0; background: none; height: 44px; color: #111111; font-size: 16px; font-weight: 700; text-decoration: underline; cursor: pointer">{{removeText}}</button></sc-if>
+</div>
+</sc-if>
+<sc-if value="{{isInvite}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 16px"><div>Send this to {{invName}}. It opens {{invView}} and works on one phone.</div>
+<div style="background: #ffffff; border-radius: 20px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px"><div style="font-weight: 600; overflow-wrap: anywhere">{{invLink}}</div><div style="display: flex; align-items: baseline; gap: 12px"><span>PIN</span><span style="font-size: 32px; line-height: 1.05; font-weight: 800; letter-spacing: 0.08em">{{invPin}}</span></div></div>
+<button onClick="{{copy}}" style="border: 3px solid #111111; height: 56px; border-radius: 28px; background: #f7e44d; color: #111111; font-size: 17px; font-weight: 700; cursor: pointer">{{copyText}}</button><div style="font-size: 15px; color: #47515e">The PIN shows only once. You can make a new one at any time.</div></div>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isEvent}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 30px; max-width: 980px">
+<h1 style="margin: 0; font-size: 36px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">Event</h1>
+<div style="display: flex; flex-wrap: wrap; gap: 16px">
+<sc-for list="{{eventFields}}" as="f" hint-placeholder-count="3"><div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px"><label for="{{f.id}}" style="font-weight: 700">{{f.label}}</label><input id="{{f.id}}" value="{{f.value}}" onChange="{{f.set}}" style="box-sizing: border-box; width: 100%; height: 52px; border: 3px solid #111111; border-radius: 16px; padding: 0 16px; font-size: 17px; color: #111111"></div></sc-for>
+</div>
+<div style="display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; font-weight: 800">Buttons guests see</h2><div style="color: #47515e">Switch one off and it leaves the home screen for everyone.</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px"><sc-for list="{{buttons}}" as="b" hint-placeholder-count="4"><button onClick="{{b.flip}}" role="switch" aria-checked="{{b.on}}" aria-label="{{b.label}}" style="border: 3px solid {{b.line}}; height: 112px; border-radius: 22px; background: {{b.bg}}; color: {{b.fg}}; padding: 14px 16px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer"><span style="font-size: 18px; font-weight: 700">{{b.label}}</span><span style="display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600"><span style="width: 52px; height: 30px; border-radius: 15px; border: 3px solid #111111; background: #ffffff; box-sizing: border-box; padding: 2px; display: flex; justify-content: {{b.pos}}"><span style="width: 20px; height: 20px; border-radius: 10px; background: #111111"></span></span>{{b.word}}</span></button></sc-for></div></div>
+<div style="display: flex; flex-direction: column; gap: 12px"><h2 style="margin: 0; font-size: 22px; font-weight: 800">Places to deliver to</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><sc-for list="{{places}}" as="p" hint-placeholder-count="5"><span style="display: flex; align-items: center; background: #b8cee9; border-radius: 24px; padding-left: 18px; font-size: 17px; font-weight: 600">{{p.name}}<button onClick="{{p.drop}}" aria-label="{{p.aria}}" style="border: 0; background: none; width: 44px; height: 46px; display: grid; place-items: center; cursor: pointer"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" stroke="#111111" stroke-width="3" stroke-linecap="round"><path d="M2 2l12 12M14 2L2 14"/></svg></button></span></sc-for></div>
+<label for="place" style="font-weight: 700">Add a place</label>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><input id="place" value="{{newPlace}}" onChange="{{setPlace}}" style="flex: 1 1 220px; max-width: 360px; min-width: 0; box-sizing: border-box; height: 52px; border: 3px solid #111111; border-radius: 16px; padding: 0 16px; font-size: 17px; color: #111111"><button onClick="{{addPlace}}" style="border: 3px solid #111111; height: 52px; padding: 0 26px; border-radius: 26px; background: #ee7d45; color: #111111; font-size: 17px; font-weight: 700; cursor: pointer">Add place</button></div></div>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":__H__}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const g = (id, name, phone, stay, which, nights, on) => ({ id, name, phone, stay, which, nights, on });
+    const guests = [g('g1', 'Grace Mbeki', '555 0142', 'Tent', 'B4', 'Both', true), g('g2', 'Daniel Osei', '555 0178', 'Room', 'Twin', 'Both', true), g('g3', 'Ruth and Peter Lang', '555 0121', 'Room', 'Family', 'First', false), g('g4', 'Esther Kim', '555 0163', 'Tent', 'A1', 'Second', false), g('g5', 'Joel Santos', '555 0110', 'Not staying', '', 'Both', false), g('g6', 'Miriam Cole', '555 0199', 'Tent', 'C2', 'Both', true)];
+    [['Aaron Pell', 'A2'], ['Naomi Reyes', 'A4'], ['Lydia Moss', 'A5'], ['Caleb Ford', 'B1'], ['Hannah Iyer', 'B3'], ['Tobias Wren', 'B5'], ['Priya Nair', 'C3'], ['Samson Cole', 'C5'], ['Leah Brandt', 'D1'], ['Micah Dunn', 'D2'], ['Ivy Laurent', 'D5']].forEach(([n, t], i) => guests.push(g('h' + i, n, '555 01' + (30 + i), 'Tent', t, 'Both', i % 3 !== 0)));
+    const tents = [];
+    ['A', 'B', 'C', 'D'].forEach((r) => [1, 2, 3, 4, 5].forEach((i) => tents.push({ id: 't' + r + i, name: r + i, sleeps: r === 'D' ? 4 : 2, on: true })));
+    const data = {
+      food: [['Chicken, rice and greens', 6, 'Lunch'], ['Bean stew and flatbread', 4, 'All day'], ['Vegetable soup', 3, 'All day'], ['Fruit bowl', 3, 'Breakfast'], ['Ginger tea', 1, 'All day'], ['Water, 1 litre', 1, 'All day']].map(([name, price, served], i) => ({ id: 'f' + i, name, price, served, on: i !== 3 })),
+      tents, guests,
+      rooms: [['Single', 1, 18, 16, 12], ['Twin', 2, 25, 24, 18], ['Family', 4, 38, 10, 8]].map(([name, sleeps, price, total, booked], i) => ({ id: 'r' + i, name, sleeps, price, total, booked, on: true })),
+      team: [['Samuel Adeyemi', '555 0151', 'Usher'], ['Clara Jensen', '555 0152', 'Usher'], ['Pastor Anna', '555 0153', 'Care team'], ['Hotel kitchen', '555 0154', 'Kitchen'], ['You', '555 0155', 'Admin'], ['Ben Carter', '555 0156', 'Usher']].map(([name, phone, role], i) => ({ id: 'm' + i, name, phone, role, on: i !== 5 }))
+    };
+    const open = { food: 'f1', tents: 'tA3', guests: null, rooms: 'r2', team: 'new' }['__SEC__'];
+    this.state = { sec: '__SEC__', data, edit: null, draft: {}, error: '', q: '', toast: null, invite: null, copied: false, gone: {}, msg: 'Night prayer starts in the main hall at 10 pm', sent: false, next: 1, newPlace: '', event: { name: '48 hours of prayer', start: 'Friday, 6 pm', end: 'Sunday, 6 pm' }, places: ['Main hall', 'Garden', 'Chapel', 'Front desk'], off: {} };
+    if (open === 'new') { this.state.edit = 'new'; this.state.draft = this.blank('team'); }
+    else if (open) { this.state.edit = open; this.state.draft = Object.assign({}, data['__SEC__'].find((x) => x.id === open)); }
+  }
+  blank(sec) {
+    return { food: { name: '', price: '', served: 'All day', on: true }, tents: { name: '', sleeps: 2, many: '1', on: true }, rooms: { name: '', sleeps: 2, price: '', total: '', booked: 0, on: true }, guests: { name: '', phone: '', stay: 'Not staying', which: '', nights: 'Both', on: false }, team: { name: '', phone: '', role: 'Usher', on: true } }[sec];
+  }
+  holders(tent, data) { return data.guests.filter((g) => g.stay === 'Tent' && g.which === tent.name); }
+  lastAdmin(x, data) { return x.role === 'Admin' && x.on && data.team.filter((m) => m.role === 'Admin' && m.on).length === 1; }
+  check(sec, d, id) {
+    const list = this.state.data[sec], name = String(d.name).trim(), num = (v) => String(v).trim() !== '' && Number(v) >= 0;
+    if (!name) return 'Give it a name first.';
+    if (sec !== 'guests' && sec !== 'team' && list.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return name + ' already exists.';
+    if ((sec === 'food' || sec === 'rooms') && !num(d.price)) return 'Add a price. Use 0 if it is free.';
+    if (sec === 'rooms' && (!Number.isInteger(Number(d.total)) || Number(d.total) < 1)) return 'Say how many there are.';
+    if (sec === 'rooms' && Number(d.total) < d.booked) return d.booked + ' are already booked, so it can’t go lower.';
+    if (sec === 'tents' && id === 'new' && !(Number(d.many) >= 1 && Number(d.many) <= 50 && Number.isInteger(Number(d.many)))) return 'Add between 1 and 50 at a time.';
+    if (sec === 'guests' && d.stay === 'Tent') {
+      const t = this.state.data.tents.find((x) => x.name.toLowerCase() === d.which.trim().toLowerCase());
+      if (!t) return 'There is no tent by that name.';
+      if (!t.on) return 'Tent ' + t.name + ' is closed.';
+      const clash = this.holders(t, this.state.data).find((g) => g.id !== id && (g.nights === 'Both' || d.nights === 'Both' || g.nights === d.nights));
+      if (clash) return 'Tent ' + t.name + ' is taken by ' + clash.name + '.';
+      d.which = t.name;
+    }
+    if (sec === 'guests' && d.stay === 'Room') {
+      const r = this.state.data.rooms.find((x) => x.name.toLowerCase() === d.which.trim().toLowerCase());
+      if (!r) return 'Type a room type: ' + this.state.data.rooms.map((x) => x.name).join(', ') + '.';
+      d.which = r.name;
+    }
+    const was = list.find((x) => x.id === id);
+    if (sec === 'team' && was && this.lastAdmin(was, this.state.data) && (d.role !== 'Admin' || !d.on)) return 'This is the only admin. Give someone else admin access first.';
+    return '';
+  }
+  save() {
+    const s = this.state, sec = s.sec, id = s.edit, d = Object.assign({}, s.draft, { name: String(s.draft.name).trim() });
+    const error = this.check(sec, d, id);
+    if (error) return this.setState({ error });
+    ['price', 'total', 'sleeps'].forEach((k) => { if (k in d) d[k] = Number(d[k]); });
+    let list = s.data[sec].slice(), next = s.next, text = d.name + ' saved';
+    const old = list.find((x) => x.id === id), data = Object.assign({}, s.data);
+    if (id === 'new') {
+      const many = Number(d.many || 1); delete d.many;
+      if (sec === 'tents' && many > 1) {
+        const used = list.map((x) => x.name); let i = 1, made = 0;
+        while (made < many) { const n = d.name + i; if (!used.includes(n)) { list.push(Object.assign({}, d, { id: 'n' + next++, name: n })); made++; } i++; }
+        text = many + ' tents added';
+      } else { list.push(Object.assign({}, d, { id: 'n' + next++ })); text = d.name + ' added'; }
+    } else list = list.map((x) => x.id === id ? d : x);
+    data[sec] = list;
+    if (old && (sec === 'tents' || sec === 'rooms') && old.name !== d.name) data.guests = data.guests.map((g) => g.stay === (sec === 'tents' ? 'Tent' : 'Room') && g.which === old.name ? Object.assign({}, g, { which: d.name }) : g);
+    const invite = sec === 'team' && id === 'new' ? this.makeInvite(d) : null;
+    this.setState({ data, next, edit: null, error: '', invite, copied: false, toast: { text, back: s.data } });
+  }
+  makeInvite(d) { return { name: d.name, role: d.role, pin: String(1000 + Math.floor(Math.random() * 9000)), link: 'yourchurch.example/team/' + Math.random().toString(36).slice(2, 10) }; }
+  flip(sec, x) {
+    const s = this.state;
+    if (sec === 'team' && this.lastAdmin(x, s.data)) return this.setState({ toast: { text: 'This is the only admin, so access stays on' } });
+    const on = !x.on, w = { food: on ? ' is back on the menu' : ' is sold out', rooms: on ? ' is open' : ' is closed', guests: on ? ' has arrived' : ' is not here yet', team: on ? ' has access' : ' no longer has access' }[sec];
+    this.setState({ data: Object.assign({}, s.data, { [sec]: s.data[sec].map((y) => y.id === x.id ? Object.assign({}, y, { on }) : y) }), draft: s.edit === x.id ? Object.assign({}, s.draft, { on }) : s.draft, toast: { text: x.name + w, back: s.data } });
+  }
+  remove() {
+    const s = this.state, sec = s.sec, x = s.data[sec].find((y) => y.id === s.edit);
+    const held = sec === 'tents' ? this.holders(x, s.data) : [];
+    if (held.length) return this.setState({ error: held.map((g) => g.name).join(' and ') + ' booked this tent. Move them first.' });
+    if (sec === 'rooms' && x.booked > 0) return this.setState({ error: x.booked + ' are booked. Move those guests first, or close it to new bookings.' });
+    if (sec === 'team' && this.lastAdmin(x, s.data)) return this.setState({ error: 'This is the only admin. Give someone else admin access first.' });
+    this.setState({ data: Object.assign({}, s.data, { [sec]: s.data[sec].filter((y) => y.id !== x.id) }), edit: null, error: '', toast: { text: x.name + ' removed', back: s.data } });
+  }
+  renderVals() {
+    const s = this.state, d = s.draft, sec = s.sec, data = s.data;
+    const go = (to, edit) => () => this.setState({ sec: to, edit: edit ? edit.id : null, draft: edit ? Object.assign({}, edit) : {}, error: '', q: '', toast: null, invite: null });
+    const open = (x) => () => this.setState({ edit: x.id, draft: Object.assign({}, x), error: '', invite: null, toast: null });
+    const put = (k, v) => this.setState((p) => ({ draft: Object.assign({}, p.draft, { [k]: v }), error: '' }));
+    const text = (k, label, type) => ({ id: 'f-' + k, label, type: type || 'text', value: d[k] == null ? '' : d[k], set: (e) => put(k, e.target.value), isText: true, isPick: false, isRole: false, line: s.error && !String(d[k] == null ? '' : d[k]).trim() ? '#ee7d45' : '#111111' });
+    const opts = (k, xs) => xs.map(([v, label, sub]) => ({ label, sub: sub || '', on: d[k] === v, pick: () => put(k, v), bg: d[k] === v ? '#111111' : '#ffffff', fg: d[k] === v ? '#ffffff' : '#111111' }));
+    const pick = (k, label, xs) => ({ label, opts: opts(k, xs.map((x) => Array.isArray(x) ? x : [x, String(x)])), isText: false, isPick: true, isRole: false });
+    const roles = [['Usher', 'Usher', 'Checks people in and delivers food'], ['Kitchen', 'Kitchen', 'Sees orders and marks them ready'], ['Care team', 'Care team', 'Sees who asked for a pastor or counsellor'], ['Admin', 'Admin', 'Can change everything here except care names']];
+    const isNew = s.edit === 'new';
+    const forms = {
+      food: () => [text('name', 'Dish'), text('price', 'Price in $', 'number'), pick('served', 'When', ['All day', 'Breakfast', 'Lunch', 'Dinner']), pick('on', 'On the menu', [[true, 'Yes'], [false, 'Sold out']])],
+      tents: () => [text('name', isNew && Number(d.many) > 1 ? 'Row letter' : 'Tent name')].concat(isNew ? [text('many', 'How many', 'number')] : [], [pick('sleeps', 'Sleeps', [1, 2, 3, 4, 6]), pick('on', 'Guests can book it', [[true, 'Yes'], [false, 'Closed']])]),
+      rooms: () => [text('name', 'Room type'), pick('sleeps', 'Sleeps', [1, 2, 3, 4, 6]), text('price', 'Price a night in $', 'number'), text('total', 'How many rooms', 'number'), pick('on', 'Guests can book it', [[true, 'Yes'], [false, 'Closed']])],
+      guests: () => [text('name', 'Name'), text('phone', 'Phone', 'tel'), pick('stay', 'Staying in', ['Not staying', 'Tent', 'Room'])].concat(d.stay === 'Not staying' ? [] : [text('which', d.stay === 'Tent' ? 'Which tent' : 'Which room type'), pick('nights', 'Nights', [['First', 'First'], ['Second', 'Second'], ['Both', 'Both']])]),
+      team: () => [text('name', 'Name'), text('phone', 'Phone', 'tel'), Object.assign(pick('role', 'What can they do?', roles), { isPick: false, isRole: true })].concat(isNew ? [] : [pick('on', 'Access', [[true, 'On'], [false, 'Off']])])
+    };
+    const on = (xs) => xs.filter((x) => x.on).length;
+    const booked = data.tents.filter((t) => this.holders(t, data).length).length;
+    const cfg = {
+      food: ['Food', on(data.food) + ' on the menu now', 'Add a dish', 'dish', { a: 'Dish', b: 'Price', c: 'When', d: 'On the menu' }, (x) => ['$' + x.price, x.served, x.on ? 'On' : 'Sold out']],
+      tents: ['Tents', booked + ' booked of ' + data.tents.length, 'Add tents', 'tent', {}, () => []],
+      rooms: ['Rooms', 'Church rates agreed with the hotel', 'Add a room type', 'room type', { a: 'Room type', b: 'Price a night', c: 'Booked', d: 'Open' }, (x) => ['$' + x.price, x.booked + ' of ' + x.total, x.on ? 'Open' : 'Closed']],
+      guests: ['Guests', 'Sample list of ' + data.guests.length, 'Add a guest', 'guest', { a: 'Name', b: 'Phone', c: 'Staying', d: 'Arrived' }, (x) => [x.phone || 'None', x.stay === 'Not staying' ? x.stay : (x.stay === 'Tent' ? 'Tent ' + x.which : x.which + ' room') + ', ' + { First: 'first night', Second: 'second night', Both: 'both nights' }[x.nights], x.on ? 'Here' : 'Not yet']],
+      team: ['Team', on(data.team) + ' people have access', 'Give someone access', 'person', { a: 'Name', b: 'Phone', c: 'Role', d: 'Access' }, (x) => [x.phone || 'None', x.role, x.on ? 'On' : 'Off']]
+    }[sec];
+    const isList = !!cfg, q = s.q.trim().toLowerCase();
+    const rows = isList && sec !== 'tents' ? data[sec].filter((x) => sec !== 'guests' || !q || (x.name + ' ' + x.phone).toLowerCase().includes(q)).map((x) => { const [b, c, word] = cfg[5](x); return { a: x.name, b, c, word, on: x.on, flip: () => this.flip(sec, x), aria: cfg[4].d + ', ' + x.name, bg: x.on ? '#f7e44d' : '#ffffff', pos: x.on ? 'flex-end' : 'flex-start', edit: open(x), editAria: 'Edit ' + x.name, ebg: s.edit === x.id ? '#111111' : '#e4edf8', efg: s.edit === x.id ? '#ffffff' : '#111111' }; }) : [];
+    const tents = data.tents.map((t) => { const h = this.holders(t, data), b = h.length > 0; const who = b ? h.map((g) => g.name).join(', ') : t.on ? 'Free' : 'Closed'; return { name: t.name, sleeps: t.sleeps, who, aria: 'Tent ' + t.name + ', ' + who, go: sec === 'tents' ? open(t) : go('tents', t), line: b || t.on ? '#111111' : '#8b96a3', bg: b ? '#111111' : t.on ? '#f7e44d' : '#eef1f5', fg: b ? '#ffffff' : t.on ? '#111111' : '#47515e', l: b ? '#b8cee9' : t.on ? '#ffffff' : '#c5ccd5', o: '#111111', ring: s.edit === t.id ? '0 0 0 4px #ee7d45' : 'none' }; });
+    const alerts = [['Main hall order has no usher', 'Ready for 9 minutes', 'Call an usher', '#f7e44d'], ['One care request is unanswered', 'Waiting 4 minutes. Names stay with the care team', 'Nudge the team', '#b8cee9'], ['2 family rooms left for tonight', 'Ask the hotel before they run out', 'Done', '#ffffff']].map(([t, sub, b, bg], i) => ({ t, s: sub, b, bg, i, go: () => this.setState((p) => ({ gone: Object.assign({}, p.gone, { [i]: true }) })) })).filter((a) => !s.gone[a.i]);
+    const inv = s.invite || { name: '', role: 'Usher', pin: '', link: '' };
+    const sum = (k) => data.rooms.reduce((t, r) => t + r[k], 0);
+    return {
+      nav: [['today', 'Today'], ['food', 'Food'], ['tents', 'Tents'], ['rooms', 'Rooms'], ['guests', 'Guests'], ['team', 'Team'], ['event', 'Event']].map(([k, label]) => ({ label, on: sec === k, go: go(k), bg: sec === k ? '#111111' : 'transparent', fg: sec === k ? '#ffffff' : '#111111' })),
+      isToday: sec === 'today', isEvent: sec === 'event', isList, isTents: sec === 'tents', isTable: isList && sec !== 'tents',
+      tentsBooked: booked, tentsTotal: data.tents.length, roomsBooked: sum('booked'), roomsTotal: sum('total'),
+      alerts, calm: alerts.length === 0, msg: s.msg, setMsg: (e) => this.setState({ msg: e.target.value, sent: false }), send: () => this.setState({ sent: true }), sendText: s.sent ? 'Sent' : 'Send',
+      title: isList ? cfg[0] : '', sub: isList ? cfg[1] : '', addText: isList ? cfg[2] : '', h: isList ? cfg[4] : {}, add: () => this.setState({ edit: 'new', draft: this.blank(sec), error: '', invite: null, toast: null }),
+      canSearch: sec === 'guests', q: s.q, setQ: (e) => this.setState({ q: e.target.value }), rows, tents, empty: sec === 'guests' && rows.length === 0,
+      toast: !!s.toast, toastText: s.toast ? s.toast.text : '', canUndo: !!(s.toast && s.toast.back), undo: () => this.setState({ data: s.toast.back, toast: null, edit: null, invite: null }),
+      panel: !!(s.edit || s.invite), isForm: !!s.edit, isInvite: !s.edit && !!s.invite, panelTitle: s.edit ? (isNew ? (isList ? cfg[2] : '') : 'Edit ' + (isList ? (sec === 'tents' ? 'tent ' + (data.tents.find((t) => t.id === s.edit) || {}).name : cfg[3]) : '')) : inv.name + ' is ready', close: () => this.setState({ edit: null, invite: null, error: '' }),
+      fields: s.edit && isList ? forms[sec]() : [], error: !!s.error, errorText: s.error, save: () => this.save(), saveText: isNew ? (sec === 'team' ? 'Give access' : 'Add') : 'Save',
+      canRemove: !!s.edit && !isNew, remove: () => this.remove(), removeText: isList ? 'Remove this ' + cfg[3] : '', canRelink: sec === 'team' && !!s.edit && !isNew && !!d.on, relink: () => this.setState({ edit: null, invite: this.makeInvite(d), copied: false }),
+      invName: inv.name, invView: { Usher: 'the usher view', Kitchen: 'the kitchen view', 'Care team': 'care requests', Admin: 'this dashboard' }[inv.role], invLink: inv.link, invPin: inv.pin, copyText: s.copied ? 'Copied' : 'Copy link and PIN',
+      copy: () => { const done = () => this.setState({ copied: true }); try { navigator.clipboard.writeText(inv.link + ' PIN ' + inv.pin).then(done, () => {}); } catch (e) { this.setState({ copied: false }); } },
+      eventFields: [['name', 'Name'], ['start', 'Starts'], ['end', 'Ends']].map(([k, label]) => ({ id: 'e-' + k, label, value: s.event[k], set: (e) => { const v = e.target.value; this.setState((p) => ({ event: Object.assign({}, p.event, { [k]: v }) })); } })),
+      buttons: [['Order food', '#ee7d45'], ['Book a tent', '#f7e44d'], ['Get a room', '#b8cee9'], ['Talk to someone', '#ffffff']].map(([label, c]) => { const yes = !s.off[label]; return { label, on: yes, word: yes ? 'Showing' : 'Hidden', bg: yes ? c : '#eef1f5', fg: yes ? '#111111' : '#47515e', line: yes ? '#111111' : '#c5ccd5', pos: yes ? 'flex-end' : 'flex-start', flip: () => this.setState((p) => ({ off: Object.assign({}, p.off, { [label]: yes }) })) }; }),
+      places: s.places.map((name) => ({ name, aria: 'Remove ' + name, drop: () => this.setState((p) => ({ places: p.places.filter((x) => x !== name) })) })), newPlace: s.newPlace, setPlace: (e) => this.setState({ newPlace: e.target.value }),
+      addPlace: () => { const n = s.newPlace.trim(); if (n && !s.places.some((x) => x.toLowerCase() === n.toLowerCase())) this.setState({ places: s.places.concat([n]), newPlace: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

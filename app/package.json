@@ -1,0 +1,39 @@
+{
+  "name": "church-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev:web": "vite",
+    "dev:server": "node --env-file=.env --watch server/main.ts",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --env-file-if-exists=.env server/main.ts",
+    "migrate": "node --env-file-if-exists=.env server/cli.ts migrate",
+    "cli": "node --env-file-if-exists=.env server/cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/compress": "^9.4.2",
+    "@fastify/etag": "^6.2.2",
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4",
+    "write-excel-file": "^4.1.21",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,244 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-20T12:30:00Z"
+ },
+ "title": "48 hours prayer app mock-ups",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Home",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Food.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Order food",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "FirstTime.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "First order, asked once",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Tent.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Pick a tent",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Room.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Pick a room",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Care.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Talk to someone",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Done.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Confirmed",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Pass.dc.html": {
+   "x": 3290,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "My pass",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "UsherCheckIn.dc.html": {
+   "x": 0,
+   "y": 1324,
+   "w": 390,
+   "h": 844,
+   "title": "Usher, check in",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "UsherDeliver.dc.html": {
+   "x": 470,
+   "y": 1324,
+   "w": 390,
+   "h": 844,
+   "title": "Usher, deliver",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "CareTeam.dc.html": {
+   "x": 940,
+   "y": 1324,
+   "w": 390,
+   "h": 844,
+   "title": "Care team",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "Admin.dc.html": {
+   "x": 1490,
+   "y": 1324,
+   "w": 1440,
+   "h": 1000,
+   "title": "Admin, today",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ChurchHome.dc.html": {
+   "x": 3010,
+   "y": 1324,
+   "w": 390,
+   "h": 844,
+   "title": "After the event, church home",
+   "is_interactive": true,
+   "radius": 36
+  },
+  "AdminFood.dc.html": {
+   "x": 0,
+   "y": 2744,
+   "w": 1440,
+   "h": 1000,
+   "title": "Admin, food",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AdminTents.dc.html": {
+   "x": 1520,
+   "y": 2744,
+   "w": 1440,
+   "h": 1000,
+   "title": "Admin, tents",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AdminRooms.dc.html": {
+   "x": 3040,
+   "y": 2744,
+   "w": 1440,
+   "h": 1000,
+   "title": "Admin, rooms",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AdminTeam.dc.html": {
+   "x": 0,
+   "y": 3864,
+   "w": 1440,
+   "h": 1060,
+   "title": "Admin, team and access",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AdminGuests.dc.html": {
+   "x": 1520,
+   "y": 3864,
+   "w": 1440,
+   "h": 1340,
+   "title": "Admin, guests",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AdminEvent.dc.html": {
+   "x": 3040,
+   "y": 3864,
+   "w": 1440,
+   "h": 1000,
+   "title": "Admin, event",
+   "is_interactive": true,
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Food.dc.html",
+  "FirstTime.dc.html",
+  "Tent.dc.html",
+  "Room.dc.html",
+  "Care.dc.html",
+  "Done.dc.html",
+  "Pass.dc.html",
+  "UsherCheckIn.dc.html",
+  "UsherDeliver.dc.html",
+  "CareTeam.dc.html",
+  "Admin.dc.html",
+  "ChurchHome.dc.html",
+  "AdminFood.dc.html",
+  "AdminTents.dc.html",
+  "AdminRooms.dc.html",
+  "AdminTeam.dc.html",
+  "AdminGuests.dc.html",
+  "AdminEvent.dc.html"
+ ],
+ "notes": {
+  "t1": {
+   "x": 0,
+   "y": -260,
+   "text": "Guests: tap, confirm, done",
+   "kind": "title1",
+   "maxW": 3680
+  },
+  "t2": {
+   "x": 0,
+   "y": 1064,
+   "text": "Ushers and care team",
+   "kind": "title1",
+   "maxW": 1330
+  },
+  "t3": {
+   "x": 1490,
+   "y": 1064,
+   "text": "Admin",
+   "kind": "title1",
+   "maxW": 1440
+  },
+  "t4": {
+   "x": 3010,
+   "y": 1064,
+   "text": "Afterwards",
+   "kind": "title1",
+   "maxW": 600
+  },
+  "t5": {
+   "x": 0,
+   "y": 2484,
+   "text": "Admin: add, change and give access",
+   "kind": "title1",
+   "maxW": 4480
+  }
+ },
+ "designSystems": []
+}

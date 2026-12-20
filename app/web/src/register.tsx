@@ -1,0 +1,67 @@
+import { useState } from 'preact/hooks';
+import { cleanPhone } from '../../shared/momo.ts';
+import { shiftLabel } from '../../shared/time.ts';
+import type { Registration } from '../../shared/types.ts';
+import { PlacePick } from './guest.tsx';
+import { lang, t } from './i18n.ts';
+import { enqueue, profileJob, saveProfile, store, useStore, uuid } from './store.ts';
+import { Button, buzz, Chips, Field, go, Head } from './ui.tsx';
+
+export function Register() {
+  const { guest, profile } = useStore();
+  const me = guest?.me;
+  const [name, setName] = useState(profile.name || me?.name || '');
+  const [phone, setPhone] = useState(profile.phone || me?.phone || '');
+  const [more, setMore] = useState<Registration>(() => ({
+    church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '', party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [],
+  }));
+  const [pastor, setPastor] = useState(false);
+  const [where, setWhere] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const set = (change: Partial<Registration>) => setMore({ ...more, ...change });
+  const event = guest?.event;
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return setError(t('Write your name.'));
+    if (!cleanPhone(phone)) return setError(t('Check the phone number. It should look like 078 123 4567.'));
+    if (!more.church.trim() || !more.gender || !more.ageGroup) return setError(t('Add your church, gender and age group.'));
+    if (pastor && !where) return setError(t('Choose where you are.'));
+    saveProfile(name.trim(), phone.trim());
+    const token = store.profile.token;
+    enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token, body: { ...more } });
+    if (pastor) {
+      const id = uuid();
+      enqueue({ key: `care:${id}`, method: 'POST', path: '/care', token, body: { id, topic: 'private', wanted: null, note: '', placeId: where } });
+    }
+    buzz();
+    go('#/pass');
+  };
+
+  return (
+    <>
+      <Head title={t('Register')} color="blue"><p>{event?.name}</p></Head>
+      <form class="body" onSubmit={submit} noValidate>
+        <Field label={t('Full name')} name="name" autoComplete="name" value={name} onValue={setName} />
+        <Field label={t('Phone')} name="tel" type="tel" inputMode="tel" autoComplete="tel" placeholder="078 123 4567" value={phone} onValue={setPhone} />
+        <Field label={t('Church or parish')} value={more.church} onValue={(church) => set({ church })} />
+        <div class="stack"><h3>{t('Gender')}</h3><Chips label={t('Gender')} value={more.gender} options={[{ value: 'female', label: t('Female') }, { value: 'male', label: t('Male') }]} onPick={(gender) => set({ gender: gender as Registration['gender'] })} /></div>
+        <div class="stack"><h3>{t('Age group')}</h3><Chips label={t('Age group')} value={more.ageGroup} options={[{ value: 'child', label: t('Child') }, { value: 'youth', label: t('Youth') }, { value: 'adult', label: t('Adult') }]} onPick={(ageGroup) => set({ ageGroup: ageGroup as Registration['ageGroup'] })} /></div>
+        <div class="stack"><h3>{t('Who is coming?')}</h3>
+          <Chips label={t('Who is coming?')} value={more.party} options={[{ value: 'individual', label: t('Just me') }, { value: 'family', label: t('Family') }, { value: 'group', label: t('Small group') }]} onPick={(party) => set({ party: party as Registration['party'], people: party === 'individual' ? 1 : Math.max(2, more.people) })} />
+          {more.party !== 'individual' && <div class="row between"><span>{t('How many people, with you?')}</span><span class="count">
+            <button type="button" class="round" aria-label={t('One less')} disabled={more.people <= 2} onClick={() => set({ people: more.people - 1 })}>−</button><b aria-live="polite">{more.people}</b>
+            <button type="button" class="round" aria-label={t('One more')} onClick={() => set({ people: more.people + 1 })}>+</button></span></div>}
+        </div>
+        {event && <div class="stack"><h3>{t('Which prayer shifts will you attend?')}</h3>
+          <Chips label={t('Which prayer shifts will you attend?')} value={more.shifts} options={Array.from({ length: event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(event, i + 1, lang())}` }))}
+            onPick={(n) => set({ shifts: more.shifts.includes(n) ? more.shifts.filter((x) => x !== n) : [...more.shifts, n] })} /></div>}
+        <Field label={t('Emergency contact (optional)')} placeholder="078 123 4567" value={more.emergency} onValue={(emergency) => set({ emergency })} />
+        {!me?.registered && <label class="check"><input type="checkbox" checked={pastor} onChange={(e) => setPastor(e.currentTarget.checked)} /><span>{t('I would like to talk to a pastor')}</span></label>}
+        {pastor && <PlacePick value={where} onPick={setWhere} />}
+        {error && <p class="error" role="alert">{error}</p>}
+        <Button type="submit" class="wide">{t(me?.registered ? 'Save' : 'Register')}</Button>
+      </form>
+    </>
+  );
+}

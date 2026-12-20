@@ -1,0 +1,15 @@
+{
+  "name": "48 hours of prayer",
+  "short_name": "Ntora Prayer",
+  "description": "Book a tent or room, order food, or ask for a pastor.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#b8cee9",
+  "theme_color": "#b8cee9",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

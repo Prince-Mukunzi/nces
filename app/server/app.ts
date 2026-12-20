@@ -1,0 +1,213 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import compress from '@fastify/compress';
+import etag from '@fastify/etag';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyRequest } from 'fastify';
+import type pg from 'pg';
+import { z } from 'zod';
+import { cleanPhone, readTxid } from '../shared/momo.ts';
+import type { GuestState, Me } from '../shared/types.ts';
+import { Fail, limiter, newCode, readJpeg, secretOf } from './auth.ts';
+import { codeOf, one, tx, type Db } from './db.ts';
+import { cancelOrder, createOrder, submitProof } from './orders.ts';
+import { readCare, readDishes, readEvent, readOrders, readUnits } from './read.ts';
+import { staffRoutes } from './staff.ts';
+
+const WEB = fileURLToPath(new URL('../dist/', import.meta.url));
+const id = z.uuid();
+const slots = z.tuple([z.int().min(0).max(40), z.int().min(1).max(40)]);
+
+const profileInput = z.object({ name: z.string().trim().min(2).max(60), phone: z.string().max(25) });
+const orderInput = z.discriminatedUnion('kind', [
+  z.object({
+    id, kind: z.literal('food'), placeId: id, total: z.int().min(0),
+    lines: z.array(z.object({ dishId: id, qty: z.int().min(1).max(50) })).min(1).max(30),
+  }),
+  z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), unitId: id, slots, total: z.int().min(0) }),
+]);
+const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
+const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg });
+const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id, note: z.string().trim().max(400) });
+const registrationInput = z.object({
+  church: z.string().trim().max(80), gender: z.enum(['', 'female', 'male']), ageGroup: z.enum(['', 'child', 'youth', 'adult']),
+  party: z.enum(['individual', 'family', 'group']), people: z.int().min(1).max(200), emergency: z.string().trim().max(80),
+  shifts: z.array(z.int().min(1).max(48)).max(48).transform((list) => [...new Set(list)].sort((a, b) => a - b)),
+});
+
+export async function buildApp(pool: pg.Pool, options: { logger?: boolean; publicUrl: string }) {
+  const app = Fastify({ logger: options.logger ? { level: 'info', redact: ['req.headers.authorization'] } : false, bodyLimit: 1_200_000, trustProxy: true });
+  const perGuest = limiter(60, 60_000);
+  const perRecovery = limiter(6, 10 * 60_000);
+
+  await app.register(compress, { threshold: 800 });
+  await app.register(etag, { weak: true });
+
+  app.addHook('onRequest', async (request, reply) => {
+    reply.header('x-now', Date.now());
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('x-frame-options', 'DENY');
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'private, no-cache').header('vary', 'Authorization, Origin');
+    else reply.header('content-security-policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof Fail) return reply.status(error.status).send({ code: error.code, message: error.message });
+    if (error instanceof z.ZodError) return reply.status(400).send({ code: 'invalid', message: 'Something is missing or not filled in correctly.' });
+    const code = codeOf(error);
+    if (code === '23505') {
+      const usedTxid = error instanceof Error && 'constraint' in error && error.constraint === 'payments_txid';
+      return reply.status(409).send(usedTxid
+        ? { code: 'txid_used', message: 'That transaction ID was already used. Check the number.' }
+        : { code: 'exists', message: 'That name is already used.' });
+    }
+    if (code === '23503') return reply.status(409).send({ code: 'missing', message: 'That is no longer there. Refresh and try again.' });
+    const status = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
+    if (status >= 500) request.log.error(error);
+    return reply.status(status).send({ code: status === 413 ? 'too_big' : 'server', message: 'That did not go through. Try again.' });
+  });
+
+  async function guestId(db: Db, request: FastifyRequest): Promise<string> {
+    const secret = secretOf(request);
+    if (!secret) throw new Fail(401, 'no_guest', 'Tell us your name first.');
+    perGuest(secret);
+    const guest = await one<{ id: string }>(db, 'select id from guests where token_hash = $1', [secret]);
+    if (!guest) throw new Fail(401, 'no_guest', 'Tell us your name first.');
+    return guest.id;
+  }
+
+  app.get('/api/health', async () => {
+    await pool.query('select 1');
+    return { ok: true };
+  });
+
+  app.get('/api/state', async (request): Promise<GuestState> => {
+    const secret = secretOf(request);
+    const guest = secret
+      ? await one<Me & { id: string }>(pool, `select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts,
+          arrived_at is not null as arrived, registered_at is not null as registered from guests where token_hash = $1`, [secret])
+      : undefined;
+    const [event, dishes, units, orders, care] = await Promise.all([
+      readEvent(pool), readDishes(pool), readUnits(pool),
+      guest ? readOrders(pool, 'o.guest_id = $1', [guest.id]) : [],
+      guest ? readCare(pool, guest.id) : [],
+    ]);
+    return {
+      event, dishes, units, care,
+      me: guest ? (({ id: _id, ...me }) => me)(guest) : null,
+      orders: orders.map(({ guestId: _g, guest: _n, phone: _p, code: _c, usherId: _u, ...order }) => order),
+    };
+  });
+
+  app.put('/api/me', async (request) => {
+    const secret = secretOf(request);
+    if (!secret) throw new Fail(401, 'no_guest', 'This phone could not be recognised.');
+    perGuest(secret);
+    const { id: newId } = z.object({ id }).parse(request.body);
+    const { name, phone: typed } = profileInput.parse(request.body);
+    const phone = cleanPhone(typed);
+    if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const saved = await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, $2, $3, $4, $5)
+        on conflict (token_hash) do update set name = excluded.name, phone = excluded.phone`, [newId, secret, name, phone, newCode()])
+        .catch((error: unknown) => { if (codeOf(error) === '23505') return null; throw error; });
+      if (saved) return { ok: true };
+    }
+    throw new Fail(409, 'retry', 'That did not go through. Try again.');
+  });
+
+  app.put('/api/registration', async (request) => {
+    const body = registrationInput.parse(request.body);
+    const guest = await guestId(pool, request);
+    await pool.query(`update guests set church = $2, gender = $3, age_group = $4, party = $5, people = $6, emergency = $7, shifts = $8,
+      registered_at = coalesce(registered_at, now()) where id = $1`, [guest, body.church, body.gender, body.ageGroup, body.party, body.people, body.emergency, body.shifts]);
+    return { ok: true };
+  });
+
+  app.get('/api/map', async (_request, reply) => {
+    const found = await one<{ map: Buffer | null }>(pool, 'select map from event');
+    if (!found?.map) throw new Fail(404, 'missing', 'There is no map yet.');
+    return reply.header('cache-control', 'public, max-age=31536000, immutable').type('image/jpeg').send(found.map);
+  });
+
+  app.post('/api/recover', async (request) => {
+    const secret = secretOf(request);
+    const body = z.object({ phone: z.string().max(25), code: z.string().trim().toUpperCase().length(5) }).parse(request.body);
+    const phone = cleanPhone(body.phone);
+    if (!secret || !phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    perRecovery(phone);
+    await tx(pool, async (db) => {
+      const found = await one<{ id: string }>(db, 'select id from guests where phone = $1 and code = $2', [phone, body.code]);
+      if (!found) throw new Fail(404, 'no_match', 'That phone number and code do not match.');
+      const here = await one<{ id: string; used: boolean }>(db, `select id, exists(select 1 from orders o where o.guest_id = g.id)
+        or exists(select 1 from care c where c.guest_id = g.id) as used from guests g where token_hash = $1`, [secret]);
+      if (here?.id === found.id) return;
+      if (here?.used) throw new Fail(409, 'in_use', 'This phone already has bookings of its own.');
+      if (here) await db.query('delete from guests where id = $1', [here.id]);
+      await db.query('update guests set token_hash = $2 where id = $1', [found.id, secret]);
+    });
+    return { ok: true };
+  });
+
+  app.post('/api/orders', async (request) => {
+    const input = orderInput.parse(request.body);
+    await tx(pool, async (db) => createOrder(db, await guestId(db, request), input));
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/orders/:id', async (request) => {
+    await tx(pool, async (db) => cancelOrder(db, id.parse(request.params.id), await guestId(db, request)));
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/orders/:id/received', async (request) => {
+    const guest = await guestId(pool, request);
+    await pool.query(`update orders set stage = 'delivered', delivered_at = coalesce(delivered_at, now()), updated_at = now()
+      where id = $1 and guest_id = $2 and kind = 'food' and status = 'paid' and stage in ('accepted', 'onway')`, [id.parse(request.params.id), guest]);
+    return { ok: true };
+  });
+
+  app.post('/api/proofs', async (request) => {
+    const body = proofInput.parse(request.body);
+    const txid = readTxid(body.message);
+    if (!txid) throw new Fail(400, 'no_txid', 'We could not find a transaction ID in that. Paste the whole MoMo message.');
+    const image = readJpeg(body.image);
+    await tx(pool, async (db) => submitProof(db, await guestId(db, request), { id: body.id, orderId: body.orderId, txid, message: body.message, image }));
+    return { ok: true };
+  });
+
+  app.post('/api/care', async (request) => {
+    const body = careInput.parse(request.body);
+    await tx(pool, async (db) => {
+      const guest = await guestId(db, request);
+      const open = await one<{ n: number }>(db, `select count(*)::int as n from care where guest_id = $1 and status in ('new', 'assigned') and id <> $2`, [guest, body.id]);
+      if ((open?.n ?? 0) >= 3) throw new Fail(409, 'too_many', 'You already have requests waiting. Someone will come to you.');
+      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing',
+        [body.id, guest, body.topic, body.wanted, body.placeId, body.note]);
+    });
+    return { ok: true };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/care/:id', async (request) => {
+    const guest = await guestId(pool, request);
+    await pool.query(`update care set status = 'cancelled' where id = $1 and guest_id = $2 and status in ('new', 'assigned')`, [id.parse(request.params.id), guest]);
+    return { ok: true };
+  });
+
+  await app.register(staffRoutes, { pool, publicUrl: options.publicUrl });
+
+  if (existsSync(WEB)) {
+    await app.register(fastifyStatic, {
+      root: WEB,
+      setHeaders: (reply, path) => {
+        reply.header('cache-control', path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
+  }
+  app.setNotFoundHandler((request, reply) => {
+    if (request.method === 'GET' && !/^\/api\/|\.\w+(\?|$)/.test(request.url) && existsSync(WEB)) return reply.sendFile('index.html');
+    return reply.status(404).send({ code: 'missing', message: 'Not found.' });
+  });
+  return app;
+}

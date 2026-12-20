@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Usher, deliver</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+body{margin:0}
+*{scrollbar-width:none}
+a{color:#f7e44d}a:hover{color:#f7e44d}
+button,input{font-family:inherit}
+button{transition:transform .12s ease-out}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:3px solid #f7e44d;outline-offset:2px}
+@keyframes pop{from{transform:scale(.7)}60%{transform:scale(1.12)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #111111; color: #ffffff; font-family: Figtree, 'Helvetica Neue', sans-serif; font-size: 16px; line-height: 1.4; display: flex; flex-direction: column">
+<div style="padding: 44px 20px 14px; display: flex; align-items: center; justify-content: space-between"><span style="display: flex; align-items: center; gap: 12px"><img src="/_blob/51a5edb19aeb76487e6072e67d1d9dd6" alt="Church logo" style="width: 54px; height: 47px; object-fit: contain"><h1 style="margin: 0; font-size: 28px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">{{title}}</h1></span><span style="font-size: 15px; color: #cfd8e3">{{who}}</span></div>
+
+<sc-if value="{{isCheck}}" hint-placeholder-val="{{true}}">
+<div style="flex: 1; padding: 0 20px; display: flex; flex-direction: column; gap: 14px; min-height: 0">
+<button onClick="{{scan}}" style="border: 0; height: 168px; flex: none; border-radius: 26px; background: #f7e44d; color: #111111; display: flex; align-items: center; justify-content: center; gap: 20px; cursor: pointer">
+<svg aria-hidden="true" width="84" height="84" viewBox="0 0 84 84" fill="none" stroke="#111111" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 24V10a6 6 0 0 1 6-6h14M60 4h14a6 6 0 0 1 6 6v14M80 60v14a6 6 0 0 1-6 6H60M24 80H10a6 6 0 0 1-6-6V60"/><path d="M20 42h44"/></svg>
+<span style="font-size: 24px; font-weight: 800">Scan a pass</span></button>
+<label for="find" style="font-size: 15px; font-weight: 600">Or find by name, phone or code</label>
+<input id="find" value="{{q}}" onChange="{{setQ}}" style="margin-top: -6px; height: 54px; flex: none; border: 2px solid #cfd8e3; border-radius: 18px; background: #2b3037; color: #ffffff; padding: 0 18px; font-size: 18px">
+<div style="flex: 1; overflow-y: auto; display: flex; flex-direction: column">
+<sc-for list="{{guests}}" as="g" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #3a4048">
+<div style="flex: 1"><div style="font-size: 18px; font-weight: 700; line-height: 1.25">{{g.name}}</div><div style="font-size: 15px; color: #cfd8e3">{{g.stay}}</div></div>
+<sc-if value="{{g.out}}" hint-placeholder-val="{{true}}"><button onClick="{{g.go}}" aria-label="{{g.aria}}" style="border: 0; height: 48px; padding: 0 20px; border-radius: 24px; background: #ffffff; color: #111111; font-size: 16px; font-weight: 700; cursor: pointer">Check in</button></sc-if>
+<sc-if value="{{g.in}}" hint-placeholder-val="{{false}}"><button onClick="{{g.go}}" aria-label="{{g.undo}}" style="border: 0; background: none; height: 48px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: #f7e44d; cursor: pointer"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" style="animation: pop .3s ease-out"><circle cx="14" cy="14" r="14" fill="#f7e44d"/><path d="M8 14.500l4 4 8-9" fill="none" stroke="#111111" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Here</button></sc-if>
+</div>
+</sc-for>
+<sc-if value="{{nobody}}" hint-placeholder-val="{{false}}"><div style="padding: 24px 0; color: #cfd8e3">No one by that name. Send them to the welcome desk.</div></sc-if>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isList}}" hint-placeholder-val="{{false}}">
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 12px; display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{cards}}" as="c" hint-placeholder-count="3">
+<div style="background: {{c.bg}}; color: {{c.fg}}; border-radius: 26px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font-size: 30px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em">{{c.place}}</span><span style="font-size: 16px; font-weight: 700">{{c.wait}}</span></div>
+<div style="font-size: 17px"><span style="font-weight: 700">{{c.name}}</span><br>{{c.what}}</div>
+<sc-if value="{{c.open}}" hint-placeholder-val="{{true}}"><button onClick="{{c.next}}" style="border: 0; height: 54px; border-radius: 27px; background: {{c.btn}}; color: {{c.btnFg}}; font-size: 17px; font-weight: 700; cursor: pointer">{{c.action}}</button></sc-if>
+<sc-if value="{{c.closed}}" hint-placeholder-val="{{false}}"><div style="height: 54px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; color: #f7e44d"><span>{{c.finished}}</span><button onClick="{{c.back}}" style="border: 0; background: none; height: 48px; padding: 0 8px; color: #ffffff; font-size: 16px; font-weight: 700; text-decoration: underline; cursor: pointer">Undo</button></div></sc-if>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<div style="padding: 12px 20px 22px; background: #111111; display: flex; flex-direction: column; gap: 12px">
+<sc-if value="{{tabs}}" hint-placeholder-val="{{true}}"><div style="display: flex; background: #2b3037; border-radius: 30px; padding: 5px">
+<button onClick="{{goCheck}}" aria-pressed="{{isCheck}}" style="flex: 1; border: 0; height: 50px; border-radius: 25px; background: {{cbg}}; color: {{cfg}}; font-size: 17px; font-weight: 700; cursor: pointer">Check in</button>
+<button onClick="{{goDeliver}}" aria-pressed="{{isDeliver}}" style="flex: 1; border: 0; height: 50px; border-radius: 25px; background: {{dbg}}; color: {{dfg}}; font-size: 17px; font-weight: 700; cursor: pointer">{{deliverLabel}}</button>
+</div></sc-if>
+<sc-if value="{{isCare}}" hint-placeholder-val="{{false}}"><div style="font-size: 15px; color: #cfd8e3; text-align: center">Ushers and admins can’t open these names.</div></sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'deliver', q: '', here: { 1: true }, step: { o2: 1, c2: 1 } }; }
+  renderVals() {
+    const s = this.state;
+    const people = [['Grace Mbeki', 'Tent B4, both nights', '5550142 k742'], ['Daniel Osei', 'Twin room, both nights', '5550178 m318'], ['Ruth and Peter Lang', 'Family room, first night', '5550121 p906'], ['Esther Kim', 'Tent A1, second night', '5550163 t255'], ['Joel Santos', 'Here to pray, not staying', '5550110 w471'], ['Miriam Cole', 'Tent C2, both nights', '5550199 b820']];
+    const q = s.q.trim().toLowerCase();
+    const guests = people.map(([name, stay, key], i) => ({ name, stay, key, i })).filter((g) => !q || (g.name + ' ' + g.key).toLowerCase().includes(q)).map((g) => ({ name: g.name, stay: g.stay, in: !!s.here[g.i], out: !s.here[g.i], aria: 'Check in ' + g.name, undo: 'Undo check in for ' + g.name, go: () => this.setState((p) => ({ here: Object.assign({}, p.here, { [g.i]: !p.here[g.i] }) })) }));
+    const mk = (id, place, wait, name, what, acts, finished) => {
+      const st = s.step[id] || 0, mine = st === 1, over = st === 2;
+      const to = (n) => () => this.setState((p) => ({ step: Object.assign({}, p.step, { [id]: n }) }));
+      return { place, wait: over ? '' : wait, name, what, finished, open: !over, closed: over, action: acts[st] || '', next: to(st + 1), back: to(1), bg: mine ? '#f7e44d' : '#2b3037', fg: mine ? '#111111' : '#ffffff', btn: mine ? '#111111' : '#ffffff', btnFg: mine ? '#ffffff' : '#111111' };
+    };
+    const d = ['I’ll take it', 'Mark delivered'], c = ['I’ll go', 'We’ve met'];
+    const orders = [mk('o2', 'Tent B4', '6 min', 'Grace Mbeki', 'Vegetable soup', d, 'Delivered'), mk('o1', 'Main hall', '9 min', 'Daniel Osei', '2 ginger tea, fruit bowl. Collect $5', d, 'Delivered'), mk('o3', 'Garden', '3 min', 'Esther Kim', 'Bean stew and flatbread. Collect $4', d, 'Delivered')];
+    const care = [mk('c2', 'Garden', 'Now', 'Joel Santos', 'Asked for a pastor', c, 'Met'), mk('c1', 'Tent A1', 'Now', 'Esther Kim', 'Asked for a counsellor', c, 'Met'), mk('c3', 'Chapel', 'Tonight', 'Miriam Cole', 'Asked for a prayer partner', c, 'Met')];
+    const left = orders.filter((o) => o.open).length;
+    const on = ['#ffffff', '#111111'], off = ['transparent', '#ffffff'];
+    const isCheck = s.tab === 'checkin', isDeliver = s.tab === 'deliver', isCare = s.tab === 'care';
+    return {
+      isCheck, isDeliver, isCare, isList: !isCheck, tabs: !isCare, title: isCheck ? 'Check in' : isDeliver ? 'Deliver' : 'Care requests', who: isCare ? 'Pastor Anna' : 'Samuel, usher',
+      q: s.q, setQ: (e) => this.setState({ q: e.target.value }), scan: () => this.setState((p) => ({ q: '', here: Object.assign({}, p.here, { 0: true }) })),
+      guests, nobody: guests.length === 0, cards: isCare ? care : orders, deliverLabel: left ? 'Deliver (' + left + ')' : 'Deliver',
+      goCheck: () => this.setState({ tab: 'checkin' }), goDeliver: () => this.setState({ tab: 'deliver' }),
+      cbg: isCheck ? on[0] : off[0], cfg: isCheck ? on[1] : off[1], dbg: isDeliver ? on[0] : off[0], dfg: isDeliver ? on[1] : off[1]
+    };
+  }
+}
+</script>
+</body>
+</html>

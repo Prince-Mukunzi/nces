@@ -1,0 +1,116 @@
+import { clockLabel, dateLabel, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
+import type { Report, StayKind } from '../shared/types.ts';
+import { Fail } from './auth.ts';
+import { rows, type Db } from './db.ts';
+import { readEvent, readOrders, readUnits } from './read.ts';
+
+export const REPORTS = ['attendance', 'bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk'] as const;
+export type ReportName = (typeof REPORTS)[number];
+
+const at = (value: string | Date | null) => {
+  if (!value) return '';
+  const ms = new Date(value).getTime();
+  return `${dateLabel(ms)} ${clockLabel(ms)}`;
+};
+const yes = (value: boolean) => (value ? 'Yes' : 'No');
+const minutes = (from: string | Date, to: string | Date) => (new Date(to).getTime() - new Date(from).getTime()) / 60_000;
+
+export async function report(db: Db, name: ReportName): Promise<Report[]> {
+  const event = await readEvent(db);
+  const isStay = `o.kind <> 'food'`;
+
+  if (name === 'attendance') {
+    const guests = await rows<{ name: string; phone: string; code: string; church: string; gender: string; age_group: string; party: string; people: number; emergency: string; shifts: number[]; arrived_at: Date | null }>(db,
+      'select name, phone, code, church, gender, age_group, party, people, emergency, shifts, arrived_at from guests order by name');
+    const total = (pick: (g: (typeof guests)[number]) => boolean) => [guests.filter(pick).length, guests.filter(pick).reduce((n, g) => n + g.people, 0), guests.filter((g) => pick(g) && g.arrived_at).reduce((n, g) => n + g.people, 0)];
+    const churches = [...new Set(guests.map((g) => g.church).filter(Boolean))].sort();
+    const days = [...new Set(guests.flatMap((g) => (g.arrived_at ? [dateLabel(g.arrived_at.getTime())] : [])))];
+    const group = (label: string, values: [string, (g: (typeof guests)[number]) => boolean][]) => values.map(([value, pick]) => [label, value, ...total(pick)]);
+    return [
+      { title: 'Attendance totals', columns: ['Group', 'Value', 'Registrations', 'People', 'People arrived'], rows: [
+        ['All', 'Everyone', ...total(() => true)],
+        ...group('Arrival day', days.map((d) => [d, (g) => !!g.arrived_at && dateLabel(g.arrived_at.getTime()) === d])),
+        ...group('Shift', Array.from({ length: event.shifts }, (_, i) => [`${i + 1}: ${shiftLabel(event, i + 1)}`, (g) => g.shifts.includes(i + 1)])),
+        ...group('Gender', [['Female', (g) => g.gender === 'female'], ['Male', (g) => g.gender === 'male'], ['Not given', (g) => !g.gender]]),
+        ...group('Age group', [['Child', (g) => g.age_group === 'child'], ['Youth', (g) => g.age_group === 'youth'], ['Adult', (g) => g.age_group === 'adult'], ['Not given', (g) => !g.age_group]]),
+        ...group('Type', [['Individual', (g) => g.party === 'individual'], ['Family', (g) => g.party === 'family'], ['Small group', (g) => g.party === 'group']]),
+        ...group('Church', churches.map((c) => [c, (g) => g.church === c])),
+      ] },
+      { title: 'Participants', columns: ['ID', 'Name', 'Phone', 'Church', 'Gender', 'Age group', 'Type', 'People', 'Emergency contact', 'Shifts', 'Arrived'],
+        rows: guests.map((g) => [g.code, g.name, g.phone, g.church, g.gender, g.age_group, g.party, g.people, g.emergency, g.shifts.join(', '), at(g.arrived_at)]) },
+    ];
+  }
+
+  if (name === 'bookings' || name === 'rooms') {
+    const orders = await readOrders(db, name === 'rooms' ? `o.kind = 'room'` : isStay);
+    return [{ title: name === 'rooms' ? 'Room enquiry log' : 'Booking records', columns: ['Order', 'Asked', 'Type', 'Location', 'When', 'Payer', 'Phone', 'Amount', 'Received', 'Status', 'Stage'],
+      rows: orders.map((o) => [orderRef(o.number), at(o.createdAt), o.kind, o.unitName ?? '', o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.total, o.confirmed, o.status, o.stage === 'in' ? 'checked in' : o.stage === 'out' ? 'finished' : 'not arrived']) }];
+  }
+
+  if (name === 'allocation') {
+    const [units, orders] = [await readUnits(db), await readOrders(db, `${isStay} and o.status = 'paid'`)];
+    return [{ title: 'Retreat allocation list', columns: ['Location', 'Type', 'Direction', 'When', 'Guest', 'Phone', 'ID', 'Checked in'],
+      rows: units.filter((u) => u.kind !== 'desk' && u.kind !== 'hall').flatMap((u) => {
+        const here = orders.filter((o) => o.unitId === u.id).sort((a, b) => (a.slots?.[0] ?? 0) - (b.slots?.[0] ?? 0));
+        return here.length ? here.map((o) => [u.name, u.label || u.kind, u.direction, o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.code, yes(o.stage !== 'new')]) : [[u.name, u.label || u.kind, u.direction, 'Free', '', '', '', '']];
+      }) }];
+  }
+
+  if (name === 'sales') {
+    const paid = await readOrders(db, `o.status = 'paid'`);
+    const sums = new Map<string, [number, number]>();
+    const add = (key: string, qty: number, amount: number) => { const s = sums.get(key) ?? [0, 0]; sums.set(key, [s[0] + qty, s[1] + amount]); };
+    for (const o of paid) {
+      const day = dateLabel(new Date(o.paidAt ?? o.createdAt).getTime());
+      if (o.kind === 'food') for (const l of o.lines) add(`Item\u0000${l.name}`, l.qty, l.qty * l.price);
+      else add(`Item\u0000${o.kind}`, 1, o.total);
+      add(`Location\u0000${o.place}`, 1, o.total);
+      add(`Day\u0000${day}`, 1, o.total);
+    }
+    return [{ title: 'Sales', columns: ['Group', 'Name', 'Quantity', 'Amount (RWF)'], rows: [['All', 'Total', paid.length, paid.reduce((n, o) => n + o.total, 0)],
+      ...[...sums].sort(([a], [b]) => a.localeCompare(b)).map(([key, [qty, amount]]) => [...key.split('\u0000'), qty, amount])] }];
+  }
+
+  if (name === 'payments') {
+    const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
+      select o.number, g.name as guest, g.phone, p.method, p.txid, o.total, p.amount, p.status, p.reason, s.name as by, p.created_at, p.image is not null as image
+      from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id left join staff s on s.id = p.checked_by order by p.created_at`);
+    const loose = await rows<{ txid: string; amount: number; sender: string; created_at: Date }>(db, 'select txid, amount, sender, created_at from receipts where payment_id is null order by created_at');
+    const count = (status: string) => [list.filter((p) => p.status === status).length, list.filter((p) => p.status === status).reduce((n, p) => n + (p.amount ?? 0), 0)];
+    return [
+      { title: 'Payment totals', columns: ['Status', 'Payments', 'Amount (RWF)'], rows: [['Approved', ...count('confirmed')], ['Rejected', ...count('rejected')], ['Waiting', ...count('checking')]] },
+      { title: 'Payments', columns: ['Order', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
+        rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method, p.txid ?? '', p.total, p.amount ?? '', p.status, p.reason, p.by ?? '', yes(p.image)]) },
+      { title: 'Money without an order', columns: ['Transaction ID', 'Amount (RWF)', 'From', 'Added'], rows: loose.map((r) => [r.txid, r.amount, r.sender, at(r.created_at)]) },
+    ];
+  }
+
+  if (name === 'deliveries') {
+    const done = await rows<{ number: number; volunteer: string | null; place: string | null; paid_at: Date; accepted_at: Date | null; delivered_at: Date | null; stage: string }>(db, `
+      select o.number, s.name as volunteer, u.name as place, o.paid_at, o.accepted_at, o.delivered_at, o.stage
+      from orders o left join staff s on s.id = o.usher_id left join units u on u.id = o.place_id where o.kind = 'food' and o.status = 'paid' order by o.paid_at`);
+    const people = [...new Set(done.map((d) => d.volunteer ?? 'Nobody yet'))].sort();
+    return [
+      { title: 'Deliveries by volunteer', columns: ['Volunteer', 'Orders', 'Delivered', 'Average minutes'], rows: people.map((person) => {
+        const mine = done.filter((d) => (d.volunteer ?? 'Nobody yet') === person);
+        const times = mine.flatMap((d) => (d.delivered_at ? [minutes(d.paid_at, d.delivered_at)] : []));
+        return [person, mine.length, times.length, times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : ''];
+      }) },
+      { title: 'Deliveries', columns: ['Order', 'Location', 'Volunteer', 'Shift', 'Paid', 'Accepted', 'Delivered'],
+        rows: done.map((d) => [orderRef(d.number), d.place ?? '', d.volunteer ?? '', shiftNow(event, d.paid_at.getTime()) ?? '', at(d.paid_at), at(d.accepted_at), at(d.delivered_at)]) },
+    ];
+  }
+
+  if (name === 'care') {
+    const counts = await rows<{ status: string; n: number }>(db, `select status, count(*)::int as n from care group by status`);
+    const of = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c.n, 0);
+    return [{ title: 'Pastoral care', columns: ['', 'Number'], rows: [['Requests', of('new', 'assigned', 'met', 'closed', 'cancelled')], ['Met', of('met', 'closed')], ['Waiting', of('new', 'assigned')], ['Cancelled by the guest', of('cancelled')]] }];
+  }
+
+  if (name === 'desk') {
+    const log = await rows<{ kind: string; item: string; detail: string; found_at: string; owner: string; returned: boolean; created_at: Date }>(db, 'select kind, item, detail, found_at, owner, returned, created_at from desk_log order by created_at');
+    return [{ title: 'Enquiries and lost and found', columns: ['When', 'Type', 'Item', 'Description', 'Where found', 'Owner', 'Returned'],
+      rows: log.map((l) => [at(l.created_at), l.kind === 'lost' ? 'Lost and found' : 'Enquiry', l.item, l.detail, l.found_at, l.owner, l.kind === 'lost' ? yes(l.returned) : '']) }];
+  }
+  throw new Fail(404, 'missing', 'There is no such report.');
+}

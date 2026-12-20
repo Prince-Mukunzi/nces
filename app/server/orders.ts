@@ -1,0 +1,229 @@
+import { choices, stayPrice } from '../shared/time.ts';
+import type { OrderKind, OrderStatus, Slots, StayKind } from '../shared/types.ts';
+import { Fail } from './auth.ts';
+import { codeOf, one, rows, type Db } from './db.ts';
+import { readEvent } from './read.ts';
+
+const MAX_OPEN_ORDERS = 6;
+
+type Row = { id: string; guest_id: string; kind: OrderKind; total: number; status: OrderStatus };
+
+export type NewOrder =
+  | { id: string; kind: 'food'; placeId: string; total: number; lines: { dishId: string; qty: number }[] }
+  | { id: string; kind: StayKind; unitId: string; slots: Slots; total: number };
+
+const lockOrder = (db: Db, id: string) =>
+  one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1 for update', [id]);
+
+const setStatus = (db: Db, id: string, status: OrderStatus, holdMinutes: number | null = null) =>
+  db.query(`update orders set status = $2, updated_at = now(),
+    expires_at = case when $3::int is null then null else now() + make_interval(mins => $3::int) end where id = $1`, [id, status, holdMinutes]);
+
+async function savepoint(db: Db, work: () => Promise<void>): Promise<boolean> {
+  await db.query('savepoint attempt');
+  try {
+    await work();
+    await db.query('release savepoint attempt');
+    return true;
+  } catch (error) {
+    await db.query('rollback to savepoint attempt');
+    if (codeOf(error) === '23P01' || error instanceof Fail) return false;
+    throw error;
+  }
+}
+
+async function takeStock(db: Db, orderId: string) {
+  const lines = await rows<{ dish_id: string; name: string; qty: number }>(db,
+    'select dish_id, name, qty from order_lines where order_id = $1 order by dish_id', [orderId]);
+  for (const line of lines) {
+    const taken = await db.query('update dishes set stock = stock - $2 where id = $1 and (stock is null or stock >= $2)', [line.dish_id, line.qty]);
+    if (!taken.rowCount) throw new Fail(409, 'sold_out', 'There isn’t enough of something in your order.');
+  }
+}
+
+async function release(db: Db, order: Pick<Row, 'id' | 'kind'>) {
+  if (order.kind !== 'food') {
+    await db.query('update stays set live = false where order_id = $1', [order.id]);
+    return;
+  }
+  const lines = await rows<{ dish_id: string; qty: number }>(db, 'select dish_id, qty from order_lines where order_id = $1 order by dish_id', [order.id]);
+  for (const line of lines) await db.query('update dishes set stock = stock + $2 where id = $1', [line.dish_id, line.qty]);
+}
+
+const retake = (db: Db, order: Pick<Row, 'id' | 'kind'>) =>
+  savepoint(db, async () => {
+    if (order.kind === 'food') await takeStock(db, order.id);
+    else await db.query('update stays set live = true where order_id = $1', [order.id]);
+  });
+
+const holds = (status: OrderStatus) => status === 'unpaid' || status === 'checking' || status === 'paid';
+
+export async function expireHolds(db: Db) {
+  const late = await rows<Row>(db, `select id, guest_id, kind, total, status from orders
+    where status = 'unpaid' and expires_at < now() order by id for update skip locked`);
+  for (const order of late) {
+    await release(db, order);
+    await setStatus(db, order.id, 'expired');
+  }
+}
+
+export async function createOrder(db: Db, guestId: string, input: NewOrder, now = Date.now()) {
+  const existing = await one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1', [input.id]);
+  if (existing) {
+    if (existing.guest_id !== guestId) throw new Fail(403, 'not_yours', 'That order belongs to someone else.');
+    return;
+  }
+
+  await db.query('select 1 from guests where id = $1 for update', [guestId]);
+  await expireHolds(db);
+  const open = await one<{ n: number }>(db, `select count(*)::int as n from orders where status = 'unpaid'
+    and guest_id in (select b.id from guests a join guests b on b.phone = a.phone where a.id = $1)`, [guestId]);
+  if ((open?.n ?? 0) >= MAX_OPEN_ORDERS) throw new Fail(409, 'too_many', 'Pay for or cancel what you already have first.');
+
+  const event = await readEvent(db);
+  const shown = { food: event.showFood, tent: event.showTent, igitaka: event.showTent, room: event.showRoom }[input.kind];
+  if (!shown) throw new Fail(409, 'closed', 'This is closed at the moment.');
+
+  const insert = (total: number, placeId: string | null) => {
+    if (total !== input.total) throw new Fail(409, 'price_changed', 'The price just changed. Check it and try again.');
+    return db.query(`insert into orders (id, guest_id, kind, total, status, place_id, expires_at, paid_at)
+      values ($1, $2, $3, $4, $5, $6, case when $4 = 0 then null else now() + make_interval(mins => $7) end, case when $4 = 0 then now() end)`,
+      [input.id, guestId, input.kind, total, total === 0 ? 'paid' : 'unpaid', placeId, event.holdMinutes]);
+  };
+
+  if (input.kind === 'food') {
+    if (!await one(db, 'select 1 from units where id = $1 and not gone', [input.placeId])) throw new Fail(409, 'place', 'That location is no longer used. Pick another.');
+    const wanted = new Map<string, number>();
+    for (const line of input.lines) wanted.set(line.dishId, (wanted.get(line.dishId) ?? 0) + line.qty);
+    const dishes = await rows<{ id: string; name: string; price: number; open: boolean }>(db,
+      'select id, name, price, open from dishes where id = any($1) and not gone', [[...wanted.keys()]]);
+    const missing = dishes.find((d) => !d.open);
+    if (missing) throw new Fail(409, 'sold_out', 'Something in your order has sold out.');
+    if (dishes.length !== wanted.size) throw new Fail(409, 'sold_out', 'Something in your order is no longer on the menu.');
+    await insert(dishes.reduce((sum, d) => sum + d.price * (wanted.get(d.id) ?? 0), 0), input.placeId);
+    for (const dish of dishes) {
+      await db.query('insert into order_lines (order_id, dish_id, name, price, qty) values ($1, $2, $3, $4, $5)',
+        [input.id, dish.id, dish.name, dish.price, wanted.get(dish.id)]);
+    }
+    await takeStock(db, input.id);
+    return;
+  }
+
+  const unit = await one<{ name: string; kind: StayKind; priceHalf: number | null; priceFull: number; open: boolean }>(db,
+    'select name, kind, price_half as "priceHalf", price_full as "priceFull", open from units where id = $1 and not gone for share', [input.unitId]);
+  if (!unit || unit.kind !== input.kind || !unit.open) throw new Fail(409, 'closed', 'That one is not open for booking.');
+  const allowed = choices(event, unit.kind, now).some((c) => c.slots[0] === input.slots[0] && c.slots[1] === input.slots[1]);
+  const price = stayPrice(unit, input.slots);
+  if (!allowed || price === null) throw new Fail(409, 'too_late', 'That time is no longer available.');
+  await insert(price, null);
+  await placeStay(db, input.id, input.unitId, input.slots);
+}
+
+async function placeStay(db: Db, orderId: string, unitId: string, slots: Slots) {
+  try {
+    await db.query(`insert into stays (order_id, unit_id, slots) values ($1, $2, int4range($3, $4))
+      on conflict (order_id) do update set unit_id = excluded.unit_id, slots = excluded.slots, live = true`, [orderId, unitId, ...slots]);
+  } catch (error) {
+    if (codeOf(error) === '23P01') throw new Fail(409, 'taken', 'Someone just booked that one. Pick another.');
+    throw error;
+  }
+}
+
+export async function moveStay(db: Db, orderId: string, unitId: string) {
+  const order = await lockOrder(db, orderId);
+  if (!order || order.kind === 'food' || order.status === 'cancelled' || order.status === 'expired') throw new Fail(404, 'missing', 'That booking is gone.');
+  const unit = await one<{ kind: StayKind }>(db, 'select kind from units where id = $1 and not gone', [unitId]);
+  const stay = await one<{ from: number; to: number }>(db, 'select lower(slots) as "from", upper(slots) as "to" from stays where order_id = $1', [orderId]);
+  if (!unit || unit.kind !== order.kind || !stay) throw new Fail(409, 'closed', 'Pick one of the same kind.');
+  await placeStay(db, orderId, unitId, [stay.from, stay.to]);
+  if (order.status === 'stuck') await settle(db, { ...order, status: 'checking' });
+}
+
+export async function cancelOrder(db: Db, orderId: string, guestId?: string) {
+  const order = await lockOrder(db, orderId);
+  if (!order || (guestId && order.guest_id !== guestId)) throw new Fail(404, 'missing', 'That order was not found.');
+  if (order.status === 'cancelled' || order.status === 'expired') return;
+  if (guestId) {
+    const paid = await one(db, `select 1 from payments where order_id = $1 and status <> 'rejected'`, [orderId]);
+    if (order.status !== 'unpaid' || paid) throw new Fail(409, 'paid', 'You already sent payment. Ask the help desk to cancel it.');
+  }
+  if (holds(order.status)) await release(db, order);
+  await setStatus(db, orderId, 'cancelled');
+}
+
+export type Proof = { id: string; orderId: string; txid: string; message: string; image: Buffer };
+
+export async function submitProof(db: Db, guestId: string, proof: Proof) {
+  const order = await lockOrder(db, proof.orderId);
+  if (!order || order.guest_id !== guestId) throw new Fail(404, 'missing', 'That order was not found.');
+  if (await one(db, 'select 1 from payments where id = $1', [proof.id])) return;
+  if (order.status === 'paid') throw new Fail(409, 'paid', 'This is already paid.');
+
+  if (await one(db, `select 1 from payments where txid = $1 and status <> 'rejected'`, [proof.txid])) {
+    throw new Fail(409, 'txid_used', 'That transaction ID was already used. Check the number.');
+  }
+  await db.query(`insert into payments (id, order_id, method, txid, message, image, status) values ($1, $2, 'momo', $3, $4, $5, 'checking')`,
+    [proof.id, proof.orderId, proof.txid, proof.message, proof.image]);
+
+  const held = holds(order.status) || (order.status === 'expired' && await retake(db, order));
+  await setStatus(db, order.id, held ? 'checking' : 'stuck');
+  await matchReceipt(db, proof.txid);
+}
+
+export async function matchReceipt(db: Db, txid: string): Promise<boolean> {
+  const match = await one<{ id: string; amount: number; added_by: string | null }>(db, `
+    select p.id, r.amount, r.added_by from receipts r join payments p on p.txid = r.txid and p.status = 'checking'
+    where r.txid = $1 and r.payment_id is null`, [txid]);
+  if (!match) return false;
+  await db.query('update receipts set payment_id = $2 where txid = $1', [txid, match.id]);
+  await confirmPayment(db, match.id, match.amount, match.added_by);
+  return true;
+}
+
+async function settle(db: Db, order: Row) {
+  const sum = await one<{ paid: number; waiting: number }>(db, `
+    select coalesce(sum(amount) filter (where status = 'confirmed'), 0)::int as paid, count(*) filter (where status = 'checking')::int as waiting
+    from payments where order_id = $1`, [order.id]);
+  const paid = sum?.paid ?? 0;
+  if (order.status === 'stuck' || order.status === 'cancelled' || order.status === 'expired') return;
+  if (paid >= order.total) {
+    await db.query('update orders set paid_at = coalesce(paid_at, now()) where id = $1', [order.id]);
+    return setStatus(db, order.id, 'paid');
+  }
+  if (sum?.waiting) return setStatus(db, order.id, 'checking');
+  const { holdMinutes } = await readEvent(db);
+  return setStatus(db, order.id, 'unpaid', paid > 0 ? null : holdMinutes);
+}
+
+export async function confirmPayment(db: Db, paymentId: string, amount: number, staffId: string | null) {
+  const target = await one<{ order_id: string }>(db, 'select order_id from payments where id = $1', [paymentId]);
+  const order = target && await lockOrder(db, target.order_id);
+  if (!order) throw new Fail(404, 'missing', 'That payment was not found.');
+  const done = await db.query(`update payments set status = 'confirmed', amount = $2, checked_by = $3, reason = '' where id = $1 and status = 'checking'`,
+    [paymentId, amount, staffId]);
+  if (done.rowCount) await settle(db, order);
+}
+
+export async function rejectPayment(db: Db, paymentId: string, reason: string, staffId: string) {
+  const target = await one<{ order_id: string }>(db, 'select order_id from payments where id = $1', [paymentId]);
+  const order = target && await lockOrder(db, target.order_id);
+  if (!order) throw new Fail(404, 'missing', 'That payment was not found.');
+  const done = await db.query(`update payments set status = 'rejected', reason = $2, checked_by = $3 where id = $1 and status = 'checking'`,
+    [paymentId, reason, staffId]);
+  if (!done.rowCount) return;
+  if (order.status !== 'stuck') return settle(db, order);
+  const left = await one(db, `select 1 from payments where order_id = $1 and status <> 'rejected'`, [order.id]);
+  if (!left) await setStatus(db, order.id, 'cancelled');
+}
+
+export async function takeCash(db: Db, orderId: string, paymentId: string, amount: number, staffId: string) {
+  const order = await lockOrder(db, orderId);
+  if (!order) throw new Fail(404, 'missing', 'That order was not found.');
+  if (await one(db, 'select 1 from payments where id = $1', [paymentId])) return;
+  if (!holds(order.status)) {
+    if (order.status !== 'expired' || !await retake(db, order)) throw new Fail(409, 'taken', 'This is no longer held. Make a new booking.');
+  }
+  await db.query(`insert into payments (id, order_id, method, status, amount, checked_by) values ($1, $2, 'cash', 'confirmed', $3, $4)`,
+    [paymentId, orderId, amount, staffId]);
+  await settle(db, { ...order, status: 'checking' });
+}
