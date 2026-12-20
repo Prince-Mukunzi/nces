@@ -377,4 +377,6 @@ export const rw: Record<string, string> = {
   "Type": "Ubwoko",
   "View": "Uko bigaragara",
   "Recorded by mistake": "Byanditswe ku bw’ikosa",
+  "How many are children?": "Abana ni bangahe?",
+  "Who are they?": "Ni bande?",
 };

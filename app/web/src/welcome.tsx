@@ -6,7 +6,7 @@ import { Brand } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { SavePass, Ticket } from './pass.tsx';
 import { clearProblem, enqueue, lookAround, problem, profileJob, saveProfile, setDraft, store, useStore, type Draft } from './store.ts';
-import { Button, buzz, Chips, Field, go, People } from './ui.tsx';
+import { Button, buzz, Chips, Count, Field, go, People } from './ui.tsx';
 
 type Step = 'hello' | 'days' | 'name' | 'phone' | 'who' | 'church' | 'about' | 'shifts' | 'ready';
 const STEPS: Step[] = ['hello', 'days', 'name', 'phone', 'who', 'church', 'about', 'shifts', 'ready'];
@@ -19,7 +19,7 @@ export function Welcome() {
   const me = guest?.me;
   const draft: Draft = saved ?? {
     step: 0, name: profile.name || me?.name || '', phone: profile.phone || me?.phone || '', church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '',
-    party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [],
+    party: me?.party ?? 'individual', people: me?.people ?? 1, children: me?.children ?? 0, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [],
   };
   const [error, setError] = useState('');
   const [other, setOther] = useState(false);
@@ -38,9 +38,9 @@ export function Welcome() {
   const first = draft.name.trim().split(/\s+/)[0] ?? '';
 
   const finish = () => {
-    const { church, gender, ageGroup, party, people, emergency, shifts, days } = draft;
+    const { church, gender, ageGroup, party, people, children, emergency, shifts, days } = draft;
     saveProfile(draft.name.trim(), draft.phone.trim());
-    enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token: store.profile.token, body: { church, gender, ageGroup, party, people, emergency, shifts, days } });
+    enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token: store.profile.token, body: { church, gender, ageGroup, party, people, children: Math.min(children ?? 0, people), emergency, shifts, days } });
     buzz();
     next();
   };
@@ -107,6 +107,7 @@ export function Welcome() {
       {draft.party !== 'individual' && <>
         <h2>{t('How many of you, counting yourself?')}</h2>
         <People value={draft.people} onValue={(people) => keep({ people })} />
+        <Count label={t('How many are children?')} value={Math.min(draft.children ?? 0, draft.people)} max={draft.people} onValue={(children) => keep({ children })} />
         <Button onClick={() => next()}>{t('Continue')}</Button></>}
     </>,
     church: () => {

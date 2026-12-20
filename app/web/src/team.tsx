@@ -13,6 +13,7 @@ import { Payments } from './money.tsx';
 import { rwTeam } from './rw-team.ts';
 import { PageHead, Shell, ShellSkeleton, tabsFor } from './shell.tsx';
 import { now, refreshStaff, send, setStaffToken, useClock, useStore, uuid } from './store.ts';
+import { Today } from './today.tsx';
 import { Button, Chips, Empty, Field, LangSwitch, Phone, Sheet, shrink, Skeleton, Switch, when } from './ui.tsx';
 
 addDrawings(teamDrawings);
@@ -20,7 +21,7 @@ addWords(rwTeam);
 
 const loadAdmin = () => import('./admin.tsx');
 const Admin = lazy(loadAdmin);
-const ADMIN = new Set(['board', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs']);
+const ADMIN = new Set(['story', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs']);
 
 // The first visit loads these files before the service worker is in charge, so ask for them again once it is.
 async function keepForOffline() {
@@ -36,6 +37,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   const { staff, staffToken, staffError, offline } = useStore();
   const office = staff?.me.roles.some((role) => role === 'admin' || role === 'money');
   const signedIn = !!staff;
+  useRing(staff);
   useEffect(() => { if (signedIn) void (office ? loadAdmin() : Promise.resolve()).then(keepForOffline).catch(() => undefined); }, [signedIn, office]);
 
   if (section === 'join') return <Join invite={invite} />;
@@ -48,7 +50,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   return (
     <Shell staff={staff} current={current}>
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
-        : current === 'deliver' ? <Deliver staff={staff} /> : current === 'payments' ? <Payments staff={staff} open={item} /> : current === 'care' ? <CareQueue staff={staff} />
+        : current === 'board' ? <Today staff={staff} /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'payments' ? <Payments staff={staff} open={item} /> : current === 'care' ? <CareQueue staff={staff} />
         : current === 'log' ? <Log staff={staff} /> : <Guests staff={staff} open={item} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
@@ -99,6 +101,17 @@ function ring() {
   } catch { /* some phones have no sound until the first tap */ }
 }
 
+function useRing(staff: StaffState | null) {
+  const listens = staff?.me.roles.includes('usher') ?? false;
+  const fresh = listens ? staff?.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').map((o) => o.id) ?? [] : [];
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!staff) return;
+    if (known.current && fresh.some((id) => !known.current?.has(id))) ring();
+    known.current = new Set(fresh);
+  }, [!staff, fresh.join()]);
+}
+
 const minutesSince = (iso: string | null) => (iso ? Math.max(0, Math.floor((now() - new Date(iso).getTime()) / 60_000)) : 0);
 export const Where = ({ code, direction }: { code: string; direction: string }) => <a class="where" href="#/map"><b>{code}</b>{direction && <small>{direction}</small>}</a>;
 
@@ -113,11 +126,6 @@ function Deliver({ staff }: { staff: StaffState }) {
   const others = food.filter((o) => o.stage !== 'new' && o.usherId !== staff.me.id);
   const done = staff.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'delivered');
   const fresh = food.filter((o) => o.stage === 'new');
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (known.current && fresh.some((o) => !known.current?.has(o.id))) ring();
-    known.current = new Set(fresh.map((o) => o.id));
-  }, [fresh.map((o) => o.id).join()]);
   const shift = shiftNow(staff.event, now());
 
   const card = (o: StaffOrder) => {

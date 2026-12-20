@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { rwTeam } from '../web/src/rw-team.ts';
 import { rw } from '../web/src/rw.ts';
 
-const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx']);
+const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx', 'today.tsx', 'charts.tsx', 'story.tsx']);
 const read = (dir: string, guestOnly = false) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/^rw/.test(f) && !(guestOnly && TEAM.has(f))).map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
 
 function phrases(guestOnly = false): string[] {
@@ -23,11 +23,13 @@ function phrases(guestOnly = false): string[] {
   add(/(?:number|text|clock)\('([^']+)'/g, web);
   add(/\['([^']+)', (?:staff|orders|food|'show|'(?:new|accepted|onway|delivered)')/g, web);
   add(/\['([A-Z][^']+ room)', \d/g, web);
+  add(/'((?:1|\{n\}|And 1|And \{n\}) (?:[^'\\]|\\.)*)'/g, web);
+  add(/\['\w+', '([^']+)', '\w+'\]/g, web);
   add(/new Fail\(\d+, '\w+', '((?:[^'\\]|\\.)*)'/g, server);
   add(/message: '((?:[^'\\]|\\.)*)'/g, server);
   const seed = readFileSync('server/seed.ts', 'utf8');
   for (const m of seed.matchAll(/\['([^']+)', '([^']*)', \d+\]/g)) { if (m[1]) found.add(m[1]); if (m[2]) found.add(m[2]); }
-  return [...found].filter((p) => /^[A-Z{]|^(full day|shift|someone else|hasn)/.test(p) && !/^(POST|PUT|GET|DELETE)$/.test(p)).sort();
+  return [...found].filter((p) => /^[A-Z{1]|^(full day|shift|someone else|hasn)|^[a-z]+[a-z’]* [a-z{]/.test(p) && !/^(POST|PUT|GET|DELETE)$/.test(p)).sort();
 }
 
 test('every phrase on screen has Kinyarwanda', () => {

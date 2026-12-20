@@ -5,7 +5,7 @@ import type { Registration } from '../../shared/types.ts';
 import { PlacePick } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { enqueue, profileJob, saveProfile, store, useStore, uuid } from './store.ts';
-import { Button, buzz, Chips, Field, go, Head, People } from './ui.tsx';
+import { Button, buzz, Chips, Count, Field, go, Head, People } from './ui.tsx';
 
 export function Register() {
   const { guest, profile, own } = useStore();
@@ -13,7 +13,7 @@ export function Register() {
   const [name, setName] = useState(profile.name || me?.name || '');
   const [phone, setPhone] = useState(profile.phone || me?.phone || '');
   const [more, setMore] = useState<Registration>(() => ({
-    church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '', party: me?.party ?? 'individual', people: me?.people ?? 1, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [],
+    church: me?.church ?? '', gender: me?.gender ?? '', ageGroup: me?.ageGroup ?? '', party: me?.party ?? 'individual', people: me?.people ?? 1, children: me?.children ?? 0, emergency: me?.emergency ?? '', shifts: me?.shifts ?? [], days: me?.days ?? [],
   }));
   const [pastor, setPastor] = useState(false);
   const [where, setWhere] = useState<string | null>(null);
@@ -49,7 +49,7 @@ export function Register() {
         <div class="stack"><h3>{t('Age group')}</h3><Chips label={t('Age group')} value={more.ageGroup} options={[{ value: 'child', label: t('Child') }, { value: 'youth', label: t('Youth') }, { value: 'adult', label: t('Adult') }]} onPick={(ageGroup) => set({ ageGroup: ageGroup as Registration['ageGroup'] })} /></div>
         <div class="stack"><h3>{t('Who is coming?')}</h3>
           <Chips label={t('Who is coming?')} value={more.party} options={[{ value: 'individual', label: t('Just me') }, { value: 'family', label: t('Family') }, { value: 'group', label: t('Small group') }]} onPick={(party) => set({ party: party as Registration['party'], people: party === 'individual' ? 1 : Math.max(2, more.people) })} />
-          {more.party !== 'individual' && <People value={more.people} onValue={(people) => set({ people })} />}
+          {more.party !== 'individual' && <><People value={more.people} onValue={(people) => set({ people })} /><Count label={t('How many are children?')} value={Math.min(more.children, more.people)} max={more.people} onValue={(children) => set({ children })} /></>}
         </div>
         {event && event.days > 1 && <div class="stack"><h3>{t('Which days?')}</h3><Chips label={t('Which days?')} value={more.days} options={Array.from({ length: event.days }, (_, i) => ({ value: i, label: dayName(event, i, lang()) }))} onPick={(d) => set({ days: more.days.includes(d) ? more.days.filter((x) => x !== d) : [...more.days, d] })} /></div>}
         {event && <div class="stack"><h3>{t('Which prayer shifts will you attend?')}</h3>

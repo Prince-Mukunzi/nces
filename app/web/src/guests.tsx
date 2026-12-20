@@ -11,7 +11,7 @@ import { DataView, Filters, SearchBox } from './list.tsx';
 import { Qr, qrText } from './pass.tsx';
 import { PageHead } from './shell.tsx';
 import { helpGuest, now, uuid } from './store.ts';
-import { Button, buzz, Chips, Field, go, Phone, Sheet, Switch } from './ui.tsx';
+import { Button, buzz, Chips, Count, Field, go, Phone, Sheet, Switch } from './ui.tsx';
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 declare global { interface Window { BarcodeDetector?: new (options: { formats: string[] }) => Detector } }
@@ -45,7 +45,7 @@ type Form = Registration & { id: string; name: string; phone: string; arrived: b
 const blank = (staff: StaffState): Form => {
   const shift = shiftNow(staff.event, now());
   const day = shift === null ? null : Math.floor(((shift - 1) * staff.event.shiftHours) / 24);
-  return { id: uuid(), name: '', phone: '', church: '', gender: '', ageGroup: '', party: 'individual', people: 1, emergency: '', shifts: [], days: day === null ? [] : [day], arrived: shift !== null };
+  return { id: uuid(), name: '', phone: '', church: '', gender: '', ageGroup: '', party: 'individual', people: 1, children: 0, emergency: '', shifts: [], days: day === null ? [] : [day], arrived: shift !== null };
 };
 const flip = (list: number[], n: number) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b));
 
@@ -64,7 +64,7 @@ function PersonForm({ staff, guest, onClose }: { staff: StaffState; guest: Staff
     if (form.name.trim().length < 2) return setError(t('Write their name.'));
     if (form.phone.trim() && !phone) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     if (!(count >= 1 && count <= 200)) return setError(t('Write how many people, from 1 to 200.'));
-    const body = { name: form.name.trim(), phone: phone ?? '', church: form.church.trim(), gender: form.gender, ageGroup: form.ageGroup, people: count, party: count === 1 ? 'individual' : form.party === 'individual' ? 'family' : form.party, emergency: form.emergency.trim(), shifts: form.shifts, days: form.days, arrived: form.arrived };
+    const body = { name: form.name.trim(), phone: phone ?? '', church: form.church.trim(), gender: form.gender, ageGroup: form.ageGroup, people: count, children: count === 1 ? 0 : Math.min(form.children, count), party: count === 1 ? 'individual' : form.party === 'individual' ? 'family' : form.party, emergency: form.emergency.trim(), shifts: form.shifts, days: form.days, arrived: form.arrived, at: new Date(now()).toISOString() };
     if (await change('PUT', `/guests/${form.id}`, body, { label: `${t('Guest')}: ${body.name}`, done: guest ? t('Saved') : t('{name} is on the list', { name: body.name }) })) {
       onClose();
       go(`#/team/guests/${form.id}`);
@@ -78,6 +78,8 @@ function PersonForm({ staff, guest, onClose }: { staff: StaffState; guest: Staff
         <Field label={t('Phone (leave empty if they have none)')} type="tel" inputMode="tel" placeholder="078 123 4567" value={form.phone} onValue={(v) => set({ phone: v })} />
         {known && <p class="card yellow">{t('{name} already uses this number.', { name: known.name })} <a href={`#/team/guests/${known.id}`} onClick={onClose}>{t('Open')}</a></p>}
         <Field label={t('How many people, counting them?')} inputMode="numeric" maxLength={3} value={people} onValue={(v) => { setPeople(v.replace(/\D/g, '')); setError(''); }} />
+        {Number(people) > 1 && <><Chips label={t('Who are they?')} value={form.party === 'individual' ? 'family' : form.party} options={[{ value: 'family' as const, label: t('Family') }, { value: 'group' as const, label: t('Small group') }]} onPick={(party) => set({ party })} />
+          <Count label={t('How many are children?')} value={Math.min(form.children, Number(people))} max={Math.min(200, Number(people))} onValue={(children) => set({ children })} /></>}
         {event.days > 1 && <div class="stack"><h3>{t('Which days?')}</h3><Chips label={t('Which days?')} value={form.days} options={Array.from({ length: event.days }, (_, i) => ({ value: i, label: dayName(event, i, lang()) }))} onPick={(d) => set({ days: flip(form.days, d) })} /></div>}
         <Switch on={form.arrived} label={t('They are here now')} text={t('They are here now')} onFlip={(arrived) => set({ arrived })} />
         {!more ? <Button kind="text" onClick={() => setMore(true)}>{t('Add church, gender, age and shifts')}</Button> : <>
@@ -114,7 +116,7 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
   const office = me.roles.includes('admin') || me.roles.includes('money');
   const orders = staff.orders.filter((o) => o.guestId === guest.id);
   const facts: [string, string][] = [
-    [t('People'), String(guest.people)], [t('Days'), guest.days.map((d) => dayName(event, d, lang())).join(', ') || t('Not sure yet')],
+    [t('People'), guest.children && guest.people > 1 ? `${guest.people} (${t('{n} children', { n: guest.children })})` : String(guest.people)], [t('Days'), guest.days.map((d) => dayName(event, d, lang())).join(', ') || t('Not sure yet')],
     ...(guest.shifts.length ? [[t('Prayer shifts'), guest.shifts.join(', ')] satisfies [string, string]] : []),
     ...(guest.church ? [[t('Church'), guest.church] satisfies [string, string]] : []),
     ...(guest.emergency ? [[t('Emergency contact'), guest.emergency] satisfies [string, string]] : []),
@@ -141,7 +143,7 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
 }
 
 const Here = ({ guest }: { guest: StaffGuest }) => (
-  <Switch on={guest.arrived} label={`${t('Here')}: ${guest.name}`} text={t(guest.arrived ? 'Here' : 'Not yet')} onFlip={(arrived) => void change('POST', `/guests/${guest.id}/arrived`, { arrived }, { label: `${guest.name}: ${t(arrived ? 'Here' : 'Not yet')}` })} />
+  <Switch on={guest.arrived} label={`${t('Here')}: ${guest.name}`} text={t(guest.arrived ? 'Here' : guest.visits.length ? 'Left' : 'Not yet')} onFlip={(arrived) => { const at = new Date(now()).toISOString(); void change('POST', `/guests/${guest.id}/arrived`, { arrived, at }, { also: at, label: `${guest.name}: ${t(arrived ? 'Here' : 'Left')}` }); }} />
 );
 
 function StayRow({ stay, guest }: { stay: StaffGuest['stays'][number]; guest: StaffGuest }) {
@@ -156,7 +158,7 @@ type Show = 'all' | 'here' | 'coming';
 export function Guests({ staff, open }: { staff: StaffState; open: string }) {
   const [find, setFind] = useState('');
   const [show, setShow] = useState<Show>('all');
-  const [scan, setScan] = useState(false);
+  const [scan, setScan] = useState(open === 'scan' && 'BarcodeDetector' in window);
   const adding = open === 'add';
   const office = staff.me.roles.includes('admin') || staff.me.roles.includes('money');
   const needle = find.trim().toLowerCase();
@@ -175,7 +177,7 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
   };
   return (
     <>
-      <PageHead title={t('Guests')} about={t('{n} registered, {m} people here', { n: staff.guests.filter((g) => g.registered).length, m: here.reduce((n, g) => n + g.people, 0) })}>
+      <PageHead title={t('Guests')} about={t('{n} registered, {m} people checked in', { n: staff.guests.filter((g) => g.registered).length, m: here.reduce((n, g) => n + g.people, 0) })}>
         {'BarcodeDetector' in window && <Button kind="light" onClick={() => setScan(true)}><Icon name="signs" />{t('Scan a pass')}</Button>}
         <Button onClick={() => go('#/team/guests/add')}><Icon name="addPerson" />{t('Add a person')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find by name, phone, code or tent')} value={find} onValue={setFind} />
@@ -189,7 +191,7 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
           { label: t('Booked'), spot: 'sub', cell: (g) => g.stays.length > 0 && <span class="stack">{g.stays.map((s) => <StayRow key={s.orderId} stay={s} guest={g} />)}</span>, sort: (g) => g.stays[0]?.label ?? '~' },
           { label: t('Here'), spot: 'side', cell: (g) => <Here guest={g} />, sort: (g) => Number(!g.arrived) },
         ]} />
-      {scan && <Scanner onClose={() => setScan(false)} onCode={scanned} />}
+      {scan && <Scanner onClose={() => { setScan(false); if (open === 'scan') close(); }} onCode={scanned} />}
       {adding && <PersonForm key="add" staff={staff} guest={null} onClose={close} />}
       {chosen && <GuestSheet key={chosen.id} guest={chosen} staff={staff} onClose={close} />}
     </>

@@ -1,3 +1,13 @@
+import ChildIcon from '@hugeicons/core-free-icons/ChildIcon';
+import SunriseIcon from '@hugeicons/core-free-icons/SunriseIcon';
+import Sun03Icon from '@hugeicons/core-free-icons/Sun03Icon';
+import SunsetIcon from '@hugeicons/core-free-icons/SunsetIcon';
+import Moon02Icon from '@hugeicons/core-free-icons/Moon02Icon';
+import BookOpen01Icon from '@hugeicons/core-free-icons/BookOpen01Icon';
+import ChurchIcon from '@hugeicons/core-free-icons/ChurchIcon';
+import Presentation01Icon from '@hugeicons/core-free-icons/Presentation01Icon';
+import FavouriteIcon from '@hugeicons/core-free-icons/FavouriteIcon';
+import UserIcon from '@hugeicons/core-free-icons/UserIcon';
 import Add01Icon from '@hugeicons/core-free-icons/Add01Icon';
 import Analytics01Icon from '@hugeicons/core-free-icons/Analytics01Icon';
 import ArrowLeft01Icon from '@hugeicons/core-free-icons/ArrowLeft01Icon';
@@ -60,4 +70,14 @@ export const teamDrawings = {
   language: TranslateIcon,
   sound: Notification03Icon,
   paste: File01Icon,
+  child: ChildIcon,
+  morning: SunriseIcon,
+  afternoon: Sun03Icon,
+  evening: SunsetIcon,
+  night: Moon02Icon,
+  story: BookOpen01Icon,
+  church: ChurchIcon,
+  present: Presentation01Icon,
+  heart: FavouriteIcon,
+  person: UserIcon,
 };

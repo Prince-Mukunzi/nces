@@ -101,6 +101,14 @@ export function People({ value, onValue }: { value: number; onValue: (n: number)
   );
 }
 
+export function Count({ label, value, max, onValue }: { label: string; value: number; max: number; onValue: (n: number) => void }) {
+  const step = (by: number) => { buzz(); onValue(value + by); };
+  return (
+    <div class="count" role="group" aria-label={label}><b class="grow">{label}</b>
+      <button type="button" aria-label={t('One less')} disabled={value <= 0} onClick={() => step(-1)}>−</button><span aria-live="polite">{value}</span><button type="button" aria-label={t('One more')} disabled={value >= max} onClick={() => step(1)}>+</button></div>
+  );
+}
+
 type FieldProps = {
   label: string; value: string; onValue: (v: string) => void; hint?: string; type?: 'text' | 'tel' | 'number' | 'time' | 'date' | 'datetime-local' | 'search';
   name?: string; autoComplete?: string; inputMode?: 'tel' | 'numeric'; placeholder?: string; maxLength?: number; min?: string | number; max?: string | number;

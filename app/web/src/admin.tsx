@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { comesTo, orderRef, overlaps, shiftLabel, shiftNow, shiftStart, slotsLabel } from '../../shared/time.ts';
+import { orderRef, overlaps, shiftLabel, slotsLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Role, StaffOrder, StaffState, TeamMember, Unit, UnitKind } from '../../shared/types.ts';
 import { act, change, say } from './desk.ts';
 import { statusOf, titleOf } from './guest.tsx';
@@ -9,7 +9,8 @@ import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { OrderMoney } from './money.tsx';
 import { PageHead } from './shell.tsx';
-import { now, send, store, useClock, uuid } from './store.ts';
+import { send, store, uuid } from './store.ts';
+import { Story } from './story.tsx';
 import { Button, Chips, dishIcon, Empty, Field, go, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, when } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -25,61 +26,7 @@ export default function Admin({ section, item, staff }: { section: string; item:
   if (section === 'people') return <People staff={staff} />;
   if (section === 'reports') return <Reports key={item} item={item} />;
   if (section === 'event') return <EventPage staff={staff} />;
-  return <Board staff={staff} />;
-}
-
-function slotIndexNow(event: EventInfo): number {
-  const local = new Date(now() + 2 * 3_600_000).toISOString();
-  const day = Math.round((Date.parse(local.slice(0, 10)) - Date.parse(event.firstDay)) / 86_400_000);
-  return day * 2 + (local.slice(11, 16) >= event.midday ? 1 : 0);
-}
-
-function Board({ staff }: { staff: StaffState }) {
-  useClock(30_000);
-  const [notice, setNotice] = useState(staff.event.notice);
-  const { event, orders } = staff;
-  const shift = shiftNow(event, now());
-  const slot = Math.max(0, slotIndexNow(event));
-  const inside = new Set(orders.filter((o) => o.stage === 'in' && o.status === 'paid').map((o) => o.unitId));
-  const status = (u: Unit) => (inside.has(u.id) ? 'in' : u.busy.some((b) => overlaps(b, [slot, slot + 1])) ? 'busy' : 'free');
-  const food = orders.filter((o) => o.kind === 'food' && o.status === 'paid');
-  const guests = staff.guests.filter((g) => g.registered);
-  const people = (list: typeof guests) => list.reduce((n, g) => n + g.people, 0);
-  const shifts = Array.from({ length: event.shifts }, (_, i) => ({ shift: i + 1, people: people(guests.filter((g) => comesTo(event, g, i + 1))) }));
-  const focus = shift ?? 1;
-  const unsure = people(guests.filter((g) => !g.days.length && !g.shifts.length));
-  const most = Math.max(1, ...shifts.map((s) => s.people));
-  const tasks: [string, number, string, IconName][] = [['Payments to check', staff.payments.filter((p) => p.status === 'checking').length, 'payments', 'payments'], ['Orders needing help', orders.filter((o) => o.status === 'stuck').length, 'orders', 'alert'], ['Orders nobody took', food.filter((o) => o.stage === 'new').length, 'deliver', 'deliver'], ['Pastoral requests waiting', staff.careWaiting, 'orders', 'care']];
-  const numbers: [string, number, string, IconName][] = [
-    [t('Expected in total'), people(guests), t('{n} registrations', { n: guests.length }), 'guests'],
-    [t(shift ? 'Expected this shift' : 'Expected in the first shift'), shifts[focus - 1]?.people ?? 0, shiftLabel(event, focus, lang()), 'clock'],
-    [t('Here now'), people(staff.guests.filter((g) => g.arrived)), t('Checked in at the desk'), 'done'],
-  ];
-  return (
-    <>
-      <PageHead title={t('Today')} about={shift ? `${t('Shift')} ${shift}, ${shiftLabel(event, shift, lang())}` : now() < shiftStart(event, 1) ? `${t('Starts')} ${shiftLabel(event, 1, lang())}` : t('The event has ended.')}>
-        <a class="btn main" href="#/team/guests/add"><Icon name="addPerson" />{t('Add a person')}</a></PageHead>
-      <div class="numbers">{numbers.map(([label, n, about, icon]) => <div class="number" key={label}><span class="row between"><span>{label}</span><Icon name={icon} /></span><b>{n.toLocaleString('en-US')}</b><small>{about}</small></div>)}</div>
-      <section class="stack"><h2>{t('Needs you')}</h2>{tasks.some(([, n]) => n > 0)
-        ? <div class="tasks">{tasks.filter(([, n]) => n > 0).map(([label, n, to, icon]) => <a key={label} class="task" href={`#/team/${to}`}><Icon name={icon} /><b>{n}</b><span class="grow">{t(label)}</span><Icon name="next" /></a>)}</div>
-        : <p class="calm"><Icon name="done" />{t('Nothing is waiting for you.')}</p>}</section>
-      <section class="stack"><h2>{t('People expected in each shift')}</h2>
-        {guests.length ? <><ol class="bars">{shifts.map((s) => <li key={s.shift} class={s.shift === shift ? 'now' : ''}><span><b>{s.shift}</b> {shiftLabel(event, s.shift, lang())}{s.shift === shift && <Tag tone="warm">{t('Now')}</Tag>}</span><i>{s.people > 0 && <u style={`width:${(s.people / most) * 100}%`} />}</i><b>{s.people}</b></li>)}</ol>
-          <p class="muted">{t('People who only chose a day count in every shift of that day.')}{unsure > 0 && ` ${t('{n} more don’t know when they’ll come.', { n: unsure })}`}</p></>
-          : <Empty icon="guests" title={t('Nobody has registered yet')} text={t('The numbers fill in as people register.')} />}</section>
-      <section class="stack"><h2>{t('Food orders')}</h2><div class="stats">{([['Waiting', 'new'], ['Being prepared', 'accepted'], ['On its way', 'onway'], ['Delivered', 'delivered']] as const).map(([label, stage]) => <span key={stage}><b>{food.filter((o) => o.stage === stage).length}</b>{t(label)}</span>)}</div></section>
-      {KINDS.slice(0, 3).map(([kind, label]) => {
-        const units = staff.units.filter((u) => u.kind === kind);
-        const free = units.filter((u) => u.open && status(u) === 'free').length;
-        return units.length > 0 && <section class="stack" key={kind}><h2>{t(label)} <small>{t('{n} of {m} free', { n: free, m: units.length })}</small></h2><div class="board">{units.map((u) => {
-          const state = status(u);
-          return <span key={u.id} class={`spot ${u.open ? state : 'shut'}`}><b>{u.name}</b><small>{t(state === 'in' ? 'Here' : state === 'busy' ? 'Booked' : u.open ? 'Free' : 'Closed')}</small></span>;
-        })}</div></section>;
-      })}
-      <form class="row wrap end-line" onSubmit={(e) => { e.preventDefault(); void change('PUT', '/notice', { notice }, { label: t('Tell everyone'), done: t(notice ? 'Everyone can see it now.' : 'Message removed.') }); }}>
-        <span class="grow" style="min-width:min(100%,240px)"><Field label={t('Tell everyone')} maxLength={200} value={notice} onValue={setNotice} hint={t('Shows at the top of every guest’s home screen. Empty it to remove it.')} /></span><Button type="submit"><Icon name="megaphone" />{t('Send')}</Button></form>
-    </>
-  );
+  return <Story staff={staff} />;
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);

@@ -8,7 +8,7 @@ import { Button, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 
 type Tab = { key: string; group: string; icon: IconName; label: string; need: Role[]; count?: (s: StaffState) => number };
 const TABS: Tab[] = [
-  { key: 'board', group: 'Now', icon: 'board', label: 'Today', need: ['admin'] },
+  { key: 'board', group: 'Now', icon: 'board', label: 'Today', need: ['usher', 'care', 'money', 'admin'] },
   { key: 'deliver', group: 'Now', icon: 'deliver', label: 'Deliver', need: ['usher', 'admin'], count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
   { key: 'payments', group: 'Now', icon: 'payments', label: 'Payments', need: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length },
   { key: 'orders', group: 'Now', icon: 'orders', label: 'Orders', need: ['admin', 'money'], count: (s) => s.orders.filter((o) => o.status === 'stuck').length },
@@ -20,6 +20,7 @@ const TABS: Tab[] = [
   { key: 'locations', group: 'Set up', icon: 'locations', label: 'Locations', need: ['admin'] },
   { key: 'signs', group: 'Set up', icon: 'signs', label: 'Print QR signs', need: ['admin'] },
   { key: 'event', group: 'Set up', icon: 'event', label: 'Event', need: ['admin'] },
+  { key: 'story', group: 'Records', icon: 'story', label: 'Our story', need: ['admin'] },
   { key: 'reports', group: 'Records', icon: 'reports', label: 'Reports', need: ['money', 'admin'] },
 ];
 const GROUPS = ['Now', 'People', 'Set up', 'Records'];
@@ -38,6 +39,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
   const trigger = useRef<HTMLButtonElement>(null);
   const tabs = tabsFor(staff);
   const tab = tabs.find((x) => x.key === current);
+  const nameOf = (x: Tab) => t(x.key === 'board' && !staff.me.roles.includes('admin') ? 'My shift' : x.label);
 
   const toggle = () => {
     if (narrow.matches) return setDrawer((open) => !open);
@@ -75,7 +77,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
             return links.length > 0 && <div class="side-group" key={group}><h2 class="side-text">{groupName(group)}</h2>
               {links.map((x) => {
                 const count = x.count?.(staff) ?? 0;
-                return <a key={x.key} href={`#/team/${x.key}`} data-tip={t(x.label)} aria-current={x.key === current ? 'page' : undefined} onClick={close}><Icon name={x.icon} /><span class="side-text">{t(x.label)}</span>{count > 0 && <span class="badge">{count}</span>}</a>;
+                return <a key={x.key} href={`#/team/${x.key}`} data-tip={nameOf(x)} aria-current={x.key === current ? 'page' : undefined} onClick={close}><Icon name={x.icon} /><span class="side-text">{nameOf(x)}</span>{count > 0 && <span class="badge">{count}</span>}</a>;
               })}</div>;
           })}
         </nav>
@@ -89,7 +91,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
       <div class="inset">
         <header class="topbar noprint">
           <button type="button" class="round" ref={trigger} aria-label={t('Show or hide the menu')} aria-expanded={drawer || wide} aria-controls="sidebar" onClick={toggle}><Icon name="sidebar" /></button>
-          <span class="crumbs">{tab && <><span>{groupName(tab.group)}</span><Icon name="next" size={18} /><b>{t(tab.label)}</b></>}</span>
+          <span class="crumbs">{tab && <><span>{groupName(tab.group)}</span><Icon name="next" size={18} /><b>{nameOf(tab)}</b></>}</span>
           <Sync /><LangSwitch />
         </header>
         <main>{children}</main>
