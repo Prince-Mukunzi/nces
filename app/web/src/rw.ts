@@ -502,4 +502,6 @@ export const rw: Record<string, string> = {
   "Main hall, zone A": "Icyumba kinini, igice A",
   "Main hall, zone B": "Icyumba kinini, igice B",
   "Main hall, zone C": "Icyumba kinini, igice C",
+  "Open the team screens": "Fungura ahakorera itsinda",
+  "Shared places": "Ahantu rusange",
 };

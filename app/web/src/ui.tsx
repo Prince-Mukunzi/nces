@@ -56,6 +56,35 @@ export function Chips<T extends string | number>({ label, options, value, onPick
   );
 }
 
+export type Group = { title?: string; codes?: boolean; options: { value: string; label: string }[] };
+export function Select({ label, hint, groups, value, onPick }: { label: string; hint: string; groups: Group[]; value: string | null; onPick: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const full = groups.filter((g) => g.options.length > 0);
+  const chosen = full.flatMap((g) => g.options).find((o) => o.value === value);
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.scrollIntoView({ block: 'nearest' });
+    panel.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+  }, [open]);
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  return (
+    <div class="select" onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+      <button type="button" class="select-top" ref={trigger} aria-expanded={open} aria-label={`${label}: ${chosen?.label ?? hint}`} onClick={() => setOpen(!open)}>
+        <span class="grow">{chosen?.label ?? hint}</span><svg aria-hidden="true" width="20" height="12" viewBox="0 0 20 12"><path d="M2 2l8 8 8-8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </button>
+      {open && <div class="select-list" ref={panel} role="group" aria-label={label}>
+        {full.map((g, i) => <div key={g.title ?? i}>
+          {g.title && <h3>{g.title}</h3>}
+          <div class={g.codes ? 'codes' : 'choices'}>{g.options.map((o) => <button type="button" key={o.value} aria-pressed={o.value === value} onClick={() => { buzz(); onPick(o.value); close(); }}>{o.label}</button>)}</div>
+        </div>)}
+        {!full.length && <p>{t('Nothing here yet.')}</p>}
+      </div>}
+    </div>
+  );
+}
+
 const Person = ({ you }: { you: boolean }) => <svg class={you ? 'you' : ''} viewBox="0 0 28 36"><circle cx="14" cy="9" r="7" /><path d="M2 34v-5a9 9 0 0 1 9-9h6a9 9 0 0 1 9 9v5z" /></svg>;
 
 const MOST = 200;

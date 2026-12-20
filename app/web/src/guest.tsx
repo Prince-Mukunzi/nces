@@ -6,7 +6,7 @@ import type { Care as CareRequest, GuestState, Order, StayKind, Topic, Unit } fr
 import { lang, t } from './i18n.ts';
 import { SavePass, Ticket } from './pass.tsx';
 import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type Job } from './store.ts';
-import { Button, buzz, Chevron, Chips, dishIcon, Field, go, Head, icons, LangSwitch, Logo, rwf, Sheet, when } from './ui.tsx';
+import { Button, buzz, Chevron, Chips, dishIcon, Field, go, Head, icons, LangSwitch, Logo, rwf, Select, Sheet, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
 
@@ -70,7 +70,7 @@ const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][]
 
 export function Home() {
   const guest = useGuest();
-  const { offline } = useStore();
+  const { offline, staffToken } = useStore();
   const live = guest?.orders.filter(active) ?? [];
   const urgent = live.find((o) => o.status === 'stuck') ?? live.find((o) => o.status === 'unpaid') ?? live.find((o) => o.kind === 'food' && o.status === 'paid') ?? live[0];
   const e = guest?.event;
@@ -96,11 +96,12 @@ export function Home() {
         {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}{t(label)}</a>)}
       </nav>}
       {guest && <a class="card row" href="#/map">{icons.map}<b class="grow">{t('Find your way')}</b><Chevron /></a>}
+      {staffToken && <a class="btn light wide" href="#/team">{t('Open the team screens')}</a>}
       {guest?.orders.length ? <a class="btn light wide" href="#/pass">{t('My bookings')}</a>
         : guest && !guest.me && <a class="btn text" href="#/recover">{t('I booked on another phone')}</a>}
     </>
   );
-  return <><Brand />{known ? <PullPass>{content}</PullPass> : <main class="body">{content}</main>}</>;
+  return known ? <div class="roof"><Brand /><PullPass>{content}</PullPass></div> : <><Brand /><main class="body">{content}</main></>;
 }
 
 function CareCard({ care }: { care: CareRequest }) {
@@ -121,12 +122,14 @@ function CareCard({ care }: { care: CareRequest }) {
   );
 }
 
+const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']];
+
 export function PlacePick({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
   const { guest, here } = useStore();
   const units = (guest?.units ?? []).filter((u) => u.open);
   const mine = new Set((guest?.orders ?? []).filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).map((o) => o.unitId));
   const quick = units.filter((u) => u.name === here || mine.has(u.id));
-  const label = (u: Unit) => (u.label ? `${u.name}, ${u.label}` : u.name);
+  const label = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
   useEffect(() => {
     const only = quick.find((u) => u.name === here) ?? (quick.length === 1 ? quick[0] : undefined);
     if (!value && only) onPick(only.id);
@@ -135,11 +138,11 @@ export function PlacePick({ value, onPick }: { value: string | null; onPick: (id
     <div class="stack">
       <h3>{t('Where are you?')}</h3>
       {quick.length > 0 && <Chips label={t('Where are you?')} options={quick.map((u) => ({ value: u.id, label: label(u) }))} value={value} onPick={onPick} />}
-      <label class="field"><span class={quick.length ? 'muted' : 'sr'}>{t('Another place')}</span>
-        <select value={value && !quick.some((u) => u.id === value) ? value : ''} onChange={(e) => e.currentTarget.value && onPick(e.currentTarget.value)}>
-          <option value="">{t('Choose the code on the sign')}</option>
-          {units.map((u) => <option key={u.id} value={u.id}>{label(u)}</option>)}
-        </select></label>
+      {quick.length > 0 && <span class="muted">{t('Another place')}</span>}
+      <Select label={t('Another place')} hint={t('Choose the code on the sign')} value={quick.some((u) => u.id === value) ? null : value} onPick={onPick} groups={[
+        { title: t('Shared places'), options: units.filter((u) => u.kind === 'hall' || u.kind === 'desk').map((u) => ({ value: u.id, label: label(u) })) },
+        ...PLACES.map(([kind, title]) => ({ title: t(title), codes: true, options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: u.name })) })),
+      ]} />
     </div>
   );
 }

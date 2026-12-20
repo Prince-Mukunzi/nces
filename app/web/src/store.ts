@@ -205,7 +205,7 @@ export function lookAround() {
   store.looked = true;
   save('looked', true);
 }
-export const isNew = () => !store.own && !store.looked && !store.profile.name && !store.guest?.me;
+export const isNew = () => !store.own && !store.staffToken && !store.looked && !store.profile.name && !store.guest?.me;
 
 export function saveProfile(name: string, phone: string) {
   store.profile = { ...store.profile, name, phone };

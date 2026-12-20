@@ -5,7 +5,7 @@ import { statusOf, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { now, uuid } from './store.ts';
 import { act, say } from './team.tsx';
-import { Button, Chips, Field, icons, rwf, Sheet, shrink, Switch } from './ui.tsx';
+import { Button, Chips, Field, icons, rwf, Select, Sheet, shrink, Switch } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
@@ -68,8 +68,8 @@ function Orders({ staff }: { staff: StaffState }) {
     <>
       <h1>{t('Orders')}</h1>
       {admin && staff.careTickets.length > 0 && <section class="stack"><h2>{t('Pastoral requests')}</h2><p class="muted">{t('Names and notes stay with the pastors.')}</p>
-        {staff.careTickets.map((c, i) => <label class="row between card" key={c.id}><span>{t('Request')} {i + 1}<br /><small>{c.helper || t('Waiting')}</small></span>
-          <select aria-label={t('Give to a pastor')} value={c.staffId ?? ''} onChange={(e) => e.currentTarget.value && act('POST', `/care/${c.id}/assign`, { staffId: e.currentTarget.value })}><option value="">{t('Give to a pastor')}</option>{pastors.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>)}</section>}
+        {staff.careTickets.map((c, i) => <div class="card stack" key={c.id}><span>{t('Request')} {i + 1}<br /><small>{c.helper || t('Waiting')}</small></span>
+          <Select label={t('Give to a pastor')} hint={t('Give to a pastor')} value={c.staffId} onPick={(staffId) => void act('POST', `/care/${c.id}/assign`, { staffId })} groups={[{ options: pastors.map((m) => ({ value: m.id, label: m.name })) }]} /></div>)}</section>}
       <Field label={t('Find by order number, name or place')} type="search" value={find} onValue={setFind} />
       <div class="list">{list.slice(0, 80).map((o) => <button type="button" class="item plain" key={o.id} onClick={() => setOpen(o.id)}>{icons[o.kind]}<span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}, {o.guest}, {o.place}</small></span><span class={o.status === 'stuck' ? 'flag' : ''}>{o.status === 'stuck' ? t('Needs help') : statusOf(o)}</span></button>)}</div>
       {!list.length && <p>{t('Nothing here yet.')}</p>}
@@ -89,8 +89,8 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
       <p><b>{titleOf(order)}</b>{slots && order.kind !== 'food' ? `, ${slotsLabel(staff.event, order.kind, slots, lang())}` : `, ${order.place}`}<br />{order.guest}, <a class="tel" href={`tel:${order.phone}`}>{order.phone}</a><br />{rwf(order.total)}, {statusOf(order)}</p>
       {order.status === 'stuck' && <p class="card yellow">{t('They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
       {order.status === 'unpaid' && <Button onClick={() => run('cash', { id: uuid(), amount: due }, 'Recorded')}>{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
-      {admin && order.kind !== 'food' && <label class="field"><span>{t('Move to')}</span><select value="" onChange={(e) => e.currentTarget.value && run('move', { unitId: e.currentTarget.value }, 'Moved')}><option value="">{t('Choose a free one')}</option>{spare.map((u) => <option key={u.id} value={u.id}>{u.name} {u.label}</option>)}</select></label>}
-      {admin && order.kind === 'food' && order.status === 'paid' && order.stage !== 'delivered' && <label class="field"><span>{t('Volunteer')}</span><select value={order.usherId ?? ''} onChange={(e) => e.currentTarget.value && run('assign', { staffId: e.currentTarget.value }, 'Saved')}><option value="">{t('Nobody yet')}</option>{staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
+      {admin && order.kind !== 'food' && <div class="field"><span>{t('Move to')}</span><Select label={t('Move to')} hint={t('Choose a free one')} value={null} onPick={(unitId) => void run('move', { unitId }, 'Moved')} groups={[{ codes: true, options: spare.map((u) => ({ value: u.id, label: u.name })) }]} /></div>}
+      {admin && order.kind === 'food' && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, 'Saved')} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
       {sure ? <><p>{order.confirmed ? t('Give back {amount} yourself. The app doesn’t move money.', { amount: rwf(order.confirmed) }) : t('This frees the place for others.')}</p><Button kind="light" onClick={() => run('cancel', {}, 'Cancelled')}>{t('Yes, cancel it')}</Button></> : <Button kind="text" onClick={() => setSure(true)}>{t('Cancel this order')}</Button>}
     </Sheet>
   );
