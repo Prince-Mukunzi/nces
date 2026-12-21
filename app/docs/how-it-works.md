@@ -55,6 +55,8 @@ Known limits: anyone holding an unlocked staff phone has that person's access un
 
 ## Changing things
 
+- An order holds up to 10 stays, each with its own price. They are booked together or not at all.
+- Messages end by the clock, which changes no row, so phones hide them by themselves.
 - Database changes are new files in `server/migrations/`, never edits to old ones. The previous version of the app must keep working while one runs.
 - Every phrase on screen needs Kinyarwanda in `rw.ts` or `rw-team.ts`. A test checks.
 - Run `npm run typecheck` and the tests before pushing to `main`, because that deploys.

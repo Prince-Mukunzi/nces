@@ -2,13 +2,14 @@
 
 ## English
 
-**Start.** Scan the QR code or open the address you were given. Answer the questions one at a time. At the end you get your pass, with a QR code and a 5-letter code.
+**Start.** Scan the QR code or open the address you were given. Answer the questions one at a time. The last question offers a tent, which you can skip. At the end you get your pass, with a QR code and a 5-letter code.
 
 **Keep your pass.** Open **My pass** and tap **Save as PDF**, or take a screenshot. You show it when you arrive.
 
 **Order or book**
 1. On the home page choose **Order food**, **Book a tent** or **Get a room**.
-2. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
+2. For tents and rooms, tap as many as you need, up to 10. Places that are taken are not shown. **Morning only** or **Afternoon only** means the other half of the day is taken.
+3. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
 
 **Pay**
 1. Tap **Open MoMo on this phone**. On an iPhone, tap **Copy the MoMo code**, then paste it in the Phone app and call.
@@ -20,7 +21,7 @@
 
 **Receive food.** Stay near the place you chose. When it arrives, tap **I received it**.
 
-**Talk to a pastor.** Tap **Talk to a pastor**. It is free. Only pastors can read what you write.
+**Talk to a pastor.** Tap **Talk to a pastor**. Choose a pastor or **Anyone**, who is usually faster. It is free. Only pastors can read what you write.
 
 **New phone, or lost everything?** Tap **Find my bookings** and type your phone number and the code from your pass. If you lost the code, go to the information desk.
 
@@ -30,13 +31,14 @@
 
 ## Kinyarwanda
 
-**Gutangira.** Sikana kode ya QR cyangwa ufungure aderesi baguhaye. Subiza ibibazo kimwe kimwe. Urangije ubona ikarita yawe iriho QR na kode y'inyuguti 5.
+**Gutangira.** Sikana kode ya QR cyangwa ufungure aderesi baguhaye. Subiza ibibazo kimwe kimwe. Ikibazo cya nyuma ni icy'ihema; ushobora kugisimbuka. Urangije ubona ikarita yawe iriho QR na kode y'inyuguti 5.
 
 **Bika ikarita yawe.** Fungura **Ikarita yanjye**, ukande **Bika nka PDF**, cyangwa ufate ifoto ya ekara. Uyerekana uhageze.
 
 **Gutumiza cyangwa gufata umwanya**
 1. Ku rupapuro rw'ibanze hitamo **Tumiza amafunguro**, **Fata ihema** cyangwa **Fata icyumba**.
-2. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
+2. Ku mahema n'ibyumba, kanda ibyo ukeneye byose, kugeza ku 10. Ibyafashwe ntibigaragara. **Mu gitondo gusa** cyangwa **Nyuma ya saa sita gusa** bivuga ko ikindi gice cy'umunsi cyafashwe.
+3. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
 
 **Kwishyura**
 1. Kanda **Fungura MoMo kuri iyi telefoni**. Kuri iPhone, kanda **Kopora kode ya MoMo**, uyishyire aho bahamagarira, uhamagare.
@@ -48,7 +50,7 @@
 
 **Kwakira amafunguro.** Guma hafi y'aho wahisemo. Nibikugeraho, kanda **Nabibonye**.
 
-**Ganira na pasiteri.** Kanda **Ganira na pasiteri**. Ni ubuntu. Abapasiteri ni bo bonyine basoma ibyo wanditse.
+**Ganira na pasiteri.** Kanda **Ganira na pasiteri**. Hitamo pasiteri cyangwa **Uwo ari we wese**. Ni ubuntu. Abapasiteri ni bo bonyine basoma ibyo wanditse.
 
 **Telefoni nshya?** Kanda **Shaka ibyo nafashe**, wandike nimero yawe na kode iri ku ikarita. Niba warayitaye, jya ku biro by'amakuru.
 

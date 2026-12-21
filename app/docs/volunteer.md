@@ -13,9 +13,11 @@
 
 Took one by mistake? Tap **I can't take it** before you collect the food.
 
-**Check someone in.** Open **Guests**. Tap **Scan a pass** or search their name. Turn on **Here**. If they booked a tent or room, tap **Check in**, and **Leaving** when they go.
+**Check someone in.** Open **Guests**. Tap **Scan a pass**, or the yellow QR button at the top of any page, or search their name. Then tap **They're here**, and **They're leaving** when they go out. If they booked a tent or room, tap **Check in**, and **Leaving** when they go.
 
 **Someone has no phone.** Open **Guests**, tap **Add a person** and fill in their name. Then tap **Order or book for them**. A yellow bar shows who you are helping. Tap **Done** when you finish, or the next order goes to the wrong person.
+
+**Found something, or someone asks a question?** Write it in the **Desk log**. The whole team sees it.
 
 **You don't see orders?** New ones show only during your shift.
 
@@ -40,9 +42,11 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 Wayifashe wibeshye? Kanda **Sinshobora kuyijyana** utarafata amafunguro.
 
-**Kwakira uhageze.** Fungura **Abitabiriye**. Kanda **Sikana ikarita** cyangwa ushake izina. Fungura **Yahageze**. Niba yarafashe ihema cyangwa icyumba, kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
+**Kwakira uhageze.** Fungura **Abitabiriye**. Kanda **Sikana ikarita**, cyangwa akabuto k'umuhondo ka QR hejuru kuri buri rupapuro, cyangwa ushake izina. Hanyuma kanda **Yahageze**, n'igihe asohotse ukande **Aragiye**. Niba yarafashe ihema cyangwa icyumba, kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
 
 **Udafite telefoni.** Fungura **Abitabiriye**, ukande **Ongeraho umuntu**, wandike izina rye. Hanyuma kanda **Mutumirize cyangwa umufatire umwanya**. Umurongo w'umuhondo ukwereka uwo ufasha. Nurangiza kanda **Byarangiye**, naho ubundi komande ikurikira yajya ku wundi muntu.
+
+**Hari icyo utoye cyangwa ikibazo bakubajije?** Byandike mu **Gitabo cy'ibiro**. Itsinda ryose rirabibona.
 
 **Nta komande ubona?** Inshya zigaragara mu cyiciro cyawe gusa.
 
