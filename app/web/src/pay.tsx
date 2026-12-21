@@ -78,12 +78,14 @@ function Status({ order }: { order: Order }) {
 function Pay({ order }: { order: Order }) {
   const { guest } = useStore();
   const [copied, setCopied] = useState('');
+  const [paying, setPaying] = useState(order.confirmed > 0);
   useClock(15_000);
   const event = guest?.event;
   if (!event) return null;
   const due = order.total - order.confirmed;
   const minutes = order.expiresAt ? Math.max(0, Math.ceil((new Date(order.expiresAt).getTime() - now()) / 60_000)) : null;
   const dial = event.payDial.replace('{code}', event.payCode).replace('{amount}', String(due));
+  const filled = event.payDial.includes('{amount}');
   const copy = async (what: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied(''); }
   };
@@ -102,25 +104,21 @@ function Pay({ order }: { order: Order }) {
         <div class="row between wrap"><span class="amount">{rwf(due)}</span>{minutes !== null && <span role="timer">{t('Held for {n} min', { n: minutes })}</span>}</div>
         {order.confirmed > 0 && <p class="card">{t('We received {amount}. Your place is safe while you send the rest.', { amount: rwf(order.confirmed) })}</p>}
         {order.rejected && <p class="error" role="alert">{t(order.rejected)}. {t('Check it and send it again.')}</p>}
-        <section class="stack">
-          <h2 class="row"><span class="num">1</span>{t('Send the money')}</h2>
-          {event.payCode ? <>
-            {isApple ? <>
-              <Button class="wide" onClick={() => copy('dial', dial)}>{t(copied === 'dial' ? 'Copied' : 'Copy the MoMo code')}</Button>
-              <small>{t('Then open your Phone app, paste it in the keypad and call.')}</small>
-            </> : <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`}>{t('Open MoMo on this phone')}</a>}
-            <div class="card stack">
-              {copyRow('code', `MoMo Pay, ${event.payName}`, event.payCode)}
-              {copyRow('ref', t('Reference to write'), orderRef(order.number))}
-              {!isApple && copyRow('dial', t('Or dial'), dial)}
-            </div>
-            <small>{t('Check that the name is {name} before you enter your PIN. We never ask for your PIN.', { name: event.payName })}</small>
-          </> : <p class="card">{t('Pay at the information desk.')}</p>}
-        </section>
-        <section class="stack">
-          <h2 class="row"><span class="num">2</span>{t('Show us you paid')}</h2>
-          <Proof order={order} />
-        </section>
+        {event.payCode ? <section class="stack">
+          {isApple ? <>
+            <Button class="wide" onClick={() => { void copy('dial', dial); setPaying(true); }}>{t(copied === 'dial' ? 'Copied' : 'Copy the MoMo code')}</Button>
+            <p>{t('Then open your Phone app, paste it in the keypad and call.')}</p>
+          </> : <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setPaying(true)}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>}
+          <small>{t(filled ? 'The amount is filled in. Check that the name is {name}, then enter your PIN.' : 'Type the amount. Check that the name is {name}, then enter your PIN.', { name: event.payName })}</small>
+          <details><summary>{t('Pay another way')}</summary><div class="card stack">
+            {copyRow('code', `MoMo Pay, ${event.payName}`, event.payCode)}
+            {copyRow('dialled', t('Or dial'), dial)}
+            {copyRow('ref', t('Reference to write'), orderRef(order.number))}
+          </div></details>
+        </section> : <p class="card">{t('Pay at the information desk.')}</p>}
+        {paying || order.rejected || queued(`proof:${order.id}`) || problem(`proof:${order.id}`)
+          ? <section class="stack"><h2>{t('Paid? Show us')}</h2><Proof order={order} /></section>
+          : <Button kind="light" class="wide" onClick={() => setPaying(true)}>{t('I’ve already paid')}</Button>}
         {stopped && <p class="error" role="alert">{t(stopped.message)}</p>}
         {!order.confirmed && !queued(`proof:${order.id}`) && <Button kind="text" onClick={cancel}>{t('I don’t want this anymore')}</Button>}
       </main>
@@ -159,11 +157,11 @@ function Proof({ order }: { order: Order }) {
       <label class="field"><span>{t('Paste the MoMo message')}</span>
         <textarea value={text} placeholder="TxId:12345678901*S*Your payment of…" onInput={(e) => { setText(e.currentTarget.value); setError(''); }} /></label>
       {txid && <small class="row"><Icon name={whole ? 'done' : 'alert'} size={20} /><span>{t('Transaction ID')}: <b>{txid}</b>{whole && <>. {t('That’s all we need.')}</>}</span></small>}
-      {!whole && <><p class="muted">{t('Can’t copy the message? Type the transaction ID and add a screenshot.')}</p>
+      {!whole && <details><summary>{t('Can’t copy the message?')}</summary><p class="muted">{t('Type the transaction ID above and add a screenshot.')}</p>
       <label class="btn light wide file">{image ? <img src={image} alt="" /> : <Icon name="picture" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
-        <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label></>}
+        <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label></details>}
       {(error || failed) && <p class="error" role="alert">{error || t(failed?.message ?? '')}</p>}
-      <Button class="wide" disabled={!text.trim() && !image} onClick={submit}>{t('Send my proof')}</Button>
+      <Button class="wide" disabled={!text.trim()} onClick={submit}>{t('Send my proof')}</Button>
     </div>
   );
 }
