@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
-import { daysLeft, momentOf, orderRef, shiftNow, staysLabel } from '../../shared/time.ts';
+import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
 import type { Care as CareRequest, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -29,6 +29,13 @@ export const active = (o: Order) => o.status === 'unpaid' || o.status === 'check
 
 const cleared = (guest: GuestState, here: string | null) => (m: Message) => (!m.until || Date.parse(m.until) > now())
   && (!m.place || m.place === here || guest.orders.some((o) => active(o) && (o.kind === 'food' ? o.place === m.place : o.stays.some((s) => s.unit === m.place))));
+
+export const phase = (guest: GuestState) => phaseOf(guest.event, now());
+export const opensAt = (guest: GuestState) => {
+  const at = shiftStart(guest.event, 1);
+  return phase(guest) === 'after' ? t('The event has ended.') : t('Opens {day}, {time}', { day: dateLabel(at, lang()), time: clockLabel(at) });
+};
+const NEEDS_EVENT = new Set<Tile>(['food', 'care']);
 
 function useGuest(): GuestState | null {
   return useStore().guest;
@@ -101,7 +108,7 @@ export function Home() {
       )}
       {tiles.length > 0 && <h2>{heading}</h2>}
       {tiles.length > 0 && <nav class="tiles" aria-label={heading}>
-        {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}{t(label)}</a>)}
+        {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}<span>{t(label)}{guest && NEEDS_EVENT.has(tile) && phase(guest) !== 'open' && <><br /><small>{opensAt(guest)}</small></>}</span></a>)}
       </nav>}
       {guest && <a class="card row" href="#/map">{icons.map}<b class="grow">{t('Find your way')}</b><Chevron /></a>}
       {staffToken && <a class="btn light wide" href="#/team">{t('Open the team screens')}</a>}
@@ -192,6 +199,8 @@ export function submitOrder(id: string, body: Record<string, unknown>) {
 export function Food() {
   const guest = useGuest();
   const { cart, here } = useStore();
+  useClock(30_000);
+  const serving = !!guest && phase(guest) === 'open';
   const [open, setOpen] = useState(false);
   const [where, setWhere] = useState<string | null>(null);
   const dishes = guest?.dishes ?? [];
@@ -210,13 +219,14 @@ export function Food() {
     <>
       <Head title={t('Order food')} color="blue"><p>{t('A volunteer brings it to you')}{here && `, ${here}`}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
+        {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
         {dishes.map((d) => {
           const qty = Math.min(cart[d.id] ?? 0, left(d));
           return (
             <div class="item" key={d.id}>
               {dishIcon(d.name)}
               <span class="grow"><b>{t(d.name)}</b>{d.detail && <><br /><small>{t(d.detail)}</small></>}<br />{rwf(d.price)}{d.open && d.stock !== null && d.stock > 0 && d.stock <= 10 && <small>, {t('{n} left', { n: d.stock })}</small>}</span>
-              {left(d) === 0 ? <small>{t('Sold out')}</small> : qty === 0
+              {left(d) === 0 ? <small>{t('Sold out')}</small> : !serving ? null : qty === 0
                 ? <button type="button" class="round add" aria-label={`${t('Add')}: ${t(d.name)}`} onClick={() => change(d.id, 1)}>+</button>
                 : <span class="count"><button type="button" class="round" aria-label={`${t('One less')}: ${t(d.name)}`} onClick={() => change(d.id, -1)}>−</button><b aria-live="polite">{qty}</b><button type="button" class="round" aria-label={`${t('One more')}: ${t(d.name)}`} disabled={qty >= left(d)} onClick={() => change(d.id, 1)}>+</button></span>}
             </div>
@@ -225,14 +235,16 @@ export function Food() {
         {!guest && <Skeleton />}
         {guest && !dishes.length && <Empty icon="menu" title={t('The menu isn’t ready yet.')} text={t('Look again a little later.')} />}
       </main>
-      {count > 0 && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{t('{n} in your order', { n: count })}</span><span>{rwf(total)}</span></Button></div>}
-      {open && <WhoSheet title={t('Almost done')} action={`${t('Order')}, ${rwf(total)}`} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={order} />}
+      {serving && count > 0 && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{t('{n} in your order', { n: count })}</span><span>{rwf(total)}</span></Button></div>}
+      {serving && open && <WhoSheet title={t('Almost done')} action={`${t('Order')}, ${rwf(total)}`} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={order} />}
     </>
   );
 }
 
 export function Care() {
   const guest = useGuest();
+  useClock(30_000);
+  const closed = !!guest && phase(guest) !== 'open';
   const [topic, setTopic] = useState<Topic>('prayer');
   const [time, setTime] = useState('');
   const [later, setLater] = useState(false);
@@ -263,8 +275,14 @@ export function Care() {
       <Head title={t('Talk to a pastor')} color="blue"><p>{t(waitingFor.length === 1 ? 'You already have a request open.' : 'You already have requests open.')}</p></Head>
       <main class="body">
         {waitingFor.map((c) => <CareCard key={c.id} care={c} />)}
-        {waitingFor.length < 3 && <Button kind="light" class="wide" onClick={() => setAnother(true)}>{t('Ask for something else')}</Button>}
+        {!closed && waitingFor.length < 3 && <Button kind="light" class="wide" onClick={() => setAnother(true)}>{t('Ask for something else')}</Button>}
       </main>
+    </>
+  );
+  if (closed) return (
+    <>
+      <Head title={t('Talk to a pastor')} color="blue" />
+      <main class="body"><Empty icon="care" title={opensAt(guest)} text={t(phase(guest) === 'before' ? 'Come back when we start, and a pastor will come to you.' : 'Thank you for praying with us.')} /></main>
     </>
   );
   return (

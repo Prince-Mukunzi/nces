@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { vi } from 'vitest';
 import { buildApp } from '../server/app.ts';
 import { newSecret } from '../server/auth.ts';
 import { openPool, tx } from '../server/db.ts';
@@ -13,7 +14,11 @@ if (!url || !/test/.test(url)) throw new Error('Set TEST_DATABASE_URL to a throw
 export const pool = openPool(url);
 export const app = await buildApp(pool, { publicUrl: 'http://test.localhost' });
 
+/** A time during the seeded event, because food and pastors are only there then. */
+export const DURING = Date.parse('2026-12-30T08:00:00+02:00');
+
 export async function reset() {
+  vi.useFakeTimers({ toFake: ['Date'], now: DURING });
   await pool.query('drop schema public cascade; create schema public');
   await migrate(pool);
   await tx(pool, seed);

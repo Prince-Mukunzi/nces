@@ -171,6 +171,7 @@ table { border-collapse: collapse; width: 100%; }
 
 .icon { flex: none; display: block; } .icon * { stroke-width: 2; }
 .glyph { width: 48px; height: 48px; flex: none; display: grid; place-items: center; background: #fff; color: #111; border: 3px solid var(--edge); border-radius: 12px; } .row .glyph, .item .glyph { width: 44px; height: 44px; } .yellow .glyph, [aria-pressed=true] .glyph { background: #fff; }
+.tile small { color: #111; font-weight: 600; }
 .tile .glyph { width: 52px; height: 52px; box-shadow: var(--off-small); }
 
 .shell { --side: 264px; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .2s ease-out; } .shell[data-wide=false] { --side: 76px; }

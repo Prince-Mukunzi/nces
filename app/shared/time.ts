@@ -49,6 +49,9 @@ export function shiftNow(event: Shifts, now: number): number | null {
   const shift = Math.floor((now - shiftStart(event, 1)) / (event.shiftHours * HOUR)) + 1;
   return shift >= 1 && shift <= event.shifts ? shift : null;
 }
+export type Phase = 'before' | 'open' | 'after';
+export const phaseOf = (event: Shifts, now: number): Phase => (now < shiftStart(event, 1) ? 'before' : now < shiftStart(event, event.shifts + 1) ? 'open' : 'after');
+
 export function shiftLabel(event: Shifts, shift: number, lang: Lang = 'en'): string {
   const from = shiftStart(event, shift);
   return `${dateLabel(from, lang)}, ${clockLabel(from)}–${clockLabel(from + event.shiftHours * HOUR)}`;

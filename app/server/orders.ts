@@ -1,5 +1,5 @@
-import { choices, stayPrice } from '../shared/time.ts';
-import type { OrderKind, OrderStatus, Slots, StayKind } from '../shared/types.ts';
+import { choices, phaseOf, stayPrice } from '../shared/time.ts';
+import type { EventInfo, OrderKind, OrderStatus, Slots, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { codeOf, one, rows, type Db } from './db.ts';
 import { readEvent } from './read.ts';
@@ -68,6 +68,12 @@ export async function expireHolds(db: Db) {
   }
 }
 
+export function duringEvent(event: EventInfo, now = Date.now()) {
+  const phase = phaseOf(event, now);
+  if (phase === 'before') throw new Fail(409, 'not_yet', 'This opens when the event starts.');
+  if (phase === 'after') throw new Fail(409, 'ended', 'The event has ended.');
+}
+
 export async function createOrder(db: Db, guestId: string, input: NewOrder, now = Date.now()) {
   const existing = await one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1', [input.id]);
   if (existing) {
@@ -84,6 +90,7 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
   const event = await readEvent(db);
   const shown = { food: event.showFood, tent: event.showTent, igitaka: event.showTent, room: event.showRoom }[input.kind];
   if (!shown) throw new Fail(409, 'closed', 'This is closed at the moment.');
+  if (input.kind === 'food') duringEvent(event, now);
 
   const insert = (total: number, placeId: string | null) => {
     if (total !== input.total) throw new Fail(409, 'price_changed', 'The price just changed. Check it and try again.');

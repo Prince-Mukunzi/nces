@@ -415,4 +415,10 @@ export const rw: Record<string, string> = {
   "30 minutes": "Iminota 30",
   "3 hours": "Amasaha 3",
   "The event has started, so you can’t clear everything. Remove entries one by one.": "Igikorwa cyatangiye, ntushobora gusiba byose. Siba kimwe kimwe.",
+  "This opens when the event starts.": "Ibi bifungurwa igikorwa gitangiye.",
+  "The event has ended.": "Igikorwa cyarangiye.",
+  "Opens {day}, {time}": "Bifungura {day}, {time}",
+  "You can look at the menu now and order when we start.": "Ushobora kureba ibiriho ubu, ugatumiza dutangiye.",
+  "Come back when we start, and a pastor will come to you.": "Garuka dutangiye, pasiteri azaza aho uri.",
+  "Thank you for praying with us.": "Murakoze gusengana natwe.",
 };

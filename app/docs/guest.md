@@ -7,7 +7,7 @@
 **Keep your pass.** Open **My pass** and tap **Save as PDF**, or take a screenshot. You show it when you arrive.
 
 **Order or book**
-1. On the home page choose **Order food**, **Book a tent** or **Get a room**.
+1. On the home page choose **Order food**, **Book a tent** or **Get a room**. You can book a tent or room before the event. Food and pastors open when the event starts.
 2. For tents and rooms, tap as many as you need, up to 10. Places that are taken are not shown. **Morning only** or **Afternoon only** means the other half of the day is taken.
 3. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
 
@@ -36,7 +36,7 @@
 **Bika ikarita yawe.** Fungura **Ikarita yanjye**, ukande **Bika nka PDF**, cyangwa ufate ifoto ya ekara. Uyerekana uhageze.
 
 **Gutumiza cyangwa gufata umwanya**
-1. Ku rupapuro rw'ibanze hitamo **Tumiza amafunguro**, **Fata ihema** cyangwa **Fata icyumba**.
+1. Ku rupapuro rw'ibanze hitamo **Tumiza amafunguro**, **Fata ihema** cyangwa **Fata icyumba**. Ihema n'icyumba wabifata na mbere. Amafunguro n'abapasiteri bifungurwa igikorwa gitangiye.
 2. Ku mahema n'ibyumba, kanda ibyo ukeneye byose, kugeza ku 10. Ibyafashwe ntibigaragara. **Mu gitondo gusa** cyangwa **Nyuma ya saa sita gusa** bivuga ko ikindi gice cy'umunsi cyafashwe.
 3. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
 

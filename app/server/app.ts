@@ -12,7 +12,7 @@ import { codeOf, one, tx, type Db } from './db.ts';
 import { phoneOrNone, registrationInput, saveRegistration } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
-import { cancelOrder, createOrder, submitProof } from './orders.ts';
+import { cancelOrder, createOrder, duringEvent, submitProof } from './orders.ts';
 import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
 import { PAGE_HEADERS } from './headers.ts';
@@ -250,6 +250,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const body = careInput.parse(request.body);
     await tx(pool, async (db) => {
       const guest = await guestId(db, request);
+      duringEvent(await readEvent(db));
       const open = await one<{ n: number }>(db, `select count(*)::int as n from care where guest_id = $1 and status in ('new', 'assigned') and id <> $2`, [guest, body.id]);
       if ((open?.n ?? 0) >= 3) throw new Fail(409, 'too_many', 'You already have requests waiting. Someone will come to you.');
       if (body.pastorId && !await one(db, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [body.pastorId])) {

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { crowdOf } from '../shared/crowd.ts';
 import { shiftStart } from '../shared/time.ts';
 import type { EventInfo, Visit } from '../shared/types.ts';
@@ -195,6 +195,7 @@ test('volunteers see new orders only during their shift, and no phone list', asy
   const body = await foodOrder(token, 'Chicken', 1);
   await call(token, 'POST', '/orders', body);
   await call(admin.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
+  vi.useRealTimers();
   await pool.query(`update event set first_day = (now() at time zone 'Africa/Kigali')::date, day_starts = '00:00', shift_hours = 24, shifts = 2`);
   await pool.query(`update staff set shifts = '{2}' where id = $1`, [usher.id]);
   expect((await staffState(usher.token)).orders).toHaveLength(0);

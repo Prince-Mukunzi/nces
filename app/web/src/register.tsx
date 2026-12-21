@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { dayName, shiftLabel } from '../../shared/time.ts';
 import type { Registration } from '../../shared/types.ts';
-import { PlacePick } from './guest.tsx';
+import { phase, PlacePick } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { enqueue, profileJob, saveProfile, store, useStore, uuid } from './store.ts';
 import { Button, buzz, Chips, Count, Field, go, Head, People } from './ui.tsx';
@@ -32,7 +32,7 @@ export function Register() {
     enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token, body: { ...more } });
     if (pastor) {
       const id = uuid();
-      enqueue({ key: `care:${id}`, method: 'POST', path: '/care', token, body: { id, topic: 'private', wanted: null, note: '', placeId: where } });
+      enqueue({ key: `care:${id}`, method: 'POST', path: '/care', token, body: { id, topic: 'private', wanted: null, note: '', placeId: where, pastorId: null } });
     }
     buzz();
     go('#/pass');
@@ -56,7 +56,7 @@ export function Register() {
           <Chips label={t('Which prayer shifts will you attend?')} value={more.shifts} options={Array.from({ length: event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(event, i + 1, lang())}` }))}
             onPick={(n) => set({ shifts: more.shifts.includes(n) ? more.shifts.filter((x) => x !== n) : [...more.shifts, n] })} /></div>}
         <Field label={t('Emergency contact (optional)')} placeholder="078 123 4567" value={more.emergency} onValue={(emergency) => set({ emergency })} />
-        {!me?.registered && <label class="check"><input type="checkbox" checked={pastor} onChange={(e) => setPastor(e.currentTarget.checked)} /><span>{t('I would like to talk to a pastor')}</span></label>}
+        {guest && phase(guest) === 'open' && !me?.registered && <label class="check"><input type="checkbox" checked={pastor} onChange={(e) => setPastor(e.currentTarget.checked)} /><span>{t('I would like to talk to a pastor')}</span></label>}
         {pastor && <PlacePick value={where} onPick={setWhere} />}
         {error && <p class="error" role="alert">{error}</p>}
         <Button type="submit" class="wide">{t(me?.registered ? 'Save' : 'Register')}</Button>

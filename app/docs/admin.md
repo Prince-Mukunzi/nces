@@ -10,7 +10,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 4. **Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. **Use this wording for everyone** keeps your words for the next person. **Shifts** on the same page shows who serves when, and which shift still needs someone.
 5. Make a second admin now. If the only admin loses their phone, someone with the server password must help.
 6. **Print QR signs** only after the final web address is live. The signs contain it.
-7. Practise once with a real phone: register, order food, pay, approve, deliver.
+7. Practise once with a real phone: register, order food, pay, approve, deliver. Food and pastors only open when the event starts, so set **First day** to today in **Event** while you practise. Set the real date back afterwards.
 8. **Clear the practice data.** Open **Event**, then **Clear test data**, and choose what to delete. The team, places and menu stay. It can't be undone, and it closes when the event starts.
 
 | Role | Can do | Cannot see |

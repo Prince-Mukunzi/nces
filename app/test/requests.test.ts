@@ -1,6 +1,6 @@
-import { afterAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Activity } from '../shared/types.ts';
-import { app, call, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
+import { app, call, DURING, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
 afterAll(async () => { await app.close(); await pool.end(); });
@@ -102,7 +102,7 @@ test('a message to one place reaches the people there, and stops when its time i
   const tell = (text: string, placeId: string | null | undefined, until: string | null = null) => call(admin.token, 'PUT', `/staff/messages/${uuid()}`, { text, placeId, until });
   await tell('Your key is ready', body.stays[0]?.unitId);
   await tell('Please move forward', hall?.id);
-  await tell('Lunch is over', null, new Date(Date.now() - 1000).toISOString());
+  await tell('Lunch is over', null, '2026-01-01T12:00:00.000Z');
   await tell('Welcome', null, new Date(Date.now() + 60_000).toISOString());
   const texts = async (token: string) => (await state(token)).messages.map((m) => m.text).sort();
   expect(await texts(there)).toEqual(['Please move forward', 'Welcome', 'Your key is ready']);
@@ -169,6 +169,7 @@ test('clearing test data keeps the team, places and menu, and closes when the ev
   await call(token, 'POST', '/orders', await food(token));
   await call(token, 'POST', '/orders', await tents(token, 2));
   await ask(token);
+  vi.setSystemTime(DURING - 86_400_000);
   expect((await call(usher.token, 'POST', '/staff/clear', { what: ['guests'] })).status).toBe(403);
   expect((await call(admin.token, 'POST', '/staff/clear', { what: ['guests', 'activity'] })).status).toBe(200);
   const after = await staffState(admin.token);
@@ -179,7 +180,7 @@ test('clearing test data keeps the team, places and menu, and closes when the ev
   await call(next, 'POST', '/orders', await tents(next, 1));
   expect((await state(next)).orders[0]?.number).toBe(1);
 
-  await pool.query(`update event set first_day = current_date - 1`);
+  vi.setSystemTime(DURING);
   expect((await call(admin.token, 'POST', '/staff/clear', { what: ['orders'] })).body['code']).toBe('started');
 });
 
@@ -189,4 +190,20 @@ test('the invite wording must keep the link and PIN', async () => {
   await call(admin.token, 'PUT', '/staff/invite-text', { text: 'Hello {name} {link} {pin}' });
   expect((await staffState(admin.token)).inviteText).toBe('Hello {name} {link} {pin}');
   expect((await staffState((await member('usher')).token)).inviteText).toBe('');
+});
+
+test('food and pastors are there only during the event, tents can be booked before it', async () => {
+  const token = await guest();
+  const refused = async (code: string) => {
+    expect((await call(token, 'POST', '/orders', await food(token))).body['code']).toBe(code);
+    expect((await ask(token)).reply.body['code']).toBe(code);
+  };
+  vi.setSystemTime(Date.parse('2026-12-30T04:59:59+02:00'));
+  await refused('not_yet');
+  expect((await call(token, 'POST', '/orders', await tents(token, 1))).status).toBe(200);
+  vi.setSystemTime(DURING);
+  expect((await call(token, 'POST', '/orders', await food(token))).status).toBe(200);
+  expect((await ask(token)).reply.status).toBe(200);
+  vi.setSystemTime(Date.parse('2027-01-01T05:00:00+02:00'));
+  await refused('ended');
 });
