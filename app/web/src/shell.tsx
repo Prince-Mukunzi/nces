@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Role, StaffState } from '../../shared/types.ts';
 import { t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { canScan } from './scan.tsx';
 import { clearProblem, flush, store, useStore } from './store.ts';
 import { Button, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 
@@ -12,16 +13,17 @@ const TABS: Tab[] = [
   { key: 'deliver', group: 'Now', icon: 'deliver', label: 'Deliver', need: ['usher', 'admin'], count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
   { key: 'payments', group: 'Now', icon: 'payments', label: 'Payments', need: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length },
   { key: 'orders', group: 'Now', icon: 'orders', label: 'Orders', need: ['admin', 'money'], count: (s) => s.orders.filter((o) => o.status === 'stuck').length },
-  { key: 'care', group: 'Now', icon: 'care', label: 'Pastoral care', need: ['care'], count: (s) => s.care.filter((c) => c.status === 'new').length },
+  { key: 'care', group: 'Now', icon: 'care', label: 'Pastoral care', need: ['care', 'admin'], count: (s) => (s.me.roles.includes('admin') ? s.careWaiting : s.care.filter((c) => c.status === 'new').length) },
   { key: 'guests', group: 'People', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'] },
   { key: 'people', group: 'People', icon: 'people', label: 'Team', need: ['admin'] },
-  { key: 'log', group: 'People', icon: 'log', label: 'Desk log', need: ['money', 'admin'] },
+  { key: 'log', group: 'People', icon: 'log', label: 'Desk log', need: ['usher', 'care', 'money', 'admin'] },
   { key: 'menu', group: 'Set up', icon: 'menu', label: 'Menu', need: ['admin'] },
   { key: 'locations', group: 'Set up', icon: 'locations', label: 'Locations', need: ['admin'] },
   { key: 'signs', group: 'Set up', icon: 'signs', label: 'Print QR signs', need: ['admin'] },
   { key: 'event', group: 'Set up', icon: 'event', label: 'Event', need: ['admin'] },
   { key: 'story', group: 'Records', icon: 'story', label: 'Our story', need: ['admin'] },
   { key: 'reports', group: 'Records', icon: 'reports', label: 'Reports', need: ['money', 'admin'] },
+  { key: 'activity', group: 'Records', icon: 'clock', label: 'Activity log', need: ['admin'] },
 ];
 const GROUPS = ['Now', 'People', 'Set up', 'Records'];
 const groupName = (group: string) => t({ Now: 'Now', People: 'People', 'Set up': 'Set up', Records: 'Records' }[group] ?? group);
@@ -92,7 +94,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
         <header class="topbar noprint">
           <button type="button" class="round" ref={trigger} aria-label={t('Show or hide the menu')} aria-expanded={drawer || wide} aria-controls="sidebar" onClick={toggle}><Icon name="sidebar" /></button>
           <span class="crumbs">{tab && <><span>{groupName(tab.group)}</span><Icon name="next" size={18} /><b>{nameOf(tab)}</b></>}</span>
-          <Sync /><LangSwitch />
+          <Sync />{canScan() && tabs.some((x) => x.key === 'guests') && <a class="round scan-open" href="#/team/guests/scan" aria-label={t('Scan a pass')}><Icon name="signs" /></a>}<LangSwitch />
         </header>
         <main>{children}</main>
       </div>
@@ -128,6 +130,6 @@ export const ShellSkeleton = ({ children }: { children: ComponentChildren }) => 
     <div class="inset"><header class="topbar"><span class="crumbs"><b>{t('Team screens')}</b></span></header><main>{children}</main></div></div>
 );
 
-export const PageHead = ({ title, about, children }: { title: string; about?: ComponentChildren; children?: ComponentChildren }) => (
+export const PageHead = ({ title, about, children }: { title: string; about?: ComponentChildren | undefined; children?: ComponentChildren }) => (
   <div class="page-head"><div class="grow"><h1>{title}</h1>{about && <p class="muted">{about}</p>}</div>{children && <div class="row wrap noprint">{children}</div>}</div>
 );

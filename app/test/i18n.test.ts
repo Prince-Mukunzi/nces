@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { rwTeam } from '../web/src/rw-team.ts';
 import { rw } from '../web/src/rw.ts';
 
-const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx', 'today.tsx', 'charts.tsx', 'story.tsx']);
+const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx', 'today.tsx', 'charts.tsx', 'story.tsx', 'activity.tsx', 'care.tsx', 'clear.tsx', 'people.tsx', 'scan.tsx']);
 const read = (dir: string, guestOnly = false) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/^rw/.test(f) && !(guestOnly && TEAM.has(f))).map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
 
 function phrases(guestOnly = false): string[] {
@@ -25,6 +25,8 @@ function phrases(guestOnly = false): string[] {
   add(/\['([A-Z][^']+ room)', \d/g, web);
   add(/'((?:1|\{n\}|And 1|And \{n\}) (?:[^'\\]|\\.)*)'/g, web);
   add(/\['\w+', '([^']+)', '\w+'\]/g, web);
+  add(/\[stats\.\w+, '([^']+)'\]/g, web);
+  add(/^ +(?:<Sheet title=\{)?t\('((?:[^'\\]|\\.)*)'/gm, web);
   add(/new Fail\(\d+, '\w+', '((?:[^'\\]|\\.)*)'/g, server);
   add(/message: '((?:[^'\\]|\\.)*)'/g, server);
   const seed = readFileSync('server/seed.ts', 'utf8');

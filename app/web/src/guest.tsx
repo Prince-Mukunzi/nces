@@ -1,18 +1,20 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
-import { choices, orderRef, overlaps, slotsLabel, stayPrice, type Choice } from '../../shared/time.ts';
-import type { Care as CareRequest, GuestState, Order, StayKind, Topic, Unit } from '../../shared/types.ts';
+import { daysLeft, momentOf, orderRef, shiftNow, staysLabel } from '../../shared/time.ts';
+import type { Care as CareRequest, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
-import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useStore, uuid, type NewJob } from './store.ts';
-import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, LangSwitch, Logo, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
+import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useClock, useStore, uuid, type NewJob } from './store.ts';
+import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, KindGlyph, LangSwitch, Logo, MomentPick, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
 
 export const kindName = (kind: StayKind) => t({ tent: 'Tent', igitaka: 'Igitaka', room: 'Room' }[kind]);
-export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : `${kindName(o.kind)} ${o.unitName ?? ''}`);
+export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Imitaka', room: 'Rooms' }[kind]);
+export const TOPIC_NAMES = Object.fromEntries(TOPICS) as Record<Topic, string>;
+export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
 
 export function statusOf(o: Order): string {
   if (o.status === 'unpaid') return t('Waiting for payment');
@@ -24,6 +26,9 @@ export function statusOf(o: Order): string {
 }
 export const stepOf = (o: Order) => (o.status !== 'paid' ? 0 : { new: 1, accepted: 2, onway: 3, delivered: 4, in: 4, out: 4 }[o.stage]);
 export const active = (o: Order) => o.status === 'unpaid' || o.status === 'checking' || o.status === 'stuck' || (o.status === 'paid' && o.stage !== 'delivered' && o.stage !== 'out');
+
+const cleared = (guest: GuestState, here: string | null) => (m: Message) => (!m.until || Date.parse(m.until) > now())
+  && (!m.place || m.place === here || guest.orders.some((o) => active(o) && (o.kind === 'food' ? o.place === m.place : o.stays.some((s) => s.unit === m.place))));
 
 function useGuest(): GuestState | null {
   return useStore().guest;
@@ -71,7 +76,9 @@ const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][]
 
 export function Home() {
   const guest = useGuest();
-  const { offline, staffToken } = useStore();
+  const { offline, staffToken, here } = useStore();
+  useClock(30_000);
+  const messages = guest?.messages.filter(cleared(guest, here)) ?? [];
   const live = guest?.orders.filter(active) ?? [];
   const urgent = live.find((o) => o.status === 'stuck') ?? live.find((o) => o.status === 'unpaid') ?? live.find((o) => o.kind === 'food' && o.status === 'paid') ?? live[0];
   const e = guest?.event;
@@ -81,10 +88,10 @@ export function Home() {
   const content = (
     <>
       {!guest && (offline ? <Empty icon="offline" title={t('No internet')} text={t('Connect to the internet once to see what is available.')} /> : <Skeleton rows={2} tiles={4} />)}
-      {e?.notice && <p class="card yellow"><b>{e.notice}</b></p>}
+      {messages.map((m) => <p class="card yellow" key={m.id}>{m.place && <span class="eyebrow">{t('For {place}', { place: m.place })}</span>}{m.place && <br />}<b>{m.text}</b></p>)}
       {urgent && (
         <a class="card out" href={`#/order/${urgent.id}`}>
-          <span class="row between"><span class="grow"><b>{statusOf(urgent)}</b><br /><small>{titleOf(urgent)}</small></span><Chevron /></span>
+          <span class="row between"><KindGlyph kind={urgent.kind} /><span class="grow"><b>{statusOf(urgent)}</b><br /><small>{titleOf(urgent)}</small></span><Chevron /></span>
           {urgent.kind === 'food' && urgent.status === 'paid' && <span class="steps">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(urgent) >= n ? 'on' : ''} />)}</span>}
         </a>
       )}
@@ -109,9 +116,10 @@ function CareCard({ care }: { care: CareRequest }) {
   const cancel = () => enqueue({ key: `care-cancel:${care.id}`, method: 'DELETE', path: `/care/${care.id}`, token: store.profile.token, body: null });
   const place = care.meetPlace || care.place;
   return (
-    <div class="card">
-      <b>{care.status === 'assigned' ? care.meetAt ? t('{name} will meet you at {place}, {time}', { name: care.helper, place, time: when(care.meetAt) }) : t('{name} will come to you at {place}', { name: care.helper, place }) : t('We’re finding you a pastor')}</b>
-      {care.status === 'new' && <><br /><small>{care.wanted ? when(care.wanted) : t('Now')}, {care.place}</small></>}
+    <div class="card stack"><span>
+      <b>{care.status === 'assigned' ? care.meetAt ? t('{name} will meet you at {place}, {time}', { name: care.helper, place, time: when(care.meetAt) }) : t('{name} will come to you at {place}', { name: care.helper, place }) : care.wants ? t('We’ve asked {name}', { name: care.wants }) : t('We’re finding you a pastor')}</b>
+      {care.status === 'new' && <><br /><small>{care.wanted ? when(care.wanted) : t('Now')}, {care.place}</small></>}</span>
+      {care.status === 'new' && care.wants && <Button kind="light" class="small" onClick={() => enqueue({ key: `care-anyone:${care.id}`, method: 'POST', path: `/care/${care.id}/anyone`, token: store.profile.token, body: null })}>{t('Any pastor is fine')}</Button>}
       {care.status === 'new' && <div><Button kind="text" class="small flush" onClick={cancel}>{t('I don’t need this anymore')}</Button></div>}
     </div>
   );
@@ -122,7 +130,7 @@ const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'],
 export function PlacePick({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
   const { guest, here } = useStore();
   const units = (guest?.units ?? []).filter((u) => u.open);
-  const mine = new Set((guest?.orders ?? []).filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).map((o) => o.unitId));
+  const mine = new Set((guest?.orders ?? []).filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).flatMap((o) => o.stays.map((s) => s.unitId)));
   const quick = units.filter((u) => u.name === here || mine.has(u.id));
   const label = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
   useEffect(() => {
@@ -142,8 +150,8 @@ export function PlacePick({ value, onPick }: { value: string | null; onPick: (id
   );
 }
 
-function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
-  title: string; action: string; place?: string | null; onPlace?: (p: string) => void; onClose: () => void; onGo: () => void;
+export function WhoSheet({ title, action, place, onPlace, onClose, onGo, children }: {
+  children?: ComponentChildren; title: string; action: string; place?: string | null; onPlace?: (p: string) => void; onClose: () => void; onGo: () => void;
 }) {
   const { profile, own } = useStore();
   const [name, setName] = useState(profile.name);
@@ -162,6 +170,7 @@ function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
   return (
     <Sheet title={title} onClose={onClose}>
       <form class="form" onSubmit={submit} noValidate>
+        {children}
         {onPlace && <PlacePick value={place ?? null} onPick={onPlace} />}
         {edit ? <>
           <Field label={t('Your name')} name="name" autoComplete="name" value={name} onValue={setName} />
@@ -174,7 +183,7 @@ function WhoSheet({ title, action, place, onPlace, onClose, onGo }: {
   );
 }
 
-function submitOrder(id: string, body: Record<string, unknown>) {
+export function submitOrder(id: string, body: Record<string, unknown>) {
   const job: NewJob = { key: `order:${id}`, method: 'POST', path: '/orders', token: store.profile.token, body: { id, ...body } };
   enqueue(profileJob(), job);
   go(`#/order/${id}`);
@@ -222,78 +231,6 @@ export function Food() {
   );
 }
 
-const partOf = (c: Choice) => `${c.slots[1] - c.slots[0]}${c.slots[0] % 2}`;
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-export function Stay({ first }: { first: StayKind }) {
-  const guest = useGuest();
-  const [kind, setKind] = useState<StayKind>(first);
-  const [chosen, setTime] = useState<number | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const title = t({ room: 'Pick a room', igitaka: 'Pick your igitaka', tent: 'Pick your tent' }[kind]);
-  const color = 'blue';
-  if (!guest) return <><Head title={title} color={color} /><main class="body"><Skeleton rows={0} tiles={8} /></main></>;
-
-  const times = choices(guest.event, kind, now(), lang());
-  const days = guest.me?.days ?? [];
-  const wanted = times.findIndex((c) => (days.length > 1 && kind === 'room' ? c.slots[1] - c.slots[0] === 2 * days.length : c.day === days[0]));
-  const time = chosen ?? Math.max(0, wanted);
-  const choice = times[time] ?? times[0];
-  const units = guest.units.filter((u) => u.kind === kind);
-  const free = (u: Unit) => u.open && !!choice && !u.busy.some((b) => overlaps(b, choice.slots)) && stayPrice(u, choice.slots) !== null;
-  const unit = units.find((u) => u.id === picked && free(u));
-  const price = unit && choice ? stayPrice(unit, choice.slots) : null;
-  const pick = (id: string) => { buzz(); setPicked(picked === id ? null : id); };
-  const sample = units[0];
-  const hasShelters = guest.units.some((u) => u.kind === 'igitaka');
-  const groups = [...new Set(units.map((u) => u.label))];
-
-  return (
-    <>
-      <Head title={title} color={color}>
-        {kind !== 'room' && hasShelters && <Chips label={t('Pick your tent')} value={kind} options={[{ value: 'tent', label: t('Tent') }, { value: 'igitaka', label: t('Igitaka') }]} onPick={(k) => { setKind(k as StayKind); setPicked(null); }} />}
-      </Head>
-      <main class="body">
-        {!times.length ? <Empty icon="clock" title={t('Booking has ended.')} /> : <>
-          {kind === 'room' ? <Chips label={t('When')} value={time} options={times.map((c, i) => ({ value: i, label: c.label }))} onPick={setTime} /> : <>
-            <Chips label={t('When')} value={choice?.day ?? 0} options={[...new Map(times.map((c) => [c.day, { value: c.day, label: c.label.split(', ')[0] ?? '' }])).values()]}
-              onPick={(day) => { const same = times.findIndex((c) => c.day === day && partOf(c) === (choice && partOf(choice))); setTime(same >= 0 ? same : times.findIndex((c) => c.day === day)); }} />
-            <Chips label={t('Time')} value={time} options={times.flatMap((c, i) => (c.day === choice?.day ? [{ value: i, label: capital(c.label.split(', ')[1] ?? '') }] : []))} onPick={setTime} />
-          </>}
-          {kind !== 'room' && sample && <p class="muted">{sample.priceHalf !== null && <>{t('Half day')} {rwf(sample.priceHalf)}, </>}{t('full day')} {rwf(sample.priceFull)}. {t('Morning {a} to {b}, afternoon until {c}.', { a: guest.event.dayStarts, b: guest.event.midday, c: guest.event.dayEnds })}</p>}
-          {kind === 'room' ? groups.map((label) => (
-            <section class="stack" key={label}>
-              {label && <h2>{t(label)}</h2>}
-              {units.filter((u) => u.label === label).map((u) => (
-                <button type="button" class="room" key={u.id} aria-pressed={u.id === unit?.id} disabled={!free(u)} onClick={() => pick(u.id)}>
-                  {icons.room}<span class="grow"><b>{u.name}</b><br /><small>{free(u) ? t('Sleeps {n}', { n: u.sleeps }) : t('Taken')}</small></span><b>{choice && rwf(stayPrice(u, choice.slots) ?? u.priceFull)}</b>
-                </button>
-              ))}
-            </section>
-          )) : (
-            <div class="map">
-              {units.map((u) => (
-                <button type="button" class="unit" key={u.id} aria-pressed={u.id === unit?.id} disabled={!free(u)} aria-label={`${kindName(kind)} ${u.name}, ${free(u) ? t('Free') : t('Taken')}`} onClick={() => pick(u.id)}>
-                  <Icon name={kind === 'igitaka' ? 'igitaka' : 'tent'} size={28} />{u.name}
-                </button>
-              ))}
-            </div>
-          )}
-          {!units.length ? <Empty icon={kind} title={t(kind === 'room' ? 'Rooms open here soon.' : 'Nothing to book here yet.')} text={t('Look again a little later.')} />
-            : !units.some(free) ? <p><b>{t('All taken for this time.')}</b> {t('Try another time.')}</p>
-            : kind !== 'room' && <p class="muted">{t('Dashed ones are taken.')}</p>}
-        </>}
-      </main>
-      {unit && choice && price !== null && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{kindName(kind)} {unit.name}</span><span>{rwf(price)}</span></Button></div>}
-      {open && unit && choice && price !== null && (
-        <WhoSheet title={`${kindName(kind)} ${unit.name}, ${choice.label}`} action={`${t('Book')}, ${rwf(price)}`} onClose={() => setOpen(false)}
-          onGo={() => submitOrder(uuid(), { kind, unitId: unit.id, slots: choice.slots, total: price })} />
-      )}
-    </>
-  );
-}
-
 export function Care() {
   const guest = useGuest();
   const [topic, setTopic] = useState<Topic>('prayer');
@@ -301,40 +238,71 @@ export function Care() {
   const [later, setLater] = useState(false);
   const [note, setNote] = useState('');
   const [where, setWhere] = useState<string | null>(null);
+  const [pastor, setPastor] = useState('');
+  const [another, setAnother] = useState(false);
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
   const failed = sent ? problem(`care:${sent}`) : undefined;
+  const waitingFor = guest?.care ?? [];
+  const pastors = guest?.pastors ?? [];
+  const asked = pastors.find((p) => p.id === pastor);
   if (sent) {
     const waiting = queued(`care:${sent}`);
     const place = guest?.units.find((u) => u.id === where)?.name ?? '';
     return (
       <main class="full blue">
         <span class="big-icon">{icons.care}</span>
-        <h1>{failed ? t('That didn’t go through') : waiting ? t('Sending…') : t('We’re finding you a pastor')}</h1>
+        <h1>{failed ? t('That didn’t go through') : waiting ? t('Sending…') : asked ? t('We’ve asked {name}', { name: asked.name }) : t('We’re finding you a pastor')}</h1>
         <p>{failed ? t(failed.message) : waiting ? store.offline ? t('There’s no internet. It sends by itself when you’re connected. If you need someone now, speak to any volunteer.') : '' : t('Stay near {place}. This screen tells you who is coming. Only the pastors can see your request.', { place })}</p>
         <a class="btn main wide" href="#/">{t('Back to home')}</a>
       </main>
     );
   }
+  if (waitingFor.length && !another) return (
+    <>
+      <Head title={t('Talk to a pastor')} color="blue"><p>{t(waitingFor.length === 1 ? 'You already have a request open.' : 'You already have requests open.')}</p></Head>
+      <main class="body">
+        {waitingFor.map((c) => <CareCard key={c.id} care={c} />)}
+        {waitingFor.length < 3 && <Button kind="light" class="wide" onClick={() => setAnother(true)}>{t('Ask for something else')}</Button>}
+      </main>
+    </>
+  );
   return (
     <>
       <Head title={t('Talk to a pastor')} color="blue"><p>{t('It’s free, and only the pastors see this.')}</p></Head>
       <main class="body">
         <h3>{t('What is it about?')}</h3>
         <Chips label={t('What is it about?')} value={topic} options={TOPICS.map(([value, label]) => ({ value, label: t(label) }))} onPick={setTopic} />
+        {pastors.length > 0 && guest && <>
+          <h3>{t('Who would you like to talk to?')}</h3>
+          <Pastors guest={guest} pastors={pastors} value={pastor} onPick={setPastor} />
+        </>}
         <h3>{t('When')}</h3>
         <Chips label={t('When')} value={later ? 1 : 0} options={[{ value: 0, label: t('Now') }, { value: 1, label: t('Choose a time') }]} onPick={(v) => setLater(v === 1)} />
-        {later && <Field label={t('Time')} type="datetime-local" value={time} onValue={setTime} />}
+        {later && guest && <MomentPick days={daysLeft(guest.event, now())} value={time} onValue={setTime} />}
         <label class="field"><span>{t('Anything you want to add? (optional)')}</span><textarea maxLength={400} value={note} onInput={(e) => setNote(e.currentTarget.value)} /></label>
       </main>
-      <div class="bar"><Button disabled={later && !time} onClick={() => setOpen(true)}>{t('Ask for a pastor')}</Button></div>
+      <div class="bar"><Button disabled={later && !/T\d/.test(time)} onClick={() => setOpen(true)}>{t('Ask for a pastor')}</Button></div>
       {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={() => {
         const id = uuid();
-        const wanted = later && time ? new Date(`${time}:00+02:00`).toISOString() : null;
-        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, topic, wanted, note, placeId: where } });
+        const wanted = later && time ? momentOf(time) : null;
+        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, topic, wanted, note, placeId: where, pastorId: pastor || null } });
         setSent(id);
       }} />}
     </>
+  );
+}
+
+function Pastors({ guest, pastors, value, onPick }: { guest: GuestState; pastors: Pastor[]; value: string; onPick: (id: string) => void }) {
+  const shift = shiftNow(guest.event, now());
+  const on = (p: Pastor) => shift !== null && p.shifts.includes(shift);
+  const list = [...pastors].sort((a, b) => Number(on(b)) - Number(on(a)));
+  return (
+    <div class="stack" role="group" aria-label={t('Who would you like to talk to?')}>
+      <button type="button" class="room" aria-pressed={!value} onClick={() => onPick('')}><span class="grow"><b>{t('Anyone')}</b><br /><small>{t('The first pastor who is free. Usually the fastest.')}</small></span></button>
+      {list.map((p) => <button type="button" class="room" key={p.id} aria-pressed={p.id === value} onClick={() => onPick(p.id)}><span class="grow"><b>{p.name}</b>{on(p) && <><br /><small>{t('On duty now')}</small></>}</span></button>)}
+      {value && <small>{t('If they can’t come, another pastor will.')}</small>}
+    </div>
   );
 }
 
@@ -367,13 +335,13 @@ export function Pass() {
       </Head>
       <main class="body">
         <SavePass kind="main" />
-        {orders.length > 0 && <h2>{t('My bookings')}</h2>}
-        <div class="list">{orders.map((o) => (
+        {([['Tents and rooms', orders.filter((o) => o.kind !== 'food')], ['Food', orders.filter((o) => o.kind === 'food')]] as const).map(([title, list]) => list.length > 0 && <section key={title}><h2>{t(title)}</h2>
+        <div class="list">{list.map((o) => (
           <a class="item" key={o.id} href={`#/order/${o.id}`} style="text-decoration:none">
-            {o.kind === 'food' ? icons.food : icons[o.kind]}
-            <span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}. {o.slots && guest && o.kind !== 'food' ? `${slotsLabel(guest.event, o.kind, o.slots, lang())}. ` : ''}{statusOf(o)}</small></span><Chevron />
+            <KindGlyph kind={o.kind} />
+            <span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}. {guest && o.kind !== 'food' ? `${staysLabel(guest.event, o, lang())}. ` : ''}{statusOf(o)}</small></span><Chevron />
           </a>
-        ))}</div>
+        ))}</div></section>)}
         {me && <a class="btn light wide" href="#/register">{t(me.registered ? 'Change my details' : 'Finish registering')}</a>}
         {guest && !orders.length && <Empty icon="orders" title={t('Nothing booked yet.')} text={t('Tents, rooms and food you order show up here.')} />}
         {!guest && <Skeleton />}

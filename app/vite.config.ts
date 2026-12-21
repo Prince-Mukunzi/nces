@@ -8,9 +8,9 @@ const serviceWorker = (): Plugin => ({
   name: 'service-worker',
   apply: 'build',
   generateBundle(_, bundle) {
-    const files = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/assets\/(team|admin|browser)/.test(f) || /latin-wght.*woff2$/.test(f) && !/latin-ext/.test(f)).map((f) => `/${f}`).sort();
+    const files = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f) && !/assets\/(team|admin|browser|decode)/.test(f) || /latin-wght.*woff2$/.test(f) && !/latin-ext/.test(f)).map((f) => `/${f}`).sort();
     const list = [...SHELL, ...files];
-    const team = Object.keys(bundle).filter((f) => /assets\/(team|admin|browser).*\.js$/.test(f)).map((f) => `/${f}`);
+    const team = Object.keys(bundle).filter((f) => /assets\/(team|admin|browser|decode).*\.js$/.test(f)).map((f) => `/${f}`);
     const version = createHash('sha256').update(JSON.stringify(Object.values(bundle).map((f) => f.type === 'chunk' ? f.code : String(f.source)))).digest('hex').slice(0, 10);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `
 const CACHE = 'app-${version}';

@@ -9,7 +9,7 @@ import { Icon } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { PageHead } from './shell.tsx';
 import { store, uuid } from './store.ts';
-import { Button, Empty, Field, go, Phone, rwf, Sheet, when } from './ui.tsx';
+import { Button, Empty, Field, go, KindGlyph, Phone, rwf, Sheet, when } from './ui.tsx';
 
 const REASONS = ['We can’t find this payment', 'The amount is too low', 'The screenshot isn’t clear', 'This is for a different order'];
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -100,7 +100,7 @@ function AttachReceipt({ receipt, staff, onClose }: { receipt: StaffReceipt; sta
       <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
       <div class="stack">{orders.slice(0, 12).map((o) => (
         <button type="button" class="room" key={o.id} onClick={async () => { if (await record(o, { method: 'momo', amount: receipt.amount, txid: receipt.txid })) onClose(); }}>
-          <span class="grow"><b>{orderRef(o.number)}</b>, {o.guest}<br /><small>{titleOf(o)}</small></span><span class="end"><b>{rwf(o.total - o.confirmed)}</b>{!!fits(o) && <Tag tone="good">{t('Same amount')}</Tag>}</span></button>
+          <KindGlyph kind={o.kind} /><span class="grow"><b>{orderRef(o.number)}</b>, {o.guest}<br /><small>{titleOf(o)}</small></span><span class="end"><b>{rwf(o.total - o.confirmed)}</b>{!!fits(o) && <Tag tone="good">{t('Same amount')}</Tag>}</span></button>
       ))}</div>
       {!orders.length && <Empty icon="invoice" title={t(needle ? 'Nothing matches.' : 'No order is waiting for money.')} />}
     </Sheet>
@@ -180,7 +180,7 @@ export function Payments({ staff, open }: { staff: StaffState; open: string }) {
         : <><SearchBox label={t('Find by name, order number or transaction ID')} value={find} onValue={setFind} />
           <DataView name="payments" rows={matching} id={(p) => p.id} narrowed={!!needle} onOpen={(p) => go(`#/team/payments/${p.id}`)}
             empty={{ icon: 'payments', title: t(tab === 'confirmed' ? 'No approved payments yet' : 'No rejected payments') }} columns={[
-              { label: t('Guest'), spot: 'main', cell: (p) => <b>{p.guest}</b>, sort: (p) => p.guest }, { label: t('Order'), spot: 'sub', cell: (p) => `${orderRef(p.number)}, ${p.what}`, sort: (p) => p.number },
+              { label: t('Guest'), spot: 'main', cell: (p) => <span class="row"><KindGlyph kind={p.kind} /><b>{p.guest}</b></span>, sort: (p) => p.guest }, { label: t('Order'), spot: 'sub', cell: (p) => `${orderRef(p.number)}, ${p.what}`, sort: (p) => p.number },
               { label: t('Paid by'), cell: (p) => <>{methodOf(p)}{p.txid && <><br /><small>{p.txid}</small></>}</>, sort: methodOf },
               { label: t(tab === 'confirmed' ? 'Approved' : 'Rejected'), cell: (p) => <>{when(p.checkedAt ?? p.createdAt)}{p.checkedBy && <><br /><small>{p.checkedBy}</small></>}</>, sort: (p) => p.checkedAt ?? p.createdAt },
               { label: t('Amount'), spot: 'side', num: true, cell: (p) => <b>{rwf(p.amount ?? p.total)}</b>, sort: (p) => p.amount ?? p.total },

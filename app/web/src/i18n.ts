@@ -23,7 +23,7 @@ export function setLang(next: Lang) {
   try { localStorage.setItem('lang', next); } catch { /* storage can be blocked */ }
 }
 
-export function t(text: string, values: Record<string, string | number> = {}): string {
-  const found = current === 'rw' ? words[text] ?? text : text;
+export function t(text: string, values: Record<string, string | number> = {}, language = current): string {
+  const found = language === 'rw' ? words[text] ?? text : text;
   return found.replace(/\{(\w+)\}/g, (blank, key: string) => String(values[key] ?? blank));
 }

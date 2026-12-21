@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import './style.css';
-import { Care, Food, Home, Pass, Recover, SiteMap, Stay } from './guest.tsx';
+import { Care, Food, Home, Pass, Recover, SiteMap } from './guest.tsx';
+import { Stay } from './stay.tsx';
 import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
 import { Register } from './register.tsx';

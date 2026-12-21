@@ -1,21 +1,23 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { orderRef, overlaps, shiftLabel, slotsLabel } from '../../shared/time.ts';
-import type { Dish, EventInfo, Report, Role, StaffOrder, StaffState, TeamMember, Unit, UnitKind } from '../../shared/types.ts';
-import { act, change, say } from './desk.ts';
+import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
+import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
+import { ActivityPage } from './activity.tsx';
+import { ClearData } from './clear.tsx';
+import { change, say } from './desk.ts';
 import { statusOf, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { OrderMoney } from './money.tsx';
+import { People } from './people.tsx';
 import { PageHead } from './shell.tsx';
 import { send, store, uuid } from './store.ts';
 import { Story } from './story.tsx';
-import { Button, Chips, dishIcon, Empty, Field, go, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, when } from './ui.tsx';
+import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, TimePick, when } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Delivers food and checks people in'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, but never sees pastoral requests']];
 const REPORTS: [string, string][] = [['attendance', 'Registration and attendance'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care'], ['desk', 'Enquiries and lost and found']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
@@ -25,6 +27,7 @@ export default function Admin({ section, item, staff }: { section: string; item:
   if (section === 'signs') return <Signs staff={staff} />;
   if (section === 'people') return <People staff={staff} />;
   if (section === 'reports') return <Reports key={item} item={item} />;
+  if (section === 'activity') return <ActivityPage />;
   if (section === 'event') return <EventPage staff={staff} />;
   return <Story staff={staff} />;
 }
@@ -34,28 +37,33 @@ type Show = 'all' | 'stuck' | 'unpaid' | 'checking' | 'paid' | 'ended';
 const SHOWS: [Show, string][] = [['all', 'All'], ['stuck', 'Needs help'], ['checking', 'To check'], ['unpaid', 'Waiting for payment'], ['paid', 'Paid'], ['ended', 'Cancelled or expired']];
 const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : o.status === show);
 
+type What = 'all' | 'food' | 'stays';
+const isOf = (o: StaffOrder, what: What) => what === 'all' || (o.kind === 'food') === (what === 'food');
+
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
+  const [what, setWhat] = useState<What>('all');
   const [show, setShow] = useState<Show>('all');
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
-  const list = staff.orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
+  const mine = staff.orders.filter((o) => isOf(o, what));
+  const list = mine.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
   const order = staff.orders.find((o) => o.id === item);
-  const pastors = staff.team.filter((m) => m.active && m.roles.includes('care'));
+  const whats = [['all', 'Everything', 'orders'], ['food', 'Food', 'food'], ['stays', 'Tents and rooms', 'tent']] as const;
   return (
     <>
       <PageHead title={t('Orders')} about={t('Food, tents, imitaka and rooms')} />
-      {admin && staff.careTickets.length > 0 && <section class="stack"><h2>{t('Pastoral requests')}</h2><p class="muted">{t('Names and notes stay with the pastors.')}</p>
-        <div class="grid">{staff.careTickets.map((c, i) => <div class="card stack" key={c.id}><span>{t('Request')} {i + 1}<br /><small>{c.helper || t('Waiting')}</small></span>
-          <Select label={t('Give to a pastor')} hint={t('Give to a pastor')} value={c.staffId} onPick={(staffId) => void change('POST', `/care/${c.id}/assign`, { staffId }, { label: t('Give to a pastor'), done: t('Saved') })} groups={[{ options: pastors.map((m) => ({ value: m.id, label: m.name })) }]} /></div>)}</div></section>}
+      <div class="kinds" role="group" aria-label={t('Type')}>{whats.map(([value, label, icon]) => <button type="button" key={value} class={value} aria-pressed={what === value} onClick={() => { setWhat(value); setShow('all'); }}>
+        <Glyph name={icon} tone={value === 'food' ? 'yellow' : value === 'stays' ? 'blue' : ''} /><span><b>{staff.orders.filter((o) => isOf(o, value) && fits(o, 'all')).length}</b><br />{t(label)}</span></button>)}</div>
       <div class="tools"><SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
-        <Filters label={t('Orders')} value={show} onPick={setShow} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: staff.orders.filter((o) => fits(o, value)).length })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} /></div>
-      <DataView name="orders" rows={list} id={(o) => o.id} narrowed={!!needle || show !== 'all'} urgent={(o) => o.status === 'stuck'} onOpen={(o) => go(`#/team/orders/${o.id}`)}
-        empty={{ icon: 'orders', title: t('No orders yet'), text: t('Food orders and bookings appear here as soon as guests make them.') }} columns={[
-          { label: t('Order'), spot: 'main', cell: (o) => <span class="row"><Glyph name={o.kind} /><span><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span></span>, sort: (o) => o.number },
+        <Filters label={t('Status')} value={show} onPick={setShow} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: mine.filter((o) => fits(o, value)).length })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} /></div>
+      <DataView key={what} name="orders" rows={list} id={(o) => o.id} narrowed={!!needle || show !== 'all'} urgent={(o) => o.status === 'stuck'} onOpen={(o) => go(`#/team/orders/${o.id}`)}
+        empty={{ icon: what === 'stays' ? 'tent' : what === 'food' ? 'food' : 'orders', title: t(what === 'food' ? 'No food orders yet' : what === 'stays' ? 'No bookings yet' : 'No orders yet'), text: t('Food orders and bookings appear here as soon as guests make them.') }} columns={[
+          { label: t(what === 'stays' ? 'Booked' : 'Order'), spot: 'main', cell: (o) => <span class="row"><KindGlyph kind={o.kind} /><span><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span></span>, sort: (o) => o.number },
           { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest },
-          { label: t('Place'), cell: (o) => (o.slots && o.kind !== 'food' ? slotsLabel(staff.event, o.kind, o.slots, lang()) : o.place), sort: (o) => o.place },
-          { label: t('When'), cell: (o) => when(o.createdAt), sort: (o) => o.createdAt },
+          { label: t(what === 'food' ? 'Bring it to' : what === 'stays' ? 'For when' : 'Where or when'), spot: 'sub', cell: (o) => (o.kind === 'food' ? o.place : staysLabel(staff.event, o, lang())), sort: (o) => o.place },
+          ...(what === 'food' ? [{ label: t('Volunteer'), cell: (o: StaffOrder) => o.usher || t('Nobody yet'), sort: (o: StaffOrder) => o.usher }] : []),
+          { label: t('Asked'), cell: (o) => when(o.createdAt), sort: (o) => o.createdAt },
           { label: t('Amount'), num: true, cell: (o) => <b>{rwf(o.total)}</b>, sort: (o) => o.total },
           { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
         ]} />
@@ -75,23 +83,36 @@ function DeliveryPhoto({ id }: { id: string }) {
 }
 
 function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff: StaffState; admin: boolean; onClose: () => void }) {
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<'' | 'cancel' | 'delete'>('');
+  const [moving, setMoving] = useState<number | null>(null);
   const run = (path: string, body: object, done: string) => change('POST', `/orders/${order.id}/${path}`, body, { label: `${orderRef(order.number)}: ${done}`, done });
-  const slots = order.slots;
+  const food = order.kind === 'food';
   const ended = order.status === 'cancelled' || order.status === 'expired';
-  const spare = slots && !ended ? staff.units.filter((u) => u.kind === order.kind && u.open && u.id !== order.unitId && !u.busy.some((b) => overlaps(b, slots))) : [];
+  const free = (u: Unit, slots: Slots) => u.kind === order.kind && u.open && !u.busy.some((b) => overlaps(b, slots)) && !order.stays.some((s) => s.unitId === u.id && overlaps(s.slots, slots));
+  const remove = async () => { if (await change('DELETE', `/orders/${order.id}`, {}, { label: `${t('Delete')}: ${orderRef(order.number)}`, done: t('{name} removed', { name: orderRef(order.number) }) })) onClose(); };
   return (
     <Sheet title={orderRef(order.number)} onClose={onClose}>
+      <div class={`kind-line ${kindTone(order.kind)}`}><Icon name={order.kind} />{t(food ? 'Food order' : 'Place booking')}</div>
       <div class="row between wrap"><span class="amount">{rwf(order.total)}</span>{orderTag(order)}</div>
-      <dl class="facts"><dt>{t(order.kind === 'food' ? 'Order' : 'Booked')}</dt><dd><b>{titleOf(order)}</b></dd><dt>{t(order.kind === 'food' ? 'Place' : 'When')}</dt><dd>{slots && order.kind !== 'food' ? slotsLabel(staff.event, order.kind, slots, lang()) : order.place}</dd>
+      <dl class="facts"><dt>{t(food ? 'Order' : 'Booked')}</dt><dd><b>{titleOf(order)}</b></dd><dt>{t(food ? 'Bring it to' : 'For when')}</dt><dd>{food ? order.place : staysLabel(staff.event, order, lang())}</dd>
         <dt>{t('Guest')}</dt><dd><a href={`#/team/guests/${order.guestId}`}>{order.guest}</a></dd>{order.usher && <><dt>{t('Volunteer')}</dt><dd>{order.usher}</dd></>}<dt>{t('Asked')}</dt><dd>{when(order.createdAt)}</dd></dl>
       <Phone number={order.phone} />
-      {order.status === 'stuck' && <p class="card yellow">{t('They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
+      {order.status === 'stuck' && <p class="card yellow">{t(order.stays.length > 1 ? 'They paid after the hold ended and someone else has at least one of these places. Move those, or cancel and give the money back.' : 'They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
       <OrderMoney order={order} staff={staff} />
       {order.hasPhoto && <DeliveryPhoto id={order.id} />}
-      {admin && order.kind !== 'food' && !ended && <div class="field"><span>{t('Move to')}</span><Select label={t('Move to')} hint={t('Choose a free one')} value={null} onPick={(unitId) => void run('move', { unitId }, t('Moved'))} groups={[{ codes: true, options: spare.map((u) => ({ value: u.id, label: u.name })) }]} /></div>}
-      {admin && order.kind === 'food' && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
-      {!ended && (sure ? <><p>{order.confirmed ? t('Give back {amount} yourself. The app doesn’t move money.', { amount: rwf(order.confirmed) }) : t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></> : <Button kind="text" onClick={() => setSure(true)}>{t('Cancel this order')}</Button>)}
+      {admin && !food && !ended && <section class="stack"><h3>{t('Move to another place')}</h3>
+        {order.stays.map((s) => {
+          const lost = order.status === 'stuck' && !s.held && !!staff.units.find((u) => u.id === s.unitId)?.busy.some((b) => overlaps(b, s.slots));
+          const open = moving === s.id || order.stays.length === 1;
+          return <div class="stack" key={s.id}>
+            {order.stays.length > 1 && <div class="row between"><span><b>{s.unit}</b><br /><small>{slotsLabel(staff.event, order.kind as StayKind, s.slots, lang())}</small></span>{lost && <Tag tone="bad">{t('Taken')}</Tag>}{!open && <Button kind="light" class="small" onClick={() => setMoving(s.id)}>{t('Move')}</Button>}</div>}
+            {open && <Select label={`${t('Move to another place')}: ${s.unit}`} hint={t('Choose a free one')} value={null} onPick={(unitId) => { setMoving(null); void run('move', { unitId, stayId: s.id }, t('Moved')); }} groups={[{ codes: true, options: staff.units.filter((u) => free(u, s.slots)).map((u) => ({ value: u.id, label: u.name })) }]} />}
+          </div>;
+        })}</section>}
+      {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
+      {sure === 'cancel' ? <><p>{order.confirmed ? t('Give back {amount} yourself. The app doesn’t move money.', { amount: rwf(order.confirmed) }) : t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
+        : sure === 'delete' ? <><p>{t('This deletes the order and its payments from every list and report. It can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, delete it')}</Button></>
+        : <div class="row wrap">{!ended && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
     </Sheet>
   );
 }
@@ -216,50 +237,6 @@ function Signs({ staff }: { staff: StaffState }) {
   );
 }
 
-function People({ staff }: { staff: StaffState }) {
-  type Draft = Pick<TeamMember, 'id' | 'name' | 'phone' | 'roles' | 'shifts' | 'active'>;
-  const [person, setPerson] = useState<Draft | null>(null);
-  const [invite, setInvite] = useState<{ name: string; phone: string; link: string; pin: string } | null>(null);
-  const body = ({ name, phone, roles, shifts, active }: Draft) => ({ name, phone, roles, shifts, active });
-  const toggle = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
-  const makeLink = async (id: string, name: string, phone: string) => {
-    const made = await act('POST', `/team/${id}/invite`) as { link: string; pin: string } | null;
-    if (made) { setPerson(null); setInvite({ name, phone, ...made }); }
-  };
-  const save = async (e: Event) => {
-    e.preventDefault();
-    if (!person) return;
-    if (!person.roles.length) return say(t('Choose what they can do.'), { bad: true });
-    const id = person.id || uuid();
-    if (person.id) { if (await change('PUT', `/team/${id}`, body(person), { label: `${t('Team')}: ${person.name}`, done: t('Saved') })) setPerson(null); return; }
-    if (await act('PUT', `/team/${id}`, body(person))) await makeLink(id, person.name, person.phone);
-  };
-  const remove = async (p: Draft) => { if (await change('DELETE', `/team/${p.id}`, {}, { label: `${t('Remove')}: ${p.name}`, done: t('{name} removed', { name: p.name }) })) setPerson(null); };
-  const add = () => setPerson({ id: '', name: '', phone: '', roles: ['usher'], shifts: [], active: true });
-  const message = invite ? `${invite.link}\nPIN: ${invite.pin}` : '';
-  return (
-    <>
-      <PageHead title={t('Team')} about={t('Who can open these screens')}><Button onClick={add}><Icon name="addPerson" />{t('Give someone access')}</Button></PageHead>
-      <DataView name="team" rows={staff.team} id={(m) => m.id} onOpen={setPerson} empty={{ icon: 'people', title: t('Nobody here yet'), children: <Button onClick={add}>{t('Give someone access')}</Button> }} columns={[
-        { label: t('Name'), spot: 'main', cell: (m) => <b>{m.name}</b>, sort: (m) => m.name },
-        { label: t('What can they do?'), spot: 'sub', cell: (m) => m.roles.map((role) => t(ROLES.find(([r]) => r === role)?.[1] ?? '')).join(', '), sort: (m) => m.roles.join() },
-        { label: t('Shifts'), cell: (m) => (m.shifts.length ? m.shifts.join(', ') : t('Always')), sort: (m) => m.shifts.join() },
-        { label: t('Phone'), cell: (m) => <Phone number={m.phone} /> },
-        { label: t('Link'), spot: 'sub', cell: (m) => (m.joined ? <Tag tone="good">{t('Joined')}</Tag> : <Tag>{t('Hasn’t opened the link')}</Tag>), sort: (m) => Number(m.joined) },
-        { label: t('Access'), spot: 'side', cell: (m) => <Switch on={m.active} label={`${t('Access')}: ${m.name}`} text={t(m.active ? 'On' : 'Off')} onFlip={(active) => void change('PUT', `/team/${m.id}`, body({ ...m, active }), { label: `${t('Access')}: ${m.name}` })} />, sort: (m) => Number(!m.active) },
-      ]} />
-      {person && <Sheet title={person.id ? person.name : t('Give someone access')} onClose={() => setPerson(null)}><form class="form" onSubmit={save}>
-        <Field label={t('Name')} value={person.name} onValue={(name) => setPerson({ ...person, name })} /><Field label={t('Phone')} type="tel" inputMode="tel" value={person.phone} onValue={(phone) => setPerson({ ...person, phone })} />
-        <h3>{t('What can they do?')}</h3><div class="stack">{ROLES.map(([role, label, about]) => <label class="check" key={role}><input type="checkbox" checked={person.roles.includes(role)} onChange={() => setPerson({ ...person, roles: toggle(person.roles, role) })} /><span>{t(label)}<br /><small>{t(about)}</small></span></label>)}</div>
-        {person.roles.includes('usher') && <><h3>{t('Which shifts? None means always.')}</h3><Chips label={t('Shift')} value={person.shifts} options={Array.from({ length: staff.event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(staff.event, i + 1, lang())}` }))} onPick={(n) => setPerson({ ...person, shifts: toggle(person.shifts, n).sort((a, b) => a - b) })} /></>}
-        <Button type="submit" disabled={!person.name.trim()}>{t(person.id ? 'Save' : 'Give access')}</Button>
-        {person.id && <Button kind="light" onClick={() => makeLink(person.id, person.name, person.phone)}>{t('Make a new link and PIN')}</Button>}{person.id && <Button kind="text" onClick={() => remove(person)}>{t('Remove')}</Button>}</form></Sheet>}
-      {invite && <Sheet title={t('Send this to {name}', { name: invite.name })} onClose={() => setInvite(null)}><p>{t('It works once, on one phone, within 7 days. You won’t see the PIN again.')}</p><pre class="card">{message}</pre>
-        <Button onClick={async () => { try { await navigator.clipboard.writeText(message); say(t('Copied')); } catch { say(t('Press and hold the text to copy it.'), { bad: true }); } }}>{t('Copy')}</Button><a class="btn light" href={`https://wa.me/${digits(invite.phone).replace(/^0/, '250')}?text=${encodeURIComponent(message)}`} target="_blank" rel="noreferrer">{t('Send on WhatsApp')}</a></Sheet>}
-    </>
-  );
-}
-
 const isGrouped = (table: Report) => table.columns[0] === 'Group';
 const shown = (cell: string | number | undefined) => (typeof cell === 'number' ? cell.toLocaleString('en-US') : cell ?? '');
 
@@ -337,21 +314,27 @@ function Reports({ item }: { item: string }) {
   );
 }
 
+const moment = (ms: number) => `${dateLabel(ms, lang())}, ${clockLabel(ms)}`;
+
 function EventPage({ staff }: { staff: StaffState }) {
   const [e, setE] = useState<EventInfo>(staff.event);
   const set = (change: Partial<EventInfo>) => setE({ ...e, ...change });
   const number = (label: string, key: 'days' | 'nights' | 'holdMinutes' | 'shifts' | 'shiftHours') => <Field label={t(label)} inputMode="numeric" value={String(e[key])} onValue={(v) => set({ [key]: Number(digits(v)) })} />;
   const text = (label: string, key: 'name' | 'motto' | 'church' | 'payCode' | 'payName' | 'payDial' | 'helpPhone', hint = '') => <Field label={t(label)} value={e[key]} onValue={(v) => set({ [key]: v })} hint={t(hint)} />;
-  const clock = (label: string, key: 'dayStarts' | 'midday' | 'dayEnds') => <Field label={t(label)} type="time" value={e[key]} onValue={(v) => set({ [key]: v })} />;
-  const save = async (event: Event) => { event.preventDefault(); const { notice: _n, mapVersion: _m, ...body } = e; await change('PUT', '/event', body, { label: t('Event'), done: t('Saved') }); };
+  const clock = (label: string, key: 'dayStarts' | 'midday' | 'dayEnds') => <TimePick label={t(label)} value={e[key]} onValue={(v) => set({ [key]: v })} />;
+  const save = async (event: Event) => { event.preventDefault(); const { mapVersion: _m, ...body } = e; await change('PUT', '/event', body, { label: t('Event'), done: t('Saved') }); };
   return (
     <form class="form" onSubmit={save}>
       <PageHead title={t('Event')} about={t('Name, dates, MoMo code and what guests can use')} />
       <div class="grid">{text('Name', 'name')}{text('Theme', 'motto')}{text('Church and service', 'church', 'A comma starts a second line on the home screen.')}<Field label={t('First day')} type="date" value={e.firstDay} onValue={(firstDay) => set({ firstDay })} />{number('Days', 'days')}{number('Nights for rooms', 'nights')}</div>
-      <h2>{t('Times')}</h2><div class="grid">{clock('Day starts', 'dayStarts')}{clock('Afternoon starts', 'midday')}{clock('Day ends', 'dayEnds')}{number('Prayer shifts', 'shifts')}{number('Hours in a shift', 'shiftHours')}{number('Minutes to pay', 'holdMinutes')}</div>
+      <h2>{t('Times')}</h2><div class="grid">{clock('Day starts', 'dayStarts')}{clock('Afternoon starts', 'midday')}{clock('Day ends', 'dayEnds')}{number('Minutes to pay', 'holdMinutes')}</div>
+      <h2>{t('Shifts')}</h2><p class="muted">{t('The same shifts are used for prayer and for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
+      {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
+      {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && (staff.team.some((m) => m.shifts.length) || staff.guests.some((g) => g.shifts.length)) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
+      <ClearData staff={staff} />
     </form>
   );
 }

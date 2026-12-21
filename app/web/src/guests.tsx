@@ -1,5 +1,5 @@
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { dayName, orderRef, shiftLabel, shiftNow } from '../../shared/time.ts';
 import type { Registration, StaffGuest, StaffState } from '../../shared/types.ts';
@@ -7,39 +7,12 @@ import { change, say } from './desk.ts';
 import { statusOf, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { DataView, Filters, SearchBox } from './list.tsx';
+import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { Qr, qrText } from './pass.tsx';
+import { canScan, Scanner, type Scanned } from './scan.tsx';
 import { PageHead } from './shell.tsx';
 import { helpGuest, now, uuid } from './store.ts';
-import { Button, buzz, Chips, Count, Field, go, Phone, Sheet, Switch } from './ui.tsx';
-
-type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-declare global { interface Window { BarcodeDetector?: new (options: { formats: string[] }) => Detector } }
-
-function Scanner({ onCode, onClose }: { onCode: (code: string) => void; onClose: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let stream: MediaStream | null = null;
-    let live = true;
-    const run = async () => {
-      if (!window.BarcodeDetector) return;
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      if (!live || !video.current) return stream.getTracks().forEach((track) => track.stop());
-      video.current.srcObject = stream;
-      await video.current.play();
-      while (live && video.current) {
-        const found = (await detector.detect(video.current).catch(() => []))[0]?.rawValue.match(/^NTORA:(\w{5})$/)?.[1];
-        if (found) return onCode(found);
-        await new Promise((ok) => setTimeout(ok, 300));
-      }
-    };
-    run().catch(() => setError(t('The camera didn’t open. Type the code instead.')));
-    return () => { live = false; stream?.getTracks().forEach((track) => track.stop()); };
-  }, []);
-  return <Sheet title={t('Scan a pass')} onClose={onClose}>{error ? <p class="error">{error}</p> : <video ref={video} muted playsInline />}</Sheet>;
-}
+import { Button, buzz, Chips, Count, Field, go, KindGlyph, Phone, Sheet, Switch } from './ui.tsx';
 
 type Form = Registration & { id: string; name: string; phone: string; arrived: boolean };
 const blank = (staff: StaffState): Form => {
@@ -122,28 +95,31 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
     ...(guest.emergency ? [[t('Emergency contact'), guest.emergency] satisfies [string, string]] : []),
     ...(guest.addedBy ? [[t('Added by'), guest.addedBy] satisfies [string, string]] : []),
   ];
-  const remove = async () => { if (await change('DELETE', `/guests/${guest.id}`, {}, { label: `${t('Remove')}: ${guest.name}`, done: t('{name} removed', { name: guest.name }) })) onClose(); };
+  const remove = async () => { if (await change('DELETE', `/guests/${guest.id}`, { all: true }, { label: `${t('Remove')}: ${guest.name}`, done: t('{name} removed', { name: guest.name }) })) onClose(); };
   if (editing) return <PersonForm staff={staff} guest={guest} onClose={() => setEditing(false)} />;
   return (
     <Sheet title={guest.name} onClose={onClose}>
-      <div class="row between wrap">{guest.code ? <span class="code">{guest.code}</span> : <small>{t('The code appears once this is sent.')}</small>}<Here guest={guest} /></div>
+      <div class="row between wrap">{guest.code ? <span class="code">{guest.code}</span> : <small>{t('The code appears once this is sent.')}</small>}<Tag tone={guest.arrived ? 'good' : ''}>{t(guest.arrived ? 'Here' : guest.visits.length ? 'Left' : 'Not yet')}</Tag></div>
+      <Button kind={guest.arrived ? 'light' : 'main'} onClick={() => setHere(guest, !guest.arrived)}><Icon name={guest.arrived ? 'undo' : 'tick'} />{t(guest.arrived ? 'They’re leaving' : 'They’re here')}</Button>
       {office && <Phone number={guest.phone} />}
       <dl class="facts">{facts.map(([label, value]) => <><dt>{label}</dt><dd>{value}</dd></>)}</dl>
       {guest.stays.map((s) => <StayRow key={s.orderId} stay={s} guest={guest} />)}
       {orders.length > 0 && <section class="stack"><h3>{t('Orders')}</h3>{orders.slice(0, 6).map((o) => office
-        ? <a class="room" key={o.id} href={`#/team/orders/${o.id}`}><span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span><small>{statusOf(o)}</small></a>
+        ? <a class="room" key={o.id} href={`#/team/orders/${o.id}`}><KindGlyph kind={o.kind} /><span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span><small>{statusOf(o)}</small></a>
         : <p key={o.id}>{titleOf(o)}, <small>{statusOf(o)}</small></p>)}</section>}
-      <Button onClick={() => { helpGuest(guest); go('#/'); }}><Icon name="orders" />{t('Order or book for them')}</Button>
+      <Button kind={guest.arrived ? 'main' : 'light'} onClick={() => { helpGuest(guest); go('#/'); }}><Icon name="orders" />{t('Order or book for them')}</Button>
       <div class="two"><Button kind="light" disabled={!guest.code} onClick={() => setPrinting(true)}><Icon name="print" />{t('Print their pass')}</Button>
         {(office || guest.addedBy === me.name) && <Button kind="light" onClick={() => setEditing(true)}><Icon name="edit" />{t('Change')}</Button>}</div>
-      {me.roles.includes('admin') && !orders.length && (sure ? <Button kind="light" onClick={remove}>{t('Yes, remove {name}', { name: guest.name })}</Button> : <Button kind="text" onClick={() => setSure(true)}>{t('Remove from the list')}</Button>)}
+      {me.roles.includes('admin') && (sure ? <><p>{t(orders.length ? 'This deletes them with their orders, bookings, payments and requests. It can’t be undone.' : 'This can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, remove {name}', { name: guest.name })}</Button></> : <Button kind="text" onClick={() => setSure(true)}>{t('Remove from the list')}</Button>)}
       {printing && <Badge guest={guest} staff={staff} onDone={() => setPrinting(false)} />}
     </Sheet>
   );
 }
 
+const setHere = (guest: StaffGuest, arrived: boolean) => { const at = new Date(now()).toISOString(); void change('POST', `/guests/${guest.id}/arrived`, { arrived, at }, { also: at, label: `${guest.name}: ${t(arrived ? 'Here' : 'Left')}`, done: `${guest.name}: ${t(arrived ? 'Here' : 'Left')}` }); };
+
 const Here = ({ guest }: { guest: StaffGuest }) => (
-  <Switch on={guest.arrived} label={`${t('Here')}: ${guest.name}`} text={t(guest.arrived ? 'Here' : guest.visits.length ? 'Left' : 'Not yet')} onFlip={(arrived) => { const at = new Date(now()).toISOString(); void change('POST', `/guests/${guest.id}/arrived`, { arrived, at }, { also: at, label: `${guest.name}: ${t(arrived ? 'Here' : 'Left')}` }); }} />
+  <Switch on={guest.arrived} label={`${t('Here')}: ${guest.name}`} text={t(guest.arrived ? 'Here' : guest.visits.length ? 'Left' : 'Not yet')} onFlip={(arrived) => setHere(guest, arrived)} />
 );
 
 function StayRow({ stay, guest }: { stay: StaffGuest['stays'][number]; guest: StaffGuest }) {
@@ -157,8 +133,7 @@ type Show = 'all' | 'here' | 'coming';
 
 export function Guests({ staff, open }: { staff: StaffState; open: string }) {
   const [find, setFind] = useState('');
-  const [show, setShow] = useState<Show>('all');
-  const [scan, setScan] = useState(open === 'scan' && 'BarcodeDetector' in window);
+  const [show, setShow] = useState<Show>(open === 'here' ? 'here' : 'all');
   const adding = open === 'add';
   const office = staff.me.roles.includes('admin') || staff.me.roles.includes('money');
   const needle = find.trim().toLowerCase();
@@ -168,17 +143,17 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
   const here = staff.guests.filter((g) => g.arrived);
   const chosen = staff.guests.find((g) => g.id === open);
   const close = () => go('#/team/guests');
-  const scanned = (code: string) => {
-    setScan(false);
+  const scanned = ({ kind, code }: Scanned) => {
     buzz();
+    if (kind === 'place') { setFind(code); return close(); }
     const found = staff.guests.find((g) => g.code === code);
     if (found) go(`#/team/guests/${found.id}`);
-    else say(t('That pass isn’t on this phone’s list yet. Check your internet and scan again.'), { bad: true });
+    else { close(); say(t('That pass isn’t on this phone’s list yet. Check your internet and scan again.'), { bad: true }); }
   };
   return (
     <>
       <PageHead title={t('Guests')} about={t('{n} registered, {m} people checked in', { n: staff.guests.filter((g) => g.registered).length, m: here.reduce((n, g) => n + g.people, 0) })}>
-        {'BarcodeDetector' in window && <Button kind="light" onClick={() => setScan(true)}><Icon name="signs" />{t('Scan a pass')}</Button>}
+        {canScan() && <Button kind="light" onClick={() => go('#/team/guests/scan')}><Icon name="signs" />{t('Scan a pass')}</Button>}
         <Button onClick={() => go('#/team/guests/add')}><Icon name="addPerson" />{t('Add a person')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find by name, phone, code or tent')} value={find} onValue={setFind} />
         <Filters label={t('Guests')} value={show} onPick={setShow} options={[{ value: 'all', label: t('Everyone'), count: staff.guests.length }, { value: 'here', label: t('Here'), count: here.length }, { value: 'coming', label: t('Not here yet'), count: staff.guests.length - here.length }]} /></div>
@@ -191,7 +166,7 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
           { label: t('Booked'), spot: 'sub', cell: (g) => g.stays.length > 0 && <span class="stack">{g.stays.map((s) => <StayRow key={s.orderId} stay={s} guest={g} />)}</span>, sort: (g) => g.stays[0]?.label ?? '~' },
           { label: t('Here'), spot: 'side', cell: (g) => <Here guest={g} />, sort: (g) => Number(!g.arrived) },
         ]} />
-      {scan && <Scanner onClose={() => { setScan(false); if (open === 'scan') close(); }} onCode={scanned} />}
+      {open === 'scan' && canScan() && <Scanner onClose={close} onCode={scanned} />}
       {adding && <PersonForm key="add" staff={staff} guest={null} onClose={close} />}
       {chosen && <GuestSheet key={chosen.id} guest={chosen} staff={staff} onClose={close} />}
     </>

@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import type { GuestState, Registration, StaffGuest, StaffState } from '../../shared/types.ts';
+import type { GuestState, Registration, Slots, StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
 import { guestView, staffView, type Change } from './overlay.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
-export type Draft = { step: number; name: string; phone: string } & Registration;
+export type StayPick = { unitId: string; unit: string; slots: Slots; price: number };
+export type Draft = { step: number; name: string; phone: string; stays?: { kind: StayKind; picks: StayPick[] }; orderId?: string } & Registration;
 export type NewJob = Change & { key: string; token: string; staff?: boolean; label?: string };
 export type Job = NewJob & { id: string; tries: number };
 export type Problem = { key: string; code: string; message: string; label?: string };
@@ -30,7 +31,7 @@ function save(key: string, value: unknown): boolean {
   }
 }
 
-const server = { guest: load<GuestState>('guest-state'), staff: load<StaffState>('staff-state-2') };
+const server = { guest: load<GuestState>('guest-state-2'), staff: load<StaffState>('staff-state-3') };
 
 export const store = {
   guest: server.guest,
@@ -136,7 +137,7 @@ export async function refresh() {
   if (text === lastGuest && !seen.length) return;
   lastGuest = text;
   server.guest = reply.data as GuestState;
-  save('guest-state', server.guest);
+  save('guest-state-2', server.guest);
   compose();
   changed();
 }
@@ -145,7 +146,7 @@ function loseAccess(message: string) {
   store.staffError = message;
   server.staff = null;
   lastStaff = '';
-  save('staff-state-2', null);
+  save('staff-state-3', null);
   compose();
   changed();
 }
@@ -166,7 +167,7 @@ export async function refreshStaff() {
   lastStaff = text;
   store.staffError = '';
   server.staff = reply.data as StaffState;
-  save('staff-state-2', server.staff);
+  save('staff-state-3', server.staff);
   compose();
   changed();
 }

@@ -77,4 +77,4 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   );
 }
 
-export const Glyph = ({ name }: { name: IconName }) => <span class="glyph"><Icon name={name} size={28} /></span>;
+export const Glyph = ({ name, tone = '' }: { name: IconName; tone?: string }) => <span class={`glyph ${tone}`}><Icon name={name} size={28} /></span>;

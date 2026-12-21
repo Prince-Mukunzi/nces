@@ -1,15 +1,16 @@
 import { useState } from 'preact/hooks';
 import { crowdOf, headcount } from '../../shared/crowd.ts';
 import { comesTo, overlaps, shiftNow, shiftStart } from '../../shared/time.ts';
-import type { EventInfo, Role, StaffGuest, StaffState, Unit } from '../../shared/types.ts';
+import type { EventInfo, Message, Role, StaffGuest, StaffState, Unit } from '../../shared/types.ts';
 import { dayOfShift, hoursOf, num, partOf, Ring, ShiftChart } from './charts.tsx';
 import { change } from './desk.ts';
 import { t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { SearchBox } from './list.tsx';
 import { PageHead } from './shell.tsx';
-import { helpGuest, now, useClock } from './store.ts';
-import { Button, Empty, Field, go, Sheet } from './ui.tsx';
+import { canScan } from './scan.tsx';
+import { helpGuest, now, useClock, uuid } from './store.ts';
+import { Button, Chips, Empty, go, Select, Sheet, when } from './ui.tsx';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -74,18 +75,61 @@ function TakeOrder({ staff, onClose }: { staff: StaffState; onClose: () => void 
   );
 }
 
-function TellEveryone({ event, onClose }: { event: EventInfo; onClose: () => void }) {
-  const [notice, setNotice] = useState(event.notice);
-  const send = async (text: string) => { if (await change('PUT', '/notice', { notice: text }, { label: t('Tell everyone'), done: t(text ? 'Everyone can see it now.' : 'Message removed.') })) onClose(); };
+type Lasts = '30' | '60' | '180' | 'shift' | 'open';
+
+export const stillUp = (staff: StaffState) => staff.messages.filter((m) => !m.until || Date.parse(m.until) > now());
+
+function Told({ message, onRemove }: { message: Message; onRemove?: () => void }) {
+  return <p class="told"><Icon name="megaphone" /><span class="grow">{message.text}<br /><small>{message.place ? t('For {place}', { place: message.place }) : t('For everyone')}, {message.until ? t('until {time}', { time: when(message.until) }) : t('until you remove it')}</small></span>
+    {onRemove && <Button kind="light" class="small" onClick={onRemove}>{t('Remove')}</Button>}</p>;
+}
+
+function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
+  const { event, units } = staff;
+  const [text, setText] = useState('');
+  const [one, setOne] = useState(false);
+  const [placeId, setPlace] = useState<string | null>(null);
+  const [lasts, setLasts] = useState<Lasts>('60');
+  const shift = shiftNow(event, now());
+  const place = units.find((u) => u.id === placeId);
+  const until = () => (lasts === 'open' ? null : new Date(lasts === 'shift' && shift ? shiftStart(event, shift + 1) : now() + Number(lasts) * 60_000).toISOString());
+  const send = async (e: Event) => {
+    e.preventDefault();
+    if (await change('PUT', `/messages/${uuid()}`, { text: text.trim(), placeId: one ? placeId : null, until: until() }, { label: t('Send a message'), done: one && place ? t('People at {place} can see it now.', { place: place.name }) : t('Everyone can see it now.') })) onClose();
+  };
+  const remove = (m: Message) => void change('DELETE', `/messages/${m.id}`, {}, { label: t('Remove the message'), done: t('Message removed.') });
+  const name = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
+  const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']] as const;
+  const live = stillUp(staff);
   return (
-    <Sheet title={t('Tell everyone')} onClose={onClose}>
-      <form class="form" onSubmit={(e) => { e.preventDefault(); void send(notice.trim()); }}>
-        <Field label={t('Your message')} maxLength={200} value={notice} onValue={setNotice} hint={t('It shows at the top of every guest’s home screen.')} />
-        <Button type="submit" disabled={!notice.trim()}><Icon name="megaphone" />{t('Send')}</Button>
-        {event.notice && <Button kind="text" onClick={() => send('')}>{t('Remove the message')}</Button>}
+    <Sheet title={t('Send a message')} onClose={onClose}>
+      <form class="form" onSubmit={send}>
+        <label class="field"><span>{t('Your message')}</span><textarea maxLength={200} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+        <h3>{t('Who should see it?')}</h3>
+        <Chips label={t('Who should see it?')} value={one ? 1 : 0} options={[{ value: 0, label: t('Everyone') }, { value: 1, label: t('One place') }]} onPick={(v) => setOne(v === 1)} />
+        {one && <><Select label={t('Place')} hint={t('Choose the place')} value={placeId} onPick={setPlace} groups={kinds.map(([kind, title]) => ({ title: t(title), codes: kind !== 'hall' && kind !== 'desk', options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: codeOnly(kind) ? u.name : name(u) })) }))} />
+          <small>{t('It shows to people who booked that place, ordered food there or scanned its sign.')}</small></>}
+        <h3>{t('How long?')}</h3>
+        <Chips label={t('How long?')} value={lasts} options={[{ value: '30' as Lasts, label: t('30 minutes') }, { value: '60' as Lasts, label: t('1 hour') }, { value: '180' as Lasts, label: t('3 hours') }, ...(shift ? [{ value: 'shift' as Lasts, label: t('Until this shift ends') }] : []), { value: 'open' as Lasts, label: t('Until I remove it') }]} onPick={setLasts} />
+        <Button type="submit" disabled={!text.trim() || (one && !place)}><Icon name="megaphone" />{t('Send')}</Button>
       </form>
+      {live.length > 0 && <section class="stack"><h3>{t('Showing now')}</h3>{live.map((m) => <Told key={m.id} message={m} onRemove={() => remove(m)} />)}</section>}
     </Sheet>
   );
+}
+const codeOnly = (kind: Unit['kind']) => kind !== 'hall' && kind !== 'desk';
+
+function Inside({ staff, here }: { staff: StaffState; here: number }) {
+  const list = staff.guests;
+  const came = headcount(list.filter((g) => g.visits.length > 0));
+  const left = headcount(list.filter((g) => g.visits.length > 0 && !g.arrived));
+  const children = list.filter((g) => g.arrived).reduce((n, g) => n + (g.party === 'individual' ? Number(g.ageGroup === 'child') : g.children), 0);
+  const seesGuests = has(staff, 'usher', 'money', 'admin');
+  const content = <>
+    <span class="inside-n"><Icon name="guests" size={34} /><b>{num(here)}</b></span>
+    <span class="grow"><b>{t(here === 1 ? 'person in the compound now' : 'people in the compound now')}</b>
+      {seesGuests && <><br /><small>{[t('{n} came', { n: num(came) }), t('{n} left', { n: num(left) }), ...(children ? [plural(children, '1 child here', '{n} children here')] : [])].join(', ')}</small></>}</span></>;
+  return seesGuests ? <a class="inside" href="#/team/guests/here">{content}<Icon name="next" /></a> : <div class="inside">{content}</div>;
 }
 
 type Action = { icon: IconName; label: string; to: string | (() => void); show: boolean };
@@ -93,16 +137,16 @@ type Action = { icon: IconName; label: string; to: string | (() => void); show: 
 function Actions({ staff }: { staff: StaffState }) {
   const [open, setOpen] = useState<'' | 'order' | 'tell'>('');
   const door = has(staff, 'usher', 'money', 'admin');
-  const scan = 'BarcodeDetector' in window;
+  const scan = canScan();
   const actions: Action[] = [
     { icon: scan ? 'signs' : 'search', label: t(scan ? 'Scan a pass' : 'Check someone in'), to: scan ? '#/team/guests/scan' : '#/team/guests', show: door },
     { icon: 'orders', label: t('Take an order'), to: () => setOpen('order'), show: door },
     { icon: 'addPerson', label: t('Add a person'), to: '#/team/guests/add', show: door },
     { icon: 'deliver', label: t('Deliver food'), to: '#/team/deliver', show: has(staff, 'usher') },
     { icon: 'payments', label: t('Check payments'), to: '#/team/payments', show: has(staff, 'money', 'admin') },
-    { icon: 'care', label: t('See who needs a pastor'), to: '#/team/care', show: has(staff, 'care') },
+    { icon: 'care', label: t('See who needs a pastor'), to: '#/team/care', show: has(staff, 'care', 'admin') },
     { icon: 'map', label: t('Find a place'), to: '#/map', show: !has(staff, 'admin', 'money') },
-    { icon: 'megaphone', label: t('Tell everyone'), to: () => setOpen('tell'), show: has(staff, 'admin') },
+    { icon: 'megaphone', label: t('Send a message'), to: () => setOpen('tell'), show: has(staff, 'admin') },
   ];
   return (
     <section class="stack" aria-label={t('Quick actions')}>
@@ -110,7 +154,7 @@ function Actions({ staff }: { staff: StaffState }) {
         ? <a class="tile blue" key={label} href={to}><Glyph name={icon} /><b>{label}</b></a>
         : <button type="button" class="tile blue" key={label} onClick={to}><Glyph name={icon} /><b>{label}</b></button>)}</div>
       {open === 'order' && <TakeOrder staff={staff} onClose={() => setOpen('')} />}
-      {open === 'tell' && <TellEveryone event={staff.event} onClose={() => setOpen('')} />}
+      {open === 'tell' && <Tell staff={staff} onClose={() => setOpen('')} />}
     </section>
   );
 }
@@ -129,7 +173,8 @@ function Waiting({ staff }: { staff: StaffState }) {
     [has(staff, 'usher', 'admin') ? food.filter((o) => o.stage === 'new').length : 0, '1 food order has nobody to deliver it', '{n} food orders have nobody to deliver them', 'deliver', 'deliver'],
     [office ? staff.payments.filter((p) => p.status === 'checking').length : 0, '1 payment is waiting to be checked', '{n} payments are waiting to be checked', 'payments', 'payments'],
     [office ? orders.filter((o) => o.status === 'stuck').length : 0, '1 booking needs your help', '{n} bookings need your help', 'orders', 'alert'],
-    [has(staff, 'care') ? staff.care.filter((c) => c.status === 'new').length : has(staff, 'admin') ? staff.careWaiting : 0, '1 person is waiting for a pastor', '{n} people are waiting for a pastor', has(staff, 'care') ? 'care' : 'orders', 'care'],
+    [has(staff, 'admin') ? staff.careWaiting : has(staff, 'care') ? staff.care.filter((c) => c.status === 'new').length : 0, '1 person is waiting for a pastor', '{n} people are waiting for a pastor', 'care', 'care'],
+    [has(staff, 'admin') ? staff.team.filter((m) => m.active && !m.shifts.length).length : 0, '1 person on the team has no shift', '{n} people on the team have no shift', 'people', 'people'],
   ];
   const due = items.filter(([n]) => n > 0);
   if (!due.length && !firstEmpty) return <p class="calm"><Icon name="done" size={28} />{t('All caught up. Nothing is waiting for you.')}</p>;
@@ -143,7 +188,7 @@ function Waiting({ staff }: { staff: StaffState }) {
 
 function Coming({ staff, crowd, shift }: { staff: StaffState; crowd: ReturnType<typeof crowdOf>; shift: number | null }) {
   const { event, me } = staff;
-  const mine = me.roles.includes('admin') ? [] : me.shifts;
+  const mine = me.shifts;
   const busiest = crowd.shifts.reduce((best, s, i) => (s.expected > (crowd.shifts[best - 1]?.expected ?? 0) ? i + 1 : best), 1);
   const [picked, setPicked] = useState<number | null>(null);
   const chosen = picked ?? shift ?? mine.find((n) => shiftStart(event, n + 1) > now()) ?? busiest;
@@ -206,7 +251,7 @@ function slotIndexNow(event: EventInfo): number {
 function Places({ staff }: { staff: StaffState }) {
   const { event } = staff;
   const slot = slotIndexNow(event);
-  const inside = new Set(staff.orders.filter((o) => o.stage === 'in' && o.status === 'paid').map((o) => o.unitId));
+  const inside = new Set(staff.orders.filter((o) => o.stage === 'in' && o.status === 'paid').flatMap((o) => o.stays.filter((s) => overlaps(s.slots, [slot, slot + 1])).map((s) => s.unitId)));
   const status = (u: Unit) => (!u.open ? 'shut' : inside.has(u.id) ? 'in' : u.busy.some((b) => slot < 0 || overlaps(b, [slot, slot + 1])) ? 'busy' : 'free');
   const word = { shut: 'Closed', in: 'Here', busy: 'Booked', free: 'Free' };
   const kinds = ([['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']] as const).map(([kind, label]) => ({ kind, label, units: staff.units.filter((u) => u.kind === kind) })).filter(({ units }) => units.length);
@@ -231,12 +276,14 @@ export function Today({ staff }: { staff: StaffState }) {
   const office = has(staff, 'admin', 'money');
   const crowd = has(staff, 'usher', 'money', 'admin') ? crowdOf(event, staff.guests, now()) : staff.crowd;
   const shift = shiftNow(event, now());
+  const own = me.shifts.find((n) => shiftStart(event, n + 1) > now());
   const served = staff.orders.filter((o) => o.usherId === me.id && o.stage === 'delivered').length;
   return (
     <>
-      <PageHead title={t(admin ? 'Today' : 'My shift')} />
+      <PageHead title={t(admin ? 'Today' : 'My shift')} about={admin && own ? `${t(own === shift ? 'You’re on shift now' : 'Your next shift')}: ${dayOfShift(event, own)}, ${hoursOf(event, own)}` : undefined} />
       <Hero staff={staff} crowd={crowd} shift={shift} mine={!admin} />
-      {event.notice && <p class="told"><Icon name="megaphone" /><span class="grow">{event.notice}</span></p>}
+      <Inside staff={staff} here={crowd.here} />
+      {stillUp(staff).map((m) => <Told key={m.id} message={m} />)}
       <Waiting staff={staff} />
       <Actions staff={staff} />
       {served > 0 && <p class="calm"><Icon name="done" size={28} />{plural(served, 'You’ve delivered 1 order. Thank you!', 'You’ve delivered {n} orders. Thank you!')}</p>}

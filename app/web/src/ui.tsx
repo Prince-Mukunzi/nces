@@ -1,9 +1,10 @@
 import type { ComponentChildren, JSX } from 'preact';
+import type { OrderKind } from '../../shared/types.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { dateLabel, clockLabel } from '../../shared/time.ts';
+import { dateLabel, clockLabel, localTime } from '../../shared/time.ts';
 import { lang, setLang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
-import { changed, store } from './store.ts';
+import { changed, now, store } from './store.ts';
 
 export const rwf = (n: number) => `${n.toLocaleString('en-US')} RWF`;
 export const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -45,32 +46,83 @@ export function Chips<T extends string | number>({ label, options, value, onPick
   );
 }
 
+export const kindTone = (kind: OrderKind) => (kind === 'food' ? 'yellow' : 'blue');
+export const KindGlyph = ({ kind }: { kind: OrderKind }) => <Glyph name={kind} tone={kindTone(kind)} />;
+
+const MANY = 8;
 export type Group = { title?: string; codes?: boolean; options: { value: string; label: string }[] };
 export function Select({ label, hint, groups, value, onPick }: { label: string; hint: string; groups: Group[]; value: string | null; onPick: (value: string) => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const full = groups.filter((g) => g.options.length > 0);
-  const chosen = full.flatMap((g) => g.options).find((o) => o.value === value);
+  const [find, setFind] = useState('');
+  const all = groups.flatMap((g) => g.options);
+  const needle = find.trim().toLowerCase();
+  const full = groups.map((g) => ({ ...g, options: g.options.filter((o) => !needle || o.label.toLowerCase().includes(needle) || g.title?.toLowerCase().startsWith(needle)) })).filter((g) => g.options.length > 0);
+  const first = full[0]?.options[0];
+  const chosen = all.find((o) => o.value === value);
   useEffect(() => {
     if (!open) return;
     panel.current?.scrollIntoView({ block: 'nearest' });
     panel.current?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
   }, [open]);
-  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const close = () => { setOpen(false); setFind(''); trigger.current?.focus(); };
+  const pick = (chosen: string) => { buzz(); onPick(chosen); close(); };
   return (
     <div class="select" onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }}>
       <button type="button" class="select-top" ref={trigger} aria-expanded={open} aria-label={`${label}: ${chosen?.label ?? hint}`} onClick={() => setOpen(!open)}>
         <span class="grow">{chosen?.label ?? hint}</span><Icon name="down" />
       </button>
       {open && <div class="select-list" ref={panel} role="group" aria-label={label}>
+        {all.length > MANY && <label class="select-find"><span class="sr">{t('Search')}</span><Icon name="search" size={20} />
+          <input type="search" placeholder={t('Search')} value={find} onInput={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); if (needle && first) pick(first.value); }} /></label>}
         {full.map((g, i) => <div key={g.title ?? i}>
           {g.title && <h3>{g.title}</h3>}
-          <div class={g.codes ? 'codes' : 'choices'}>{g.options.map((o) => <button type="button" key={o.value} aria-pressed={o.value === value} onClick={() => { buzz(); onPick(o.value); close(); }}>{o.label}</button>)}</div>
+          <div class={g.codes ? 'codes' : 'choices'}>{g.options.map((o) => <button type="button" key={o.value} aria-pressed={o.value === value} onClick={() => pick(o.value)}>{o.label}</button>)}</div>
         </div>)}
-        {!full.length && <p>{t('Nothing here yet.')}</p>}
+        {!full.length && <p>{t(needle ? 'Nothing matches.' : 'Nothing here yet.')}</p>}
       </div>}
     </div>
+  );
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+const FIVES = Array.from({ length: 12 }, (_, i) => two(i * 5));
+
+export function TimePick({ label, value, from = '', onValue }: { label: string; value: string; from?: string; onValue: (value: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [hour = '', minute = ''] = value.split(':');
+  const [fromHour = '', fromMinute = ''] = from.split(':');
+  const minutes = !minute || FIVES.includes(minute) ? FIVES : [...FIVES, minute].sort();
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const pickHour = (next: string) => { buzz(); onValue(`${next}:${next === fromHour && (minute || '00') < fromMinute ? FIVES.find((m) => m >= fromMinute) ?? '55' : minute || '00'}`); };
+  return (
+    <div class="field"><span>{label}</span>
+      <div class="select" onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+        <button type="button" class="select-top" ref={trigger} aria-expanded={open} aria-label={`${label}: ${value || t('Choose a time')}`} onClick={() => setOpen(!open)}>
+          <Icon name="clock" /><span class={value ? 'grow clock-value' : 'grow'}>{value || t('Choose a time')}</span><Icon name="down" /></button>
+        {open && <div class="select-list clock-list">
+          <h3>{t('Hour')}</h3>
+          <div class="hours" role="group" aria-label={t('Hour')}>{Array.from({ length: 24 }, (_, i) => two(i)).map((h) => <button type="button" key={h} aria-pressed={h === hour} disabled={h < fromHour} onClick={() => pickHour(h)}>{h}</button>)}</div>
+          <h3>{t('Minutes')}</h3>
+          <div class="hours" role="group" aria-label={t('Minutes')}>{minutes.map((m) => <button type="button" key={m} aria-pressed={!!hour && m === minute} disabled={!hour || (hour === fromHour && m < fromMinute)} onClick={() => { buzz(); onValue(`${hour}:${m}`); close(); }}>{m}</button>)}</div>
+        </div>}
+      </div>
+    </div>
+  );
+}
+
+export function MomentPick({ days, value, onValue }: { days: string[]; value: string; onValue: (local: string) => void }) {
+  const [today = '', clock = ''] = localTime(now()).split('T');
+  const [day = '', time = ''] = value.split('T');
+  const chosen = day || days[0] || today;
+  const set = (nextDay: string, nextTime: string) => onValue(`${nextDay}T${nextDay === today && nextTime && nextTime < clock ? '' : nextTime}`);
+  return (
+    <>
+      {days.length > 1 && <Chips label={t('Day')} value={chosen} options={days.map((d) => ({ value: d, label: d === today ? t('Today') : dateLabel(Date.parse(`${d}T12:00:00Z`), lang()) }))} onPick={(d) => set(d, time)} />}
+      <TimePick label={t('Time')} value={time} from={chosen === today ? clock : ''} onValue={(next) => set(chosen, next)} />
+    </>
   );
 }
 
@@ -110,7 +162,7 @@ export function Count({ label, value, max, onValue }: { label: string; value: nu
 }
 
 type FieldProps = {
-  label: string; value: string; onValue: (v: string) => void; hint?: string; type?: 'text' | 'tel' | 'number' | 'time' | 'date' | 'datetime-local' | 'search';
+  label: string; value: string; onValue: (v: string) => void; hint?: string; type?: 'text' | 'tel' | 'number' | 'date' | 'search';
   name?: string; autoComplete?: string; inputMode?: 'tel' | 'numeric'; placeholder?: string; maxLength?: number; min?: string | number; max?: string | number;
 };
 export function Field({ label, value, onValue, hint, ...rest }: FieldProps) {

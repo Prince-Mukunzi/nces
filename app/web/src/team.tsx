@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { clockLabel, orderRef, shiftLabel, shiftNow } from '../../shared/time.ts';
-import type { DeskEntry, Stage, StaffCare, StaffOrder, StaffState } from '../../shared/types.ts';
+import { orderRef, shiftLabel, shiftNow } from '../../shared/time.ts';
+import type { DeskEntry, Stage, StaffOrder, StaffState } from '../../shared/types.ts';
+import { CarePage } from './care.tsx';
 import { change, hush, say, toast } from './desk.ts';
 import { titleOf } from './guest.tsx';
 import { Guests } from './guests.tsx';
@@ -21,7 +22,7 @@ addWords(rwTeam);
 
 const loadAdmin = () => import('./admin.tsx');
 const Admin = lazy(loadAdmin);
-const ADMIN = new Set(['story', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs']);
+const ADMIN = new Set(['story', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'activity']);
 
 // The first visit loads these files before the service worker is in charge, so ask for them again once it is.
 async function keepForOffline() {
@@ -50,7 +51,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   return (
     <Shell staff={staff} current={current}>
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
-        : current === 'board' ? <Today staff={staff} /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'payments' ? <Payments staff={staff} open={item} /> : current === 'care' ? <CareQueue staff={staff} />
+        : current === 'board' ? <Today staff={staff} /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'payments' ? <Payments staff={staff} open={item} /> : current === 'care' ? <CarePage staff={staff} />
         : current === 'log' ? <Log staff={staff} /> : <Guests staff={staff} open={item} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
@@ -170,50 +171,10 @@ function Deliver({ staff }: { staff: StaffState }) {
   );
 }
 
-function CareQueue({ staff }: { staff: StaffState }) {
-  const [taking, setTaking] = useState<StaffCare | null>(null);
-  const [time, setTime] = useState('');
-  const [place, setPlace] = useState('');
-  const topic = (c: StaffCare) => t({ prayer: 'Prayer', counselling: 'Counselling', family: 'Family', other: 'Something else', private: 'I’d rather not say' }[c.topic]);
-  const open = (c: StaffCare) => {
-    const soon = c.wanted ? new Date(c.wanted).getTime() : now() + 10 * 60_000;
-    setTime(new Date(soon + 2 * 3_600_000).toISOString().slice(0, 16));
-    setPlace(c.meetPlace || c.place);
-    setTaking(c);
-  };
-  const accept = async (e: Event) => {
-    e.preventDefault();
-    if (!taking || !time) return;
-    if (await change('POST', `/care/${taking.id}`, { status: 'assigned', meetAt: new Date(`${time}:00+02:00`).toISOString(), meetPlace: place }, { label: `${t('Pastoral care')}: ${taking.guest}`, done: t('They can see you’re coming.') })) setTaking(null);
-  };
-  const set = (c: StaffCare, status: StaffCare['status']) => void change('POST', `/care/${c.id}`, { status }, { label: `${t('Pastoral care')}: ${c.guest}` });
-  const mine = staff.care.filter((c) => c.status !== 'new');
-  const waiting = staff.care.filter((c) => c.status === 'new');
-  const card = (c: StaffCare) => (
-    <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
-      <div class="row between"><Where code={c.place} direction={c.direction} /><b>{c.status === 'new' ? c.wanted ? when(c.wanted) : t('Now') : c.meetAt ? clockLabel(new Date(c.meetAt).getTime()) : ''}</b></div>
-      <p><b>{c.guest}</b>, {topic(c)}</p><Phone number={c.phone} />
-      {c.note && <p>{c.note}</p>}
-      {c.status === 'new' && <Button onClick={() => open(c)}>{t('I’ll go')}</Button>}
-      {c.status === 'assigned' && <div class="two"><Button onClick={() => set(c, 'met')}>{t('We’ve met')}</Button><Button kind="light" onClick={() => open(c)}>{t('Change time')}</Button></div>}
-      {c.status === 'assigned' && <Button kind="text" onClick={() => set(c, 'new')}>{t('I can’t go')}</Button>}
-      {c.status === 'met' && <Button kind="light" onClick={() => set(c, 'closed')}>{t('Close')}</Button>}
-    </article>
-  );
-  return (
-    <>
-      <PageHead title={t('Pastoral care')} about={t('Only pastors can open this page.')} />
-      {mine.length > 0 && <section class="stack"><h2>{t('Yours')}</h2><div class="grid">{mine.map(card)}</div></section>}
-      <section class="stack">{waiting.length > 0 && <h2>{t('Waiting')}</h2>}{waiting.length ? <div class="grid">{waiting.map(card)}</div> : <Empty icon="care" title={t('Nobody is waiting.')} text={t('New requests appear here by themselves.')} />}</section>
-      {taking && <Sheet title={t('Meet {name}', { name: taking.guest })} onClose={() => setTaking(null)}>
-        <form class="form" onSubmit={accept}><Field label={t('Time')} type="datetime-local" value={time} onValue={setTime} /><Field label={t('Where')} value={place} onValue={setPlace} /><Button type="submit">{t('Tell them I’m coming')}</Button></form></Sheet>}
-    </>
-  );
-}
-
 const EMPTY = { kind: 'lost' as DeskEntry['kind'], item: '', detail: '', foundAt: '', owner: '', returned: false };
 function Log({ staff }: { staff: StaffState }) {
-  const [form, setForm] = useState<{ id: string; entry: typeof EMPTY } | null>(null);
+  const [form, setForm] = useState<{ id: string; entry: typeof EMPTY; saved?: DeskEntry } | null>(null);
+  const [sure, setSure] = useState(false);
   const [find, setFind] = useState('');
   const [show, setShow] = useState<'all' | DeskEntry['kind']>('all');
   const set = (part: Partial<typeof EMPTY>) => form && setForm({ ...form, entry: { ...form.entry, ...part } });
@@ -223,7 +184,8 @@ function Log({ staff }: { staff: StaffState }) {
     if (!form?.entry.item.trim()) return say(t('Write what it is.'), { bad: true });
     if (await put(form.id, form.entry, t('Saved'))) setForm(null);
   };
-  const part = ({ id: _id, createdAt: _at, ...entry }: DeskEntry) => entry;
+  const part = ({ kind, item, detail, foundAt, owner, returned }: DeskEntry) => ({ kind, item, detail, foundAt, owner, returned });
+  const remove = async (l: DeskEntry) => { if (await change('DELETE', `/log/${l.id}`, {}, { label: `${t('Remove')}: ${l.item}`, done: t('{name} removed', { name: l.item }) })) setForm(null); };
   const list = staff.log.filter((l) => (show === 'all' || l.kind === show) && `${l.item} ${l.detail} ${l.foundAt} ${l.owner}`.toLowerCase().includes(find.trim().toLowerCase()));
   const add = () => setForm({ id: uuid(), entry: EMPTY });
   return (
@@ -231,11 +193,12 @@ function Log({ staff }: { staff: StaffState }) {
       <PageHead title={t('Desk log')} about={t('Lost things and questions people asked')}><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find an item, place or owner')} value={find} onValue={setFind} />
         <Filters label={t('Desk log')} value={show} onPick={setShow} options={[{ value: 'all', label: t('All') }, { value: 'lost', label: t('Lost and found') }, { value: 'enquiry', label: t('Enquiry') }]} /></div>
-      <DataView name="log" rows={list} id={(l) => l.id} narrowed={!!find.trim() || show !== 'all'} onOpen={(l) => setForm({ id: l.id, entry: part(l) })}
+      <DataView name="log" rows={list} id={(l) => l.id} narrowed={!!find.trim() || show !== 'all'} onOpen={(l) => { setSure(false); setForm({ id: l.id, entry: part(l), saved: l }); }}
         empty={{ icon: 'log', title: t('Nothing written down yet'), text: t('Write down what people lose, find or ask.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
           { label: t('Item'), spot: 'main', cell: (l) => <b>{l.item}</b>, sort: (l) => l.item }, { label: t('Description'), spot: 'sub', cell: (l) => l.detail },
           { label: t('Type'), cell: (l) => t(l.kind === 'lost' ? 'Lost and found' : 'Enquiry'), sort: (l) => l.kind }, { label: t('Where found'), cell: (l) => l.foundAt, sort: (l) => l.foundAt },
           { label: t('When'), spot: 'sub', cell: (l) => when(l.createdAt), sort: (l) => l.createdAt },
+          { label: t('Written by'), spot: 'sub', cell: (l) => l.by, sort: (l) => l.by },
           { label: t('Returned'), spot: 'side', cell: (l) => l.kind === 'lost' && <Switch on={l.returned} label={`${t('Returned')}: ${l.item}`} text={t(l.returned ? 'Returned' : 'Not returned')} onFlip={(returned) => void put(l.id, { ...part(l), returned })} />, sort: (l) => Number(l.returned) },
         ]} />
       {form && <Sheet title={t('Desk log')} onClose={() => setForm(null)}><form class="form" onSubmit={save}>
@@ -243,7 +206,9 @@ function Log({ staff }: { staff: StaffState }) {
         <Field label={t(form.entry.kind === 'lost' ? 'Item' : 'Question')} value={form.entry.item} onValue={(item) => set({ item })} />
         <Field label={t('Description')} value={form.entry.detail} onValue={(detail) => set({ detail })} />
         {form.entry.kind === 'lost' && <><Field label={t('Where found')} value={form.entry.foundAt} onValue={(foundAt) => set({ foundAt })} /><Field label={t('Owner')} value={form.entry.owner} onValue={(owner) => set({ owner })} /></>}
-        <Button type="submit">{t('Save')}</Button></form></Sheet>}
+        <Button type="submit">{t('Save')}</Button>
+        {form.saved && (form.saved.mine || staff.me.roles.includes('admin')) && (sure ? <Button kind="light" onClick={() => form.saved && remove(form.saved)}>{t('Yes, delete it')}</Button> : <Button kind="text" onClick={() => setSure(true)}>{t('Delete')}</Button>)}
+      </form></Sheet>}
     </>
   );
 }
