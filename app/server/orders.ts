@@ -11,7 +11,7 @@ type Row = { id: string; guest_id: string; kind: OrderKind; total: number; statu
 
 export type NewOrder =
   | { id: string; kind: 'food'; placeId: string; total: number; lines: { dishId: string; qty: number }[] }
-  | { id: string; kind: StayKind; unitId: string; slots: Slots; total: number };
+  | { id: string; kind: StayKind; stays: { unitId: string; slots: Slots }[]; total: number };
 
 const lockOrder = (db: Db, id: string) =>
   one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1 for update', [id]);
@@ -110,34 +110,50 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
     return;
   }
 
-  const unit = await one<{ name: string; kind: StayKind; priceHalf: number | null; priceFull: number; open: boolean }>(db,
-    'select name, kind, price_half as "priceHalf", price_full as "priceFull", open from units where id = $1 and not gone for share', [input.unitId]);
-  if (!unit || unit.kind !== input.kind || !unit.open) throw new Fail(409, 'closed', 'That one is not open for booking.');
-  const allowed = choices(event, unit.kind, now).some((c) => c.slots[0] === input.slots[0] && c.slots[1] === input.slots[1]);
-  const price = stayPrice(unit, input.slots);
-  if (!allowed || price === null) throw new Fail(409, 'too_late', 'That time is no longer available.');
-  await insert(price, null);
-  await placeStay(db, input.id, input.unitId, input.slots);
+  const units = await rows<{ id: string; kind: StayKind; priceHalf: number | null; priceFull: number; open: boolean }>(db,
+    'select id, kind, price_half as "priceHalf", price_full as "priceFull", open from units where id = any($1) and not gone order by id for share', [input.stays.map((s) => s.unitId)]);
+  const times = choices(event, input.kind, now);
+  const stays: { unitId: string; slots: Slots; price: number }[] = [];
+  for (const { unitId, slots } of input.stays) {
+    const unit = units.find((u) => u.id === unitId);
+    if (!unit || unit.kind !== input.kind || !unit.open) throw new Fail(409, 'closed', 'That one is not open for booking.');
+    const price = stayPrice(unit, slots);
+    if (price === null || !times.some((c) => c.slots[0] === slots[0] && c.slots[1] === slots[1])) throw new Fail(409, 'too_late', 'That time is no longer available.');
+    stays.push({ unitId, slots, price });
+  }
+  await insert(stays.reduce((sum, s) => sum + s.price, 0), null);
+  // Always in the same order, so two people booking the same tents wait for each other instead of deadlocking.
+  stays.sort((a, b) => a.unitId.localeCompare(b.unitId) || a.slots[0] - b.slots[0]);
+  for (const { unitId, slots, price } of stays) {
+    await orTaken(db.query('insert into stays (order_id, unit_id, slots, price) values ($1, $2, int4range($3, $4), $5)', [input.id, unitId, ...slots, price]),
+      stays.length > 1 ? 'Someone just booked one of those. Pick again.' : 'Someone just booked that one. Pick another.');
+  }
 }
 
-async function placeStay(db: Db, orderId: string, unitId: string, slots: Slots) {
+async function orTaken(work: Promise<unknown>, message: string) {
   try {
-    await db.query(`insert into stays (order_id, unit_id, slots) values ($1, $2, int4range($3, $4))
-      on conflict (order_id) do update set unit_id = excluded.unit_id, slots = excluded.slots, live = true`, [orderId, unitId, ...slots]);
+    await work;
   } catch (error) {
-    if (codeOf(error) === '23P01') throw new Fail(409, 'taken', 'Someone just booked that one. Pick another.');
+    if (codeOf(error) === '23P01') throw new Fail(409, 'taken', message);
     throw error;
   }
 }
 
-export async function moveStay(db: Db, orderId: string, unitId: string) {
+export async function moveStay(db: Db, orderId: string, unitId: string, stayId?: number) {
   const order = await lockOrder(db, orderId);
   if (!order || order.kind === 'food' || order.status === 'cancelled' || order.status === 'expired') throw new Fail(404, 'missing', 'That booking is gone.');
   const unit = await one<{ kind: StayKind }>(db, 'select kind from units where id = $1 and not gone', [unitId]);
-  const stay = await one<{ from: number; to: number }>(db, 'select lower(slots) as "from", upper(slots) as "to" from stays where order_id = $1', [orderId]);
+  const stay = await one<{ id: number }>(db, 'select id from stays where order_id = $1 and ($2::int is null or id = $2) order by id limit 1', [orderId, stayId ?? null]);
   if (!unit || unit.kind !== order.kind || !stay) throw new Fail(409, 'closed', 'Pick one of the same kind.');
-  await placeStay(db, orderId, unitId, [stay.from, stay.to]);
-  if (order.status === 'stuck') await settle(db, { ...order, status: 'checking' });
+  await orTaken(db.query('update stays set unit_id = $2, live = true where id = $1', [stay.id, unitId]), 'Someone just booked that one. Pick another.');
+  if (order.status === 'stuck' && await retake(db, order)) await settle(db, { ...order, status: 'checking' });
+}
+
+export async function deleteOrder(db: Db, orderId: string) {
+  const order = await lockOrder(db, orderId);
+  if (!order) return;
+  if (holds(order.status)) await release(db, order);
+  await db.query('delete from orders where id = $1', [orderId]);
 }
 
 export async function cancelOrder(db: Db, orderId: string, guestId?: string) {
@@ -148,7 +164,7 @@ export async function cancelOrder(db: Db, orderId: string, guestId?: string) {
     const paid = await one(db, `select 1 from payments where order_id = $1 and status <> 'rejected'`, [orderId]);
     if (order.status !== 'unpaid' || paid) throw new Fail(409, 'paid', 'You already sent payment. Ask the help desk to cancel it.');
   }
-  if (holds(order.status)) await release(db, order);
+  if (holds(order.status) || order.status === 'stuck' && order.kind !== 'food') await release(db, order);
   await setStatus(db, orderId, 'cancelled');
 }
 
@@ -217,7 +233,9 @@ export async function rejectPayment(db: Db, paymentId: string, reason: string, s
   if (!done.rowCount) return;
   if (order.status !== 'stuck') return settle(db, order);
   const left = await one(db, `select 1 from payments where order_id = $1 and status <> 'rejected'`, [order.id]);
-  if (!left) await setStatus(db, order.id, 'cancelled');
+  if (left) return;
+  if (order.kind !== 'food') await release(db, order);
+  await setStatus(db, order.id, 'cancelled');
 }
 
 const reopened = (db: Db, order: Row) => (order.status === 'expired' || order.status === 'cancelled' ? retake(db, order) : Promise.resolve(false));

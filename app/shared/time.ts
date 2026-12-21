@@ -1,4 +1,4 @@
-import type { EventInfo, Slots, StayKind, UnitKind } from './types.ts';
+import type { EventInfo, Slots, Stay, StayKind, UnitKind } from './types.ts';
 
 const KIGALI = '+02:00';
 const HOUR = 3_600_000;
@@ -26,6 +26,18 @@ export function dateLabel(ms: number, lang: Lang = 'en'): string {
 }
 export function clockLabel(ms: number): string {
   return inKigali(ms).toISOString().slice(11, 16);
+}
+
+export const localTime = (ms: number) => inKigali(ms).toISOString().slice(0, 16);
+export const momentOf = (local: string) => new Date(`${local}:00${KIGALI}`).toISOString();
+
+/** Today, then every day the event still has, as dates in Kigali. */
+export function daysLeft(event: Shifts, now: number): string[] {
+  const today = localTime(now).slice(0, 10);
+  const last = localTime(shiftStart(event, event.shifts + 1)).slice(0, 10);
+  const days = [today];
+  for (let at = dayAt(event, 0, '12:00'); localTime(at).slice(0, 10) <= last; at += 24 * HOUR) days.push(localTime(at).slice(0, 10));
+  return [...new Set(days.filter((day) => day >= today))];
 }
 
 export const dayName = (event: Times, day: number, lang: Lang = 'en') => dateLabel(dayAt(event, day, '12:00'), lang);
@@ -65,6 +77,17 @@ export function slotsLabel(event: Times, kind: StayKind, slots: Slots, lang: Lan
   const parts = lang === 'rw' ? ['umunsi wose', 'mu gitondo', 'nyuma ya saa sita'] : ['full day', 'morning', 'afternoon'];
   const part = slots[1] - slots[0] === 2 ? parts[0] : slots[0] % 2 === 0 ? parts[1] : parts[2];
   return `${dayName(event, day, lang)}, ${part}`;
+}
+
+type Booking = { kind: StayKind | 'food'; stays: Stay[] };
+export function staysLabel(event: Times, { kind, stays }: Booking, lang: Lang = 'en'): string {
+  if (kind === 'food') return '';
+  const times = stays.map((s) => slotsLabel(event, kind, s.slots, lang));
+  return new Set(times).size > 1 ? stays.map((s, i) => `${s.unit}: ${times[i]}`).join('; ') : times[0] ?? '';
+}
+export function bookingLabel(event: Times, booking: Booking, lang: Lang = 'en'): string {
+  const when = staysLabel(event, booking, lang);
+  return when.includes(': ') ? when : `${booking.stays.map((s) => s.unit).join(', ')}, ${when}`;
 }
 
 export function choices(event: Times, kind: StayKind, now: number, lang: Lang = 'en'): Choice[] {

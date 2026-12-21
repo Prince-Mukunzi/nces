@@ -1,14 +1,14 @@
 import type { Db } from './db.ts';
 import { one, rows } from './db.ts';
 import { Fail } from './auth.ts';
-import type { Care, Dish, EventInfo, Line, OrderKind, OrderStatus, Slots, Stage, StaffOrder, Unit } from '../shared/types.ts';
+import type { Care, CareStats, Dish, EventInfo, Line, Message, OrderKind, OrderStatus, Pastor, Stage, StaffOrder, Stay, Topic, Unit } from '../shared/types.ts';
 
 export async function readEvent(db: Db): Promise<EventInfo> {
   const event = await one<EventInfo>(db, `
     select name, motto, church, first_day as "firstDay", days, nights, to_char(day_starts, 'HH24:MI') as "dayStarts", to_char(midday, 'HH24:MI') as midday,
       to_char(day_ends, 'HH24:MI') as "dayEnds", pay_code as "payCode", pay_name as "payName", pay_dial as "payDial", help_phone as "helpPhone",
       hold_minutes as "holdMinutes", shift_hours as "shiftHours", shifts, map_version as "mapVersion", show_food as "showFood", show_tent as "showTent",
-      show_room as "showRoom", show_care as "showCare", notice
+      show_room as "showRoom", show_care as "showCare"
     from event`);
   if (!event) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
   return event;
@@ -28,22 +28,25 @@ export const readUnits = (db: Db) =>
 type OrderRow = {
   id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number;
   status: OrderStatus; stage: Stage; place: string | null; direction: string | null; hasPhoto: boolean; paidAt: Date | null; expiresAt: Date | null; createdAt: Date; lines: Line[];
-  unitId: string | null; unitName: string | null; slots: Slots | null; rejected: string | null; usher: string | null; usherId: string | null;
+  stays: Stay[]; rejected: string | null; usher: string | null; usherId: string | null;
 };
 
 export async function readOrders(db: Db, where: string, args: unknown[] = []): Promise<StaffOrder[]> {
   const found = await rows<OrderRow>(db, `
-    select o.id, o.number, o.guest_id as "guestId", g.name as guest, g.phone, g.code, o.kind, o.total, o.status, o.stage, coalesce(u.name, at.name) as place, coalesce(u.direction, at.direction) as direction,
+    select o.id, o.number, o.guest_id as "guestId", g.name as guest, g.phone, g.code, o.kind, o.total, o.status, o.stage, coalesce(b.places, at.name) as place, coalesce(b.direction, at.direction) as direction,
       o.photo is not null as "hasPhoto", o.paid_at as "paidAt",
       o.expires_at as "expiresAt", o.created_at as "createdAt", o.usher_id as "usherId", st.name as usher,
       (select coalesce(sum(p.amount), 0)::int from payments p where p.order_id = o.id and p.status = 'confirmed') as confirmed,
       (select p.reason from payments p where p.order_id = o.id order by p.created_at desc limit 1) as rejected,
       (select coalesce(json_agg(json_build_object('dishId', l.dish_id, 'name', l.name, 'price', l.price, 'qty', l.qty) order by l.name), '[]')
         from order_lines l where l.order_id = o.id) as lines,
-      s.unit_id as "unitId", u.name as "unitName",
-      case when s.slots is not null then json_build_array(lower(s.slots), upper(s.slots)) end as slots
+      coalesce(b.stays, '[]') as stays
     from orders o join guests g on g.id = o.guest_id
-      left join stays s on s.order_id = o.id left join units u on u.id = s.unit_id left join staff st on st.id = o.usher_id left join units at on at.id = o.place_id
+      left join lateral (
+        select string_agg(distinct u.name, ', ' order by u.name) as places, (array_agg(u.direction order by length(u.name), u.name))[1] as direction,
+          json_agg(json_build_object('id', s.id, 'unitId', s.unit_id, 'unit', u.name, 'slots', json_build_array(lower(s.slots), upper(s.slots)), 'price', s.price, 'held', s.live) order by lower(s.slots), length(u.name), u.name) as stays
+        from stays s join units u on u.id = s.unit_id where s.order_id = o.id) b on true
+      left join staff st on st.id = o.usher_id left join units at on at.id = o.place_id
     where ${where} order by o.created_at desc, o.id`, args);
   return found.map((o) => ({
     ...o,
@@ -57,10 +60,33 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
   }));
 }
 
-export const CARE_COLUMNS = `c.id, c.wanted, coalesce(u.name, '') as place, c.status, coalesce(s.name, '') as helper,
+export const CARE_COLUMNS = `c.id, c.wanted, coalesce(u.name, '') as place, c.status, coalesce(s.name, '') as helper, coalesce(w.name, '') as wants,
   c.meet_at as "meetAt", c.meet_place as "meetPlace"`;
 
 export const readCare = (db: Db, guestId: string) =>
   rows<Care>(db, `
-    select ${CARE_COLUMNS} from care c left join staff s on s.id = c.staff_id left join units u on u.id = c.place_id
+    select ${CARE_COLUMNS} from care c left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id left join units u on u.id = c.place_id
     where c.guest_id = $1 and c.status in ('new', 'assigned') order by c.created_at desc`, [guestId]);
+
+export const readPastors = (db: Db) =>
+  rows<Pastor>(db, `select id, name, shifts from staff where active and not gone and token_hash is not null and 'care' = any(roles) order by name, id`);
+
+export const readMessages = (db: Db) =>
+  rows<Message>(db, `
+    select m.id, m.text, coalesce(u.name, '') as place, u.kind, m.until, m.created_at as "createdAt"
+    from messages m left join units u on u.id = m.place_id
+    where not m.gone and (m.until is null or m.until > now()) order by m.created_at desc, m.id`);
+
+export async function readCareStats(db: Db): Promise<CareStats> {
+  const [totals, topics, pastors] = await Promise.all([
+    one<Omit<CareStats, 'topics' | 'pastors'>>(db, `
+      select count(*)::int as asked, count(*) filter (where status = 'new')::int as waiting, count(*) filter (where status = 'assigned')::int as assigned,
+        count(*) filter (where status in ('met', 'closed'))::int as met, count(*) filter (where status = 'cancelled')::int as cancelled,
+        round(percentile_cont(0.5) within group (order by extract(epoch from answered_at - created_at) / 60))::int as minutes from care`),
+    rows<{ topic: Topic; n: number }>(db, 'select topic, count(*)::int as n from care group by topic order by n desc, topic'),
+    rows<CareStats['pastors'][number]>(db, `
+      select s.name, count(c.id) filter (where c.status = 'assigned')::int as open, count(c.id) filter (where c.status in ('met', 'closed'))::int as met
+      from staff s left join care c on c.staff_id = s.id where 'care' = any(s.roles) and s.active and not s.gone group by s.id order by s.name, s.id`),
+  ]);
+  return { asked: 0, waiting: 0, assigned: 0, met: 0, cancelled: 0, minutes: null, ...totals, topics, pastors };
+}

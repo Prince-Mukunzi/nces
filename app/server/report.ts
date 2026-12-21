@@ -1,5 +1,5 @@
 import { headcount, wasIn } from '../shared/crowd.ts';
-import { clockLabel, comesTo, dateLabel, dayName, orderRef, shiftLabel, shiftNow, slotsLabel } from '../shared/time.ts';
+import { clockLabel, comesTo, dateLabel, dayName, orderRef, shiftLabel, shiftNow, slotsLabel, staysLabel } from '../shared/time.ts';
 import type { Report, StayKind, Visit } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { rows, type Db } from './db.ts';
@@ -52,15 +52,15 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   if (name === 'bookings' || name === 'rooms') {
     const orders = await readOrders(db, name === 'rooms' ? `o.kind = 'room'` : isStay);
     return [{ title: name === 'rooms' ? 'Room enquiry log' : 'Booking records', columns: ['Order', 'Asked', 'Type', 'Location', 'When', 'Payer', 'Phone', 'Amount', 'Received', 'Status', 'Stage'],
-      rows: orders.map((o) => [orderRef(o.number), at(o.createdAt), capital(o.kind), o.unitName ?? '', o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.total, o.confirmed, ORDER[o.status], o.stage === 'in' ? 'Checked in' : o.stage === 'out' ? 'Finished' : 'Not arrived']) }];
+      rows: orders.map((o) => [orderRef(o.number), at(o.createdAt), capital(o.kind), o.place, staysLabel(event, o), o.guest, o.phone, o.total, o.confirmed, ORDER[o.status], o.stage === 'in' ? 'Checked in' : o.stage === 'out' ? 'Finished' : 'Not arrived']) }];
   }
 
   if (name === 'allocation') {
     const [units, orders] = [await readUnits(db), await readOrders(db, `${isStay} and o.status = 'paid'`)];
     return [{ title: 'Retreat allocation list', columns: ['Location', 'Type', 'Direction', 'When', 'Guest', 'Phone', 'ID', 'Checked in'],
       rows: units.filter((u) => u.kind !== 'desk' && u.kind !== 'hall').flatMap((u) => {
-        const here = orders.filter((o) => o.unitId === u.id).sort((a, b) => (a.slots?.[0] ?? 0) - (b.slots?.[0] ?? 0));
-        return here.length ? here.map((o) => [u.name, u.label || capital(u.kind), u.direction, o.slots ? slotsLabel(event, o.kind as StayKind, o.slots) : '', o.guest, o.phone, o.code, yes(o.stage !== 'new')]) : [[u.name, u.label || capital(u.kind), u.direction, 'Free', '', '', '', '']];
+        const here = orders.flatMap((o) => o.stays.filter((s) => s.unitId === u.id).map((s) => ({ ...o, slots: s.slots }))).sort((a, b) => a.slots[0] - b.slots[0]);
+        return here.length ? here.map((o) => [u.name, u.label || capital(u.kind), u.direction, slotsLabel(event, o.kind as StayKind, o.slots), o.guest, o.phone, o.code, yes(o.stage !== 'new')]) : [[u.name, u.label || capital(u.kind), u.direction, 'Free', '', '', '', '']];
       }) }];
   }
 
@@ -71,8 +71,9 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     for (const o of paid) {
       const day = dateLabel(new Date(o.paidAt ?? o.createdAt).getTime());
       if (o.kind === 'food') for (const l of o.lines) add(`Item\u0000${l.name}`, l.qty, l.qty * l.price);
-      else add(`Item\u0000${capital(o.kind)}`, 1, o.total);
-      add(`Location\u0000${o.place}`, 1, o.total);
+      else add(`Item\u0000${capital(o.kind)}`, o.stays.length, o.total);
+      if (o.kind === 'food') add(`Location\u0000${o.place}`, 1, o.total);
+      else for (const s of o.stays) add(`Location\u0000${s.unit}`, 1, s.price);
       add(`Day\u0000${day}`, 1, o.total);
     }
     return [{ title: 'Sales', columns: ['Group', 'Name', 'Quantity', 'Amount (RWF)'], rows: [['All', 'Total', paid.length, paid.reduce((n, o) => n + o.total, 0)],

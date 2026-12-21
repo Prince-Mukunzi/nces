@@ -3,15 +3,16 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { cleanPhone, readReceipts } from '../shared/momo.ts';
 import { crowdOf } from '../shared/crowd.ts';
-import { shiftNow, shiftStart, slotsLabel } from '../shared/time.ts';
-import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, Slots, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffReceipt, StaffState, StayKind, TeamMember } from '../shared/types.ts';
+import { bookingLabel, shiftNow, shiftStart } from '../shared/time.ts';
+import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffReceipt, StaffState, TeamMember } from '../shared/types.ts';
 import { Fail, hash, hashPin, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
 import { one, rows, tx, type Db } from './db.ts';
 import { limit } from './limit.ts';
 import { answer, remember, REVISION, same, seen, type Live, type Revision } from './live.ts';
 import { addGuest, phoneOrNone, registrationInput, saveRegistration, setHere } from './guests.ts';
-import { cancelOrder, confirmPayment, expireHolds, matchReceipt, moveStay, recordPayment, rejectPayment, undoPayment } from './orders.ts';
-import { CARE_COLUMNS, readOrders } from './read.ts';
+import { cancelOrder, confirmPayment, deleteOrder, expireHolds, matchReceipt, moveStay, recordPayment, rejectPayment, undoPayment } from './orders.ts';
+import { CARE_COLUMNS, readCareStats, readEvent, readOrders } from './read.ts';
+import { CLEARABLE, clearData, readActivity } from './records.ts';
 import { report, REPORTS } from './report.ts';
 import { story } from './story.ts';
 
@@ -35,11 +36,15 @@ const eventInput = z.object({
   showFood: z.boolean(), showTent: z.boolean(), showRoom: z.boolean(), showCare: z.boolean(),
 }).refine((e) => e.dayStarts < e.midday && e.midday < e.dayEnds, { path: ['midday'] });
 
+const FEW_REQUESTS = 5;
 const DAY = 86_400_000;
 const momentInput = z.iso.datetime().optional().transform((at) => {
   const told = at ? new Date(at).getTime() : Date.now();
   return new Date(told > Date.now() || told < Date.now() - 7 * DAY ? Date.now() : told);
 });
+
+// A request for one pastor by name stays with them, unless they have left the team.
+const MAY_TAKE = '(w.id is null or w.id = $1 or not w.active or w.gone)';
 
 type Staff = { id: string; name: string; roles: Role[]; shifts: number[] };
 type GuestRow = Omit<StaffGuest, 'stays'>;
@@ -82,6 +87,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
         return 'wrong';
       }
       await db.query('update staff set token_hash = $2, invite_hash = null, invite_until = null, pin_hash = null, pin_tries = 0 where id = $1', [person.id, hash(token)]);
+      await db.query(`insert into audit (staff_id, action) values ($1, 'joined')`, [person.id]);
       return 'ok';
     });
     if (joined === 'dead') throw new Fail(410, 'used', 'This link was already used or replaced. Each link works once. Ask an admin for a new one.');
@@ -91,6 +97,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   // Everyone in the office sees the same lists, so one read serves them all until something changes.
   const office = remember<Awaited<ReturnType<typeof readOffice>>>();
+  const deskLog = remember<(Omit<DeskEntry, 'mine'> & { staffId: string | null })[]>();
+  const careStats = remember<Awaited<ReturnType<typeof readCareStats>>>();
   const everyOrder = remember<StaffOrder[]>();
   const everyGuest = remember<GuestRow[]>();
   const volunteerGuests = remember<GuestRow[]>();
@@ -101,16 +109,19 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
         exists (select 1 from visits v where v.guest_id = guests.id and v.left_at is null) as arrived, registered_at is not null as registered, created_at as "createdAt", coalesce((select s.name from staff s where s.id = added_by), '') as "addedBy" from guests order by name, id`, [phones]);
 
   async function readOffice() {
-    const [payments, receipts, log] = await Promise.all([
-      rows<Omit<StaffPayment, 'what'> & { kind: string }>(pool, `
+    const [payments, receipts] = await Promise.all([
+      rows<Omit<StaffPayment, 'what'>>(pool, `
         select p.id, p.order_id as "orderId", o.number, g.name as guest, g.phone, o.kind, o.total, p.method, p.status, p.amount, p.reason, coalesce(s.name, '') as "checkedBy", p.checked_at as "checkedAt", p.txid, case when p.status = 'checking' then p.message else '' end as message, p.image is not null as "hasImage", p.created_at as "createdAt",
           (select coalesce(sum(x.amount), 0)::int from payments x where x.order_id = o.id and x.status = 'confirmed') as confirmed
         from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id left join staff s on s.id = p.checked_by order by coalesce(p.checked_at, p.created_at) desc, p.id`),
       rows<StaffReceipt>(pool, 'select txid, amount, sender, created_at as "createdAt" from receipts where payment_id is null order by created_at desc limit 200'),
-      rows<DeskEntry>(pool, `select id, kind, item, detail, found_at as "foundAt", owner, returned, created_at as "createdAt" from desk_log order by created_at desc limit 300`),
     ]);
-    return { payments, receipts, log };
+    return { payments, receipts };
   }
+
+  const readDeskLog = () => rows<Omit<DeskEntry, 'mine'> & { staffId: string | null }>(pool, `
+    select d.id, d.kind, d.item, d.detail, d.found_at as "foundAt", d.owner, d.returned, d.created_at as "createdAt", d.staff_id as "staffId", coalesce(s.name, '') as by
+    from desk_log d left join staff s on s.id = d.staff_id order by d.created_at desc, d.id limit 300`);
 
   const readRevision = () => one<Revision>(pool, `select ${REVISION} from revision r`);
 
@@ -123,45 +134,50 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     }
     if (!revision) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
     const can = (...r: Role[]) => r.some((role) => me.roles.includes(role));
-    const { event, units, dishes } = await live.shared(revision);
+    const { event, units, dishes, messages } = await live.shared(revision);
     const version = `staff:${revision.everything}:${me.id}:${shiftNow(event, Date.now()) ?? (Date.now() < shiftStart(event, 1) ? 'before' : 'after')}`;
     if (seen(request, version)) return same(reply);
     const duty = onDuty(me, event);
     const all = can('admin', 'money');
 
     const scope = can('usher') ? `o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or (o.stage = 'new' and $2::boolean))` : 'false';
-    const [{ payments, receipts, log }, orders, guests, care, waiting, careTickets, team, crew] = await Promise.all([
-      all ? office(revision.everything, readOffice) : { payments: [], receipts: [], log: [] },
+    const [{ payments, receipts }, orders, guests, care, waiting, careTickets, team, crew, desk, stats, invite] = await Promise.all([
+      all ? office(revision.everything, readOffice) : { payments: [], receipts: [] },
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : [],
       all ? everyGuest(revision.everything, () => readGuests(true)) : volunteerGuests(revision.everything, () => readGuests(false)),
       can('care') ? rows<StaffCare>(pool, `
         select ${CARE_COLUMNS}, c.topic, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
-        from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join units u on u.id = c.place_id
-        where c.status = 'new' or (c.staff_id = $1 and c.status in ('assigned', 'met')) order by c.status desc, c.created_at`, [me.id]) : [],
+        from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id left join units u on u.id = c.place_id
+        where (c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met')) order by c.status desc, c.created_at`, [me.id]) : [],
       one<{ n: number }>(pool, `select count(*)::int as n from care where status = 'new'`),
-      can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.staff_id as "staffId", coalesce(s.name, '') as helper, c.created_at as "createdAt"
-        from care c left join staff s on s.id = c.staff_id where c.status in ('new', 'assigned') order by c.created_at`) : [],
+      can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.wanted, coalesce(w.name, '') as wants, c.staff_id as "staffId", coalesce(s.name, '') as helper, c.created_at as "createdAt"
+        from care c left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id where c.status in ('new', 'assigned') order by c.created_at`) : [],
       can('admin') ? rows<TeamMember>(pool, 'select id, name, phone, roles, shifts, active, token_hash is not null as joined from staff where not gone order by name, id') : [],
       rows<CrewMember>(pool, 'select name, roles, shifts from staff where active and not gone and token_hash is not null order by name, id'),
+      deskLog(revision.everything, readDeskLog),
+      can('admin', 'care') ? careStats(revision.everything, () => readCareStats(pool)) : null,
+      can('admin') ? one<{ text: string }>(pool, 'select invite_text as text from event') : undefined,
     ]);
 
-    const label = (kind: StayKind, unit: string, slots: Slots) => `${unit}, ${slotsLabel(event, kind, slots)}`;
     const whatOf = (order: (typeof orders)[number] | undefined, kind: string) => {
       if (!order) return kind;
       return order.kind === 'food' ? order.lines.map((l) => `${l.qty} ${l.name}`).join(', ')
-        : order.unitName && order.slots ? label(order.kind, order.unitName, order.slots) : kind;
+        : bookingLabel(event, order);
     };
     const stays = new Map<string, StaffGuest['stays']>();
     for (const o of orders) {
-      if (o.status !== 'paid' || o.kind === 'food' || !o.unitName || !o.slots) continue;
-      stays.set(o.guestId, [...(stays.get(o.guestId) ?? []), { orderId: o.id, label: label(o.kind, o.unitName, o.slots), stage: o.stage }]);
+      if (o.status !== 'paid' || o.kind === 'food') continue;
+      stays.set(o.guestId, [...(stays.get(o.guestId) ?? []), { orderId: o.id, label: bookingLabel(event, o), stage: o.stage }]);
     }
     const byId = new Map(orders.map((o) => [o.id, o]));
     const state: StaffState = {
-      me: { ...me, onDuty: duty }, event, units, dishes, orders, receipts, care, careTickets, log, team, crew,
+      me: { ...me, onDuty: duty }, event, units, dishes, orders, receipts, care, careTickets, team, crew, messages,
+      log: desk.map(({ staffId, ...entry }) => ({ ...entry, mine: staffId === me.id })),
+      careStats: stats && !can('care') && stats.asked < FEW_REQUESTS ? { ...stats, topics: [] } : stats,
+      inviteText: invite?.text ?? '',
       crowd: crowdOf(event, guests, Date.now()),
       guests: !can('admin', 'money', 'usher') ? [] : guests.map((g) => ({ ...g, stays: stays.get(g.id) ?? [] })),
-      payments: payments.map(({ kind, ...p }) => ({ ...p, what: whatOf(byId.get(p.orderId), kind) })),
+      payments: payments.map((p) => ({ ...p, what: whatOf(byId.get(p.orderId), p.kind) })),
       careWaiting: waiting?.n ?? 0,
     };
     return answer(request, reply, version, state);
@@ -195,11 +211,17 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.delete<Params>('/api/staff/guests/:id', async (request) => {
     const me = await staff(request, 'admin');
     const guest = id.parse(request.params.id);
+    const { all } = z.object({ all: z.boolean().default(false) }).parse(request.body ?? {});
     await tx(pool, async (db) => {
+      const known = await one<{ name: string }>(db, 'select name from guests where id = $1 for update', [guest]);
+      if (all) {
+        for (const o of await rows<{ id: string }>(db, 'select id from orders where guest_id = $1 order by id', [guest])) await deleteOrder(db, o.id);
+        await db.query('delete from care where guest_id = $1', [guest]);
+      }
       const used = await one(db, 'select 1 from orders where guest_id = $1 union all select 1 from care where guest_id = $1 limit 1', [guest]);
       if (used) throw new Fail(409, 'in_use', 'This person has bookings or requests, so they stay on the list.');
       await db.query('delete from guests where id = $1', [guest]);
-      await log(db, me, 'guest_removed', { guest });
+      await log(db, me, 'guest_removed', { guest, name: known?.name });
     });
     return { ok: true };
   });
@@ -268,8 +290,9 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const me = await staff(request, 'care');
     const body = z.object({ status: z.enum(['new', 'assigned', 'met', 'closed']), meetAt: z.iso.datetime().nullable().default(null), meetPlace: z.string().trim().max(80).default('') }).parse(request.body);
     const done = await pool.query(`update care set status = $2, staff_id = case when $2 = 'new' then null else $3::uuid end,
-        meet_at = case when $2 = 'new' then null else coalesce($4, meet_at) end, meet_place = case when $2 = 'new' then '' when $5 <> '' then $5 else meet_place end
-      where id = $1 and status <> 'cancelled' and (staff_id is null or staff_id = $3)`, [id.parse(request.params.id), body.status, me.id, body.meetAt, body.meetPlace]);
+        meet_at = case when $2 = 'new' then null else coalesce($4, meet_at) end, meet_place = case when $2 = 'new' then '' when $5 <> '' then $5 else meet_place end,
+        wants_id = case when $2 = 'new' then null else wants_id end, answered_at = case when $2 = 'new' then null else coalesce(answered_at, now()) end
+      where id = $1 and status <> 'cancelled' and (staff_id = $3 or (staff_id is null and (wants_id is null or wants_id = $3 or not exists (select 1 from staff w where w.id = wants_id and w.active and not w.gone))))`, [id.parse(request.params.id), body.status, me.id, body.meetAt, body.meetPlace]);
     if (!done.rowCount) throw new Fail(409, 'taken', 'Someone else is already helping.');
     return { ok: true };
   });
@@ -277,7 +300,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.post<Params>('/api/staff/care/:id/assign', async (request) => {
     const me = await staff(request, 'admin');
     const { staffId } = z.object({ staffId: id }).parse(request.body);
-    const done = await pool.query(`update care set staff_id = $2, status = 'assigned' where id = $1 and status in ('new', 'assigned')
+    const done = await pool.query(`update care set staff_id = $2, status = 'assigned', answered_at = coalesce(answered_at, now()) where id = $1 and status in ('new', 'assigned')
       and exists (select 1 from staff where id = $2 and active and not gone and 'care' = any(roles))`, [id.parse(request.params.id), staffId]);
     if (!done.rowCount) throw new Fail(409, 'missing', 'That request is no longer open.');
     await log(pool, me, 'care_assigned', { care: request.params.id, staffId });
@@ -285,12 +308,37 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   });
 
   app.put<Params>('/api/staff/log/:id', async (request) => {
-    const me = await staff(request, 'money', 'admin');
+    const me = await staff(request);
     const d = z.object({ kind: z.enum(['enquiry', 'lost']), item: name.max(80), detail: z.string().trim().max(300), foundAt: z.string().trim().max(80), owner: z.string().trim().max(80), returned: z.boolean() }).parse(request.body);
     await pool.query(`insert into desk_log (id, kind, item, detail, found_at, owner, returned, staff_id) values ($1, $2, $3, $4, $5, $6, $7, $8)
       on conflict (id) do update set kind = excluded.kind, item = excluded.item, detail = excluded.detail, found_at = excluded.found_at, owner = excluded.owner, returned = excluded.returned`,
       [id.parse(request.params.id), d.kind, d.item, d.detail, d.foundAt, d.owner, d.returned, me.id]);
+    await log(pool, me, 'desk_saved', { name: d.item });
     return { ok: true };
+  });
+
+  app.delete<Params>('/api/staff/log/:id', async (request) => {
+    const me = await staff(request);
+    const gone = await one<{ item: string }>(pool, 'delete from desk_log where id = $1 and (staff_id = $2 or $3::boolean) returning item', [id.parse(request.params.id), me.id, me.roles.includes('admin')]);
+    if (gone) await log(pool, me, 'desk_removed', { name: gone.item });
+    return { ok: true };
+  });
+
+  app.get<{ Querystring: { before?: string } }>('/api/staff/activity', async (request) => {
+    await staff(request, 'admin');
+    const { before } = z.object({ before: z.coerce.number().int().positive().optional() }).parse(request.query);
+    return { list: await readActivity(pool, before) };
+  });
+
+  app.post('/api/staff/clear', async (request) => {
+    const me = await staff(request, 'admin');
+    const { what } = z.object({ what: z.array(z.enum(CLEARABLE)).min(1) }).parse(request.body);
+    return tx(pool, async (db) => {
+      if (shiftStart(await readEvent(db), 1) <= Date.now()) throw new Fail(409, 'started', 'The event has started, so you can’t clear everything. Remove entries one by one.');
+      const cleared = await clearData(db, what);
+      await log(db, me, 'cleared', { what });
+      return cleared;
+    });
   });
 
   app.get('/api/staff/story', async (request) => {
@@ -396,12 +444,24 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
+  app.delete<Params>('/api/staff/orders/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    const orderId = id.parse(request.params.id);
+    await tx(pool, async (db) => {
+      const order = await one<{ number: number; name: string }>(db, 'select o.number, g.name from orders o join guests g on g.id = o.guest_id where o.id = $1', [orderId]);
+      if (!order) return;
+      await deleteOrder(db, orderId);
+      await log(db, me, 'order_removed', order);
+    });
+    return { ok: true };
+  });
+
   app.post<Params>('/api/staff/orders/:id/move', async (request) => {
     const me = await staff(request, 'admin');
-    const { unitId } = z.object({ unitId: id }).parse(request.body);
+    const { unitId, stayId } = z.object({ unitId: id, stayId: z.int().optional() }).parse(request.body);
     await tx(pool, async (db) => {
       await expireHolds(db);
-      await moveStay(db, id.parse(request.params.id), unitId);
+      await moveStay(db, id.parse(request.params.id), unitId, stayId);
       await log(db, me, 'order_moved', { order: request.params.id, unitId });
     });
     return { ok: true };
@@ -485,11 +545,31 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
-  app.put('/api/staff/notice', async (request) => {
+  app.put<Params>('/api/staff/messages/:id', async (request) => {
     const me = await staff(request, 'admin');
-    const { notice } = z.object({ notice: z.string().trim().max(200) }).parse(request.body);
-    await pool.query('update event set notice = $1, notice_at = now()', [notice]);
-    await log(pool, me, 'notice', { notice });
+    const m = z.object({ text: z.string().trim().min(1).max(200), placeId: id.nullable(), until: z.iso.datetime().nullable() }).parse(request.body);
+    await tx(pool, async (db) => {
+      const place = m.placeId ? await one<{ name: string }>(db, 'select name from units where id = $1 and not gone', [m.placeId]) : null;
+      if (m.placeId && !place) throw new Fail(409, 'place', 'That location is no longer used. Pick another.');
+      const added = await db.query('insert into messages (id, text, place_id, until, staff_id) values ($1, $2, $3, $4, $5) on conflict (id) do nothing',
+        [id.parse(request.params.id), m.text, m.placeId, m.until, me.id]);
+      if (added.rowCount) await log(db, me, 'message_sent', { text: m.text, place: place?.name });
+    });
+    return { ok: true };
+  });
+
+  app.delete<Params>('/api/staff/messages/:id', async (request) => {
+    const me = await staff(request, 'admin');
+    const gone = await one<{ text: string }>(pool, 'update messages set gone = true where id = $1 and not gone returning text', [id.parse(request.params.id)]);
+    if (gone) await log(pool, me, 'message_removed', { text: gone.text });
+    return { ok: true };
+  });
+
+  app.put('/api/staff/invite-text', async (request) => {
+    const me = await staff(request, 'admin');
+    const { text } = z.object({ text: z.string().trim().max(1000).refine((v) => !v || (v.includes('{link}') && v.includes('{pin}'))) }).parse(request.body);
+    await pool.query('update event set invite_text = $1', [text]);
+    await log(pool, me, 'invite_text');
     return { ok: true };
   });
 

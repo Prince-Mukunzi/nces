@@ -11,7 +11,7 @@ afterAll(async () => { await app.close(); await pool.end(); });
 
 const tentOrder = async (token: string, slots = [0, 2], total = 10000, index = 0) => {
   const unit = (await state(token)).units.filter((u) => u.kind === 'tent')[index];
-  return { id: uuid(), kind: 'tent', unitId: unit?.id, slots, total };
+  return { id: uuid(), kind: 'tent', stays: [{ unitId: unit?.id, slots }], total };
 };
 const foodOrder = async (token: string, name: string, qty: number) => {
   const dish = (await state(token)).dishes.find((d) => d.name === name);
@@ -126,7 +126,7 @@ test('late payment gets the tent back if free, and is flagged for help if not', 
   expect((await order(unlucky))?.status).toBe('stuck');
   const spare = (await state(late)).units.filter((u) => u.kind === 'tent')[5];
   expect((await call(admin.token, 'POST', `/staff/orders/${second.id}/move`, { unitId: spare?.id })).status).toBe(200);
-  expect(await order(unlucky)).toMatchObject({ status: 'paid', unitName: spare?.name });
+  expect(await order(unlucky)).toMatchObject({ status: 'paid', place: spare?.name });
 });
 
 test('a rejected payment tells the guest why and lets them try again', async () => {
@@ -152,7 +152,7 @@ test('staff only see and do what their role allows', async () => {
   }
   expect((await staffState(care.token)).guests).toEqual([]);
   expect((await staffState(usher.token)).payments).toEqual([]);
-  expect((await call(usher.token, 'PUT', '/staff/notice', { notice: 'x' })).status).toBe(403);
+  expect((await call(usher.token, 'PUT', `/staff/messages/${uuid()}`, { text: 'x', placeId: null, until: null })).status).toBe(403);
   expect((await call(money.token, 'POST', `/staff/care/${uuid()}`, { status: 'assigned' })).status).toBe(403);
   expect((await call(token, 'GET', '/staff/state')).status).toBe(401);
   await call(admin.token, 'PUT', `/staff/team/${usher.id}`, { name: 'U', phone: '0781234567', roles: ['usher'], shifts: [], active: false });
@@ -250,7 +250,7 @@ test('booked places cannot be removed and bookings follow a guest to a new phone
   const token = await guest('Moving Phone');
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
-  expect((await call(admin.token, 'DELETE', `/staff/units/${body.unitId}`)).body['code']).toBe('booked');
+  expect((await call(admin.token, 'DELETE', `/staff/units/${body.stays[0]?.unitId}`)).body['code']).toBe('booked');
   const me = (await state(token)).me;
   const fresh = 'z'.repeat(32);
   expect((await call(fresh, 'POST', '/recover', { phone: me?.phone, code: 'AAAAA' })).status).toBe(404);

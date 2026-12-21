@@ -9,7 +9,7 @@ const look = (token: string, tag?: string, path = '/api/state', on = app) =>
   on.inject({ url: path, headers: { authorization: `Bearer ${token}`, ...(tag ? { 'if-none-match': tag } : {}) } });
 const tagOf = (reply: Awaited<ReturnType<typeof look>>) => String(reply.headers['etag']);
 const place = async (token: string) => (await state(token)).units.find((u) => u.name === 'T07')?.id;
-const tent = async (token: string) => ({ id: uuid(), kind: 'tent', unitId: (await state(token)).units.find((u) => u.kind === 'tent')?.id, slots: [0, 2], total: 10000 });
+const tent = async (token: string) => ({ id: uuid(), kind: 'tent', stays: [{ unitId: (await state(token)).units.find((u) => u.kind === 'tent')?.id, slots: [0, 2] }], total: 10000 });
 const details = { church: '', gender: '', ageGroup: '', party: 'individual', people: 1, children: 0, shifts: [], days: [] };
 
 test('a phone that is up to date gets an empty answer, and a full one after any change', async () => {
@@ -19,9 +19,9 @@ test('a phone that is up to date gets an empty answer, and a full one after any 
   expect([again.statusCode, again.body]).toEqual([304, '']);
   expect((await look(admin.token, tagOf(theirs), '/api/staff/state')).statusCode).toBe(304);
 
-  await call(admin.token, 'PUT', '/staff/notice', { notice: 'Lunch is ready' });
+  await call(admin.token, 'PUT', `/staff/messages/${uuid()}`, { text: 'Lunch is ready', placeId: null, until: null });
   const fresh = await look(token, tagOf(mine));
-  expect(fresh.json()).toMatchObject({ event: { notice: 'Lunch is ready' } });
+  expect(fresh.json()).toMatchObject({ messages: [{ text: 'Lunch is ready' }] });
   expect((await look(admin.token, tagOf(theirs), '/api/staff/state')).statusCode).toBe(200);
 });
 
@@ -42,8 +42,8 @@ test('two copies of the app see each other’s changes', async () => {
   const other = await buildApp(pool, { publicUrl: 'http://test.localhost' });
   const [admin, token] = [await member('admin'), await guest()];
   await look(token, undefined, '/api/state', other);
-  await call(admin.token, 'PUT', '/staff/notice', { notice: 'From the first copy' });
-  expect((await look(token, undefined, '/api/state', other)).json()).toMatchObject({ event: { notice: 'From the first copy' } });
+  await call(admin.token, 'PUT', `/staff/messages/${uuid()}`, { text: 'From the first copy', placeId: null, until: null });
+  expect((await look(token, undefined, '/api/state', other)).json()).toMatchObject({ messages: [{ text: 'From the first copy' }] });
   await other.close();
 });
 
@@ -52,7 +52,7 @@ test('an unpaid booking is let go when anyone looks, without a background timer'
   const body = await tent(a);
   await call(a, 'POST', '/orders', body);
   await pool.query(`update orders set expires_at = now() - interval '1 minute'`);
-  expect((await state(b)).units.find((u) => u.id === body.unitId)?.busy).toEqual([]);
+  expect((await state(b)).units.find((u) => u.id === body.stays[0]?.unitId)?.busy).toEqual([]);
   expect((await state(a)).orders[0]?.status).toBe('expired');
 });
 

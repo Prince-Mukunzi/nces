@@ -30,7 +30,6 @@ export type EventInfo = {
   showTent: boolean;
   showRoom: boolean;
   showCare: boolean;
-  notice: string;
 };
 
 export type Dish = { id: string; name: string; detail: string; price: number; stock: number | null; open: boolean; sort: number };
@@ -48,6 +47,7 @@ export type Unit = {
 };
 export type Line = { dishId: string; name: string; price: number; qty: number };
 
+export type Stay = { id: number; unitId: string; unit: string; slots: Slots; price: number; held: boolean };
 export type Order = {
   id: string;
   number: number;
@@ -63,16 +63,16 @@ export type Order = {
   expiresAt: string | null;
   createdAt: string;
   lines: Line[];
-  unitId: string | null;
-  unitName: string | null;
-  slots: Slots | null;
+  stays: Stay[];
   rejected: string;
   usher: string;
 };
 
 export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
 export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
-export type Care = { id: string; wanted: string | null; place: string; status: CareStatus; helper: string; meetAt: string | null; meetPlace: string };
+export type Care = { id: string; wanted: string | null; place: string; status: CareStatus; helper: string; wants: string; meetAt: string | null; meetPlace: string };
+export type Pastor = { id: string; name: string; shifts: number[] };
+export type Message = { id: string; text: string; place: string; kind: UnitKind | null; until: string | null; createdAt: string };
 export type WalletKind = 'apple' | 'google';
 export type Registration = {
   church: string;
@@ -91,6 +91,8 @@ export type GuestState = {
   event: EventInfo;
   dishes: Dish[];
   units: Unit[];
+  pastors: Pastor[];
+  messages: Message[];
   me: Me | null;
   orders: Order[];
   care: Care[];
@@ -107,6 +109,7 @@ export type StaffPayment = {
   number: number;
   guest: string;
   phone: string;
+  kind: OrderKind;
   what: string;
   total: number;
   confirmed: number;
@@ -123,8 +126,19 @@ export type StaffPayment = {
 };
 export type StaffReceipt = { txid: string; amount: number; sender: string; createdAt: string };
 export type StaffCare = Care & { topic: Topic; note: string; guest: string; phone: string; direction: string; createdAt: string };
-export type CareTicket = { id: string; status: CareStatus; staffId: string | null; helper: string; createdAt: string };
-export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; createdAt: string };
+export type CareTicket = { id: string; status: CareStatus; wanted: string | null; wants: string; staffId: string | null; helper: string; createdAt: string };
+export type CareStats = {
+  asked: number;
+  waiting: number;
+  assigned: number;
+  met: number;
+  cancelled: number;
+  minutes: number | null;
+  topics: { topic: Topic; n: number }[];
+  pastors: { name: string; open: number; met: number }[];
+};
+export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; by: string; mine: boolean; createdAt: string };
+export type Activity = { id: number; at: string; who: string; action: string; about: string };
 export type Report = { title: string; columns: string[]; rows: (string | number)[][] };
 export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
 
@@ -166,6 +180,9 @@ export type StaffState = {
   care: StaffCare[];
   careWaiting: number;
   careTickets: CareTicket[];
+  careStats: CareStats | null;
+  messages: Message[];
+  inviteText: string;
   log: DeskEntry[];
   team: TeamMember[];
 };

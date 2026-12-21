@@ -6,7 +6,7 @@ import Fastify, { type FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { cleanPhone, isWholeMessage, readTxid } from '../shared/momo.ts';
-import type { GuestState, Me } from '../shared/types.ts';
+import type { GuestState, Me, Message, StaffOrder } from '../shared/types.ts';
 import { Fail, helperOf, limiter, newCode, readJpeg, secretOf } from './auth.ts';
 import { codeOf, one, tx, type Db } from './db.ts';
 import { phoneOrNone, registrationInput, saveRegistration } from './guests.ts';
@@ -28,11 +28,14 @@ const orderInput = z.discriminatedUnion('kind', [
     id, kind: z.literal('food'), placeId: id, total: z.int().min(0),
     lines: z.array(z.object({ dishId: id, qty: z.int().min(1).max(50) })).min(1).max(30),
   }),
-  z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), unitId: id, slots, total: z.int().min(0) }),
+  z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), stays: z.array(z.object({ unitId: id, slots })).min(1).max(10), total: z.int().min(0) }),
 ]);
 const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
 const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
-const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id, note: z.string().trim().max(400) });
+const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id, note: z.string().trim().max(400), pastorId: id.nullable().default(null) });
+
+const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
+  || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && (o.kind === 'food' ? o.place === message.place : o.stays.some((s) => s.unit === message.place)));
 
 type Options = { logger?: boolean; publicUrl: string; wallets?: WalletKeys; behindCdn?: boolean };
 
@@ -124,7 +127,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
       guest ? readCare(pool, guest.id) : [],
     ]);
     const state: GuestState = {
-      ...shared, care, wallets: offered(wallets),
+      ...shared, messages: shared.messages.filter((m) => reaches(m, orders)), care, wallets: offered(wallets),
       me: guest ? (({ id: _id, ...me }) => me)(guest) : null,
       orders: orders.map(({ guestId: _g, guest: _n, phone: _p, code: _c, usherId: _u, ...order }) => order),
     };
@@ -249,8 +252,11 @@ export async function buildApp(pool: pg.Pool, options: Options) {
       const guest = await guestId(db, request);
       const open = await one<{ n: number }>(db, `select count(*)::int as n from care where guest_id = $1 and status in ('new', 'assigned') and id <> $2`, [guest, body.id]);
       if ((open?.n ?? 0) >= 3) throw new Fail(409, 'too_many', 'You already have requests waiting. Someone will come to you.');
-      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note) values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing',
-        [body.id, guest, body.topic, body.wanted, body.placeId, body.note]);
+      if (body.pastorId && !await one(db, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [body.pastorId])) {
+        throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
+      }
+      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id) values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing',
+        [body.id, guest, body.topic, body.wanted, body.placeId, body.note, body.pastorId]);
     });
     return { ok: true };
   });
@@ -258,6 +264,12 @@ export async function buildApp(pool: pg.Pool, options: Options) {
   app.delete<{ Params: { id: string } }>('/api/care/:id', async (request) => {
     const guest = await guestId(pool, request);
     await pool.query(`update care set status = 'cancelled' where id = $1 and guest_id = $2 and status in ('new', 'assigned')`, [id.parse(request.params.id), guest]);
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/care/:id/anyone', async (request) => {
+    const guest = await guestId(pool, request);
+    await pool.query(`update care set wants_id = null where id = $1 and guest_id = $2 and status = 'new'`, [id.parse(request.params.id), guest]);
     return { ok: true };
   });
 
