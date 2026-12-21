@@ -207,3 +207,13 @@ test('food and pastors are there only during the event, tents can be booked befo
   vi.setSystemTime(Date.parse('2027-01-01T05:00:00+02:00'));
   await refused('ended');
 });
+
+test('rooms can be booked long before the event', async () => {
+  const [admin, token] = [await member('admin'), await guest()];
+  vi.setSystemTime(Date.parse('2026-12-21T09:00:00+02:00'));
+  const room = { kind: 'room', name: 'R101', label: 'Single room', direction: '', sleeps: 1, priceHalf: null, priceFull: 30000, open: true };
+  const id = uuid();
+  expect((await call(admin.token, 'PUT', `/staff/units/${id}`, room)).status).toBe(200);
+  expect((await call(token, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ unitId: id, slots: [0, 4] }], total: 60000 })).status).toBe(200);
+  expect((await state(token)).orders[0]).toMatchObject({ kind: 'room', status: 'unpaid', place: 'R101' });
+});

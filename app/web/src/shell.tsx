@@ -24,6 +24,7 @@ const TABS: Tab[] = [
   { key: 'story', group: 'Records', icon: 'story', label: 'Our story', need: ['admin'] },
   { key: 'reports', group: 'Records', icon: 'reports', label: 'Reports', need: ['money', 'admin'] },
   { key: 'activity', group: 'Records', icon: 'clock', label: 'Activity log', need: ['admin'] },
+  { key: 'clear', group: 'Records', icon: 'remove', label: 'Clear test data', need: ['admin'] },
 ];
 const GROUPS = ['Now', 'People', 'Set up', 'Records'];
 const groupName = (group: string) => t({ Now: 'Now', People: 'People', 'Set up': 'Set up', Records: 'Records' }[group] ?? group);

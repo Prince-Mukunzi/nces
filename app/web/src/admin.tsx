@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ActivityPage } from './activity.tsx';
-import { ClearData } from './clear.tsx';
+import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
 import { statusOf, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
@@ -23,7 +23,8 @@ const REPORTS: [string, string][] = [['attendance', 'Registration and attendance
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
   if (section === 'menu') return <Menu staff={staff} />;
-  if (section === 'locations') return <Locations staff={staff} />;
+  if (section === 'locations') return <Locations key={item} staff={staff} first={item} />;
+  if (section === 'clear') return <ClearPage staff={staff} />;
   if (section === 'signs') return <Signs staff={staff} />;
   if (section === 'people') return <People staff={staff} />;
   if (section === 'reports') return <Reports key={item} item={item} />;
@@ -153,8 +154,8 @@ function Menu({ staff }: { staff: StaffState }) {
 const ROOMS: [string, number, number][] = [['Single room', 1, 30000], ['Twin room', 2, 35000], ['Triple room', 3, 40000]];
 type Draft = Omit<Unit, 'busy'> & { many: string };
 
-function Locations({ staff }: { staff: StaffState }) {
-  const [kind, setKind] = useState<UnitKind>('tent');
+function Locations({ staff, first }: { staff: StaffState; first: string }) {
+  const [kind, setKind] = useState<UnitKind>(first === 'room' ? 'room' : 'tent');
   const [unit, setUnit] = useState<Draft | null>(null);
   const [find, setFind] = useState('');
   const units = staff.units.filter((u) => u.kind === kind);
@@ -334,7 +335,6 @@ function EventPage({ staff }: { staff: StaffState }) {
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
-      <ClearData staff={staff} />
     </form>
   );
 }

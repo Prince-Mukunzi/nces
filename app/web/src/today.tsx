@@ -177,10 +177,12 @@ function Waiting({ staff }: { staff: StaffState }) {
     [has(staff, 'admin') ? staff.team.filter((m) => m.active && !m.shifts.length).length : 0, '1 person on the team has no shift', '{n} people on the team have no shift', 'people', 'people'],
   ];
   const due = items.filter(([n]) => n > 0);
-  if (!due.length && !firstEmpty) return <p class="calm"><Icon name="done" size={28} />{t('All caught up. Nothing is waiting for you.')}</p>;
+  const noRooms = has(staff, 'admin') && event.showRoom && !staff.units.some((u) => u.kind === 'room');
+  if (!due.length && !firstEmpty && !noRooms) return <p class="calm"><Icon name="done" size={28} />{t('All caught up. Nothing is waiting for you.')}</p>;
   return (
     <section class="stack"><h2>{t('Needs you now')}</h2><div class="tasks">
       {due.map(([n, one, many, to, icon]) => <a key={one} class="task" href={`#/team/${to}`}><Icon name={icon} /><span class="grow">{plural(n, one, many)}</span><Icon name="next" /></a>)}
+      {noRooms && <a class="task" href="#/team/locations/room"><Icon name="room" /><span class="grow">{t('Add the hotel’s rooms. Guests can’t book one until you do.')}</span><Icon name="next" /></a>}
       {firstEmpty && <a class="task" href="#/team/people"><Icon name="people" /><span class="grow">{empty.length === 1 ? t('No volunteer on {day}, {part}', { day: dayOfShift(event, firstEmpty), part: partOf(event, firstEmpty).name }) : t('{n} shifts have no volunteer', { n: empty.length })}</span><Icon name="next" /></a>}
     </div></section>
   );
