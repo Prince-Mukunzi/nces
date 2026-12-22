@@ -25,9 +25,10 @@ const TABS: Tab[] = [
   { key: 'reports', group: 'Records', icon: 'reports', label: 'Reports', need: ['money', 'admin'] },
   { key: 'activity', group: 'Records', icon: 'clock', label: 'Activity log', need: ['admin'] },
   { key: 'clear', group: 'Records', icon: 'remove', label: 'Clear test data', need: ['admin'] },
+  { key: 'help', group: 'Help', icon: 'list', label: 'Help', need: ['usher', 'care', 'money', 'admin'] },
 ];
 const GROUPS = ['Now', 'People', 'Set up', 'Records'];
-const groupName = (group: string) => t({ Now: 'Now', People: 'People', 'Set up': 'Set up', Records: 'Records' }[group] ?? group);
+const groupName = (group: string) => t({ Now: 'Now', People: 'People', 'Set up': 'Set up', Records: 'Records', Help: 'Help' }[group] ?? group);
 const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', admin: 'Admin' }[role]);
 
 export const tabsFor = (staff: StaffState) => TABS.filter((tab) => tab.need.some((role) => staff.me.roles.includes(role)));
@@ -85,6 +86,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
           })}
         </nav>
         <div class="side-foot">
+          <a href="#/team/help" data-tip={t('Help')} aria-current={current === 'help' ? 'page' : undefined} onClick={close}><Icon name="list" /><span class="side-text">{t('Help')}</span></a>
           <a href="#/" data-tip={t('Guest screens')}><Icon name="home" /><span class="side-text">{t('Guest screens')}</span></a>
           <div class="side-me"><span class="initials" aria-hidden="true">{staff.me.name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase()}</span>
             <span class="side-text"><b>{staff.me.name}</b><small>{staff.me.roles.map(roleName).join(', ')}</small></span></div>
@@ -94,7 +96,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
       <div class="inset">
         <header class="topbar noprint">
           <button type="button" class="round" ref={trigger} aria-label={t('Show or hide the menu')} aria-expanded={drawer || wide} aria-controls="sidebar" onClick={toggle}><Icon name="sidebar" /></button>
-          <span class="crumbs">{tab && <><span>{groupName(tab.group)}</span><Icon name="next" size={18} /><b>{nameOf(tab)}</b></>}</span>
+          <span class="crumbs">{tab && <>{tab.group !== 'Help' && <><span>{groupName(tab.group)}</span><Icon name="next" size={18} /></>}<b>{nameOf(tab)}</b></>}</span>
           <Sync />{canScan() && tabs.some((x) => x.key === 'guests') && <a class="round scan-open" href="#/team/guests/scan" aria-label={t('Scan a pass')}><Icon name="signs" /></a>}<LangSwitch />
         </header>
         <main>{children}</main>

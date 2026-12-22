@@ -1,6 +1,6 @@
 # Guides
 
-Give each person the page for their role.
+Give each person the page for their role. The same answers are in the app: **How to use this app** at the bottom of the home page, and **Help** at the bottom of the team menu.
 
 | Who | Guide | Language |
 | --- | --- | --- |

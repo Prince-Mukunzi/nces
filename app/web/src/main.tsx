@@ -10,6 +10,7 @@ import { isNew, setHere, start, stopHelping, useStore } from './store.ts';
 import { Button, go, Offline, Skeleton } from './ui.tsx';
 import { Welcome } from './welcome.tsx';
 
+const HelpPage = lazy(() => import('./help.tsx').then((m) => ({ default: m.HelpPage })));
 const Team = lazy(() => import('./team.tsx').catch(() => {
   if (!sessionStorage.getItem('reloaded')) {
     sessionStorage.setItem('reloaded', '1');
@@ -31,7 +32,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
       )}
       {page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
         : page === 'welcome' ? <Welcome /> : page === 'register' ? <Register /> : page === 'map' ? <SiteMap />
-        : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
+        : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'help' ? <Suspense fallback={<Skeleton />}><HelpPage /></Suspense> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>
   );
 }

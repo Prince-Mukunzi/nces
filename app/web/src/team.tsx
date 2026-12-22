@@ -22,6 +22,7 @@ addWords(rwTeam);
 
 const loadAdmin = () => import('./admin.tsx');
 const Admin = lazy(loadAdmin);
+const Guide = lazy(() => import('./help.tsx').then((m) => ({ default: m.Guide })));
 const ADMIN = new Set(['story', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'activity', 'clear']);
 
 // The first visit loads these files before the service worker is in charge, so ask for them again once it is.
@@ -52,7 +53,8 @@ export default function Team({ section, item, invite }: { section: string; item:
     <Shell staff={staff} current={current}>
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
         : current === 'board' ? <Today staff={staff} /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'payments' ? <Payments staff={staff} open={item} /> : current === 'care' ? <CarePage staff={staff} />
-        : current === 'log' ? <Log staff={staff} /> : <Guests staff={staff} open={item} />}
+        : current === 'log' ? <Log staff={staff} />
+        : current === 'help' ? <><PageHead title={t('Help')} about={t('Answers for every part of the app. Tap a question to open it.')} /><Suspense fallback={<Skeleton />}><Guide roles={staff.me.roles} /></Suspense></> : <Guests staff={staff} open={item} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
     </Shell>

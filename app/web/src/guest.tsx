@@ -114,6 +114,7 @@ export function Home() {
       {staffToken && <a class="btn light wide" href="#/team">{t('Open the team screens')}</a>}
       {guest?.orders.length ? <a class="btn light wide" href="#/pass">{t('My bookings')}</a>
         : guest && !guest.me && <a class="btn text" href="#/recover">{t('I booked on another phone')}</a>}
+      <a class="btn text" href="#/help">{t('How to use this app')}</a>
     </>
   );
   return known ? <div class="roof"><Brand /><PullPass>{content}</PullPass></div> : <><Brand /><main class="body">{content}</main></>;
