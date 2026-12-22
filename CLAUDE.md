@@ -1,0 +1,58 @@
+# ADEPR Ntora 48 Hours of Prayer app
+
+Installable web app (PWA) for the church's "48 Hours End of the Year Thanksgiving Prayers", DOVE Hotel, Kigali: 30 Dec 2026 05:00 to 1 Jan 2027 05:00. Go-live Sun 27 Dec 2026. Guests book tents, imitaka and rooms, order food, pay with MoMo and ask for a pastor. The team (volunteers, desk and cashier, pastors, admins) runs it from `#/team`. Everything is managed by the church: no hotel API, no MTN merchant API.
+
+Code is in `app/`. `mockups/` and `brand/` are early references, not the product.
+
+## Stack and commands (run in `app/`)
+
+Node 24 (native TS, no build step for the server), Fastify 5, PostgreSQL, zod, Preact + Vite, generated service worker. npm only.
+
+- `npm run typecheck`, `npm run build`
+- `TEST_DATABASE_URL=postgres://.../church_test npm test` (tests wipe that database; never point at real data). Tests fake the clock: `test/helpers.ts` `DURING`.
+- `npm run cli -- seed | admin "Name" 078... | link "Name" | forget --yes`
+
+Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shifts, MoMo parsing, `web/src/` UI, `docs/` role guides, `test/`. Read `docs/how-it-works.md` before changing sync, offline or security.
+
+## Release (live data, be careful)
+
+- GitHub `Prince-Mukunzi/nces`, Vercel project root `app`, live at https://nces-zeta.vercel.app, database on Neon.
+- **Pushing `main` deploys and migrates the live database.** Never push without the owner typing approval. Never clear, reset or edit live data yourself.
+- Vercel runs several server copies: no timers, no in-memory state or rate limits (use PostgreSQL).
+- Migrations: new files only, never edit old ones. The previous app version must keep working while one runs. Put row `update`s last in a file (Postgres refuses ALTER/CREATE INDEX with pending trigger events). A table a screen shows needs a `bump` trigger.
+- Back up any local database before migrating it.
+
+## Product rules
+
+- Guests: no sign-up, no password. A phone secret plus a pass (QR + 5-letter code). Recovery is phone number + code.
+- Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
+- Food and pastor requests open only from event start to end. Tents, imitaka and rooms can be booked any time. Rooms exist only once an admin adds them (numbers and prices come from the hotel; never invent them).
+- Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free. Double booking is blocked by a database constraint.
+- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. iPhone copies the code instead. Proof is the pasted MoMo SMS; a screenshot alone proves nothing. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
+- Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
+- Clearing test data is its own admin page and closes once the event starts.
+- Never ask anyone for a MoMo PIN, anywhere in copy.
+
+## UI rules
+
+- Uncluttered, familiar patterns, quick actions, rewarding small animations. Progressive disclosure: one obvious action, the rest folded (`details`, sheets).
+- Neobrutalist: thick dark borders, offset shadows (`--off`, `--off-small`). Light blue surfaces, yellow = primary and selected. No orange or dark-heavy themes. Light/dark follows the system. Icons are Hugeicons.
+- Must work on weak internet and low-end phones: offline queue (`store.ts`) with optimistic overlay (`overlay.ts`), skeletons, empty states, small bundles, team code lazy-loaded.
+- Plain, short, human words. Every on-screen phrase needs Kinyarwanda: guest-visible and server messages in `web/src/rw.ts`, team-only in `web/src/rw-team.ts` (team-only files are listed in `test/i18n.test.ts`). The test finds phrases through `t('...')`; keep them literal.
+- The in-app guide is `web/src/help.tsx` (English and Kinyarwanda side by side). When a feature or button name changes, update it and `docs/`.
+- Open the page and look at it (phone and desktop, light and dark, both languages) before saying UI works.
+
+## Code rules
+
+- TS `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`. No `any`; no `as` outside parse boundaries. zod at every boundary.
+- Minimal code, few files, no speculative features or fallbacks. Edit existing files first.
+- Comments only for a non-obvious why. No emojis anywhere.
+- No `console.log` in committed code. Secrets never in source or the client bundle.
+- CSP is `default-src 'self'`: no third-party scripts, fonts or images.
+
+## Process
+
+- Conventional Commits, `type(scope): subject`, lowercase, imperative, max 72 chars, one change per commit. Commit after each working change; run typecheck and tests first.
+- Never add Claude, AI or any co-author/attribution lines to commits or PRs.
+- Keep the owner's and guests' personal data private; never send it to outside services.
+- Ask before pushing, deploying, deleting data or anything that touches the live site.
