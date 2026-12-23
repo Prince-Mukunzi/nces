@@ -37,11 +37,15 @@ function Guest({ page, arg }: { page: string; arg: string }) {
   );
 }
 
-function App() {
-  useStore();
+function Screens() {
   const [, page = '', arg = '', item = ''] = location.hash.split('/');
   if (page === 'team' || page === 'join') return <Suspense fallback={<div class="page body"><Skeleton /></div>}><Team section={page === 'join' ? 'join' : arg} item={item} invite={page === 'join' ? arg : ''} /></Suspense>;
   return <Guest page={page} arg={arg} />;
+}
+
+function App() {
+  useStore();
+  return <>{import.meta.env.VITE_TEST_SITE && <p class="test-site"><b>{t('Test site')}</b> {t('Nothing here is real. Don’t send money.')}</p>}<Screens /></>;
 }
 
 function arrive() {

@@ -448,4 +448,6 @@ export const rw: Record<string, string> = {
   "Open my registration": "Fungura aho niyandikishije",
   "Shared place, no booking needed": "Ahantu rusange, ntihafatwa",
   "MoMo code {code}, order {ref}": "Kode ya MoMo {code}, komande {ref}",
+  "Test site": "Urubuga rwo kugerageza",
+  "Nothing here is real. Don’t send money.": "Ibiri hano si ukuri. Ntukohereze amafaranga.",
 };
