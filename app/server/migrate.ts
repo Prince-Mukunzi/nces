@@ -14,6 +14,8 @@ export async function migrate(pool: pg.Pool): Promise<string[]> {
     for (const name of (await readdir(DIR)).filter((f) => f.endsWith('.sql')).sort()) {
       if (done.has(name)) continue;
       await client.query(await readFile(new URL(name, DIR), 'utf8'));
+      // Postgres refuses to alter a table with waiting deferred triggers, so run them before the next file.
+      await client.query('set constraints all immediate; set constraints all deferred');
       await client.query('insert into migrations (name) values ($1)', [name]);
       applied.push(name);
     }
