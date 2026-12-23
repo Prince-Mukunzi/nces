@@ -16,9 +16,8 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 
 ## Release (live data, be careful)
 
-- GitHub `Prince-Mukunzi/nces`, Vercel project root `app`, live at https://nces-zeta.vercel.app, database on Neon.
-- **Pushing `main` deploys and migrates the live database.** Never push without the owner typing approval. Never clear, reset or edit live data yourself.
-- Testing happens on a second Vercel project with its own Neon database, production branch `test`, `VITE_TEST_SITE=1` (setup in `docs/deploy.md`). Push to `test` first, then `main`. Never share a database between the two.
+- GitHub `Prince-Mukunzi/nces`, two Vercel projects with root `app`, each with its own Neon database. Test: branch `test`, project `nces`, https://nces-zeta.vercel.app, `VITE_TEST_SITE=1`. Real: branch `main`, project `adepr-ntora`, https://adepr-ntora.vercel.app. Push to `test` first, then `main`. Never share a database between them.
+- **Pushing `main` deploys and migrates the real database.** Never push without the owner typing approval. Never clear, reset or edit live data yourself.
 - Vercel runs several server copies: no timers, no in-memory state or rate limits (use PostgreSQL).
 - Migrations: new files only, never edit old ones. The previous app version must keep working while one runs. Put row `update`s last in a file (Postgres refuses ALTER/CREATE INDEX with pending trigger events). A table a screen shows needs a `bump` trigger.
 - Back up any local database before migrating it.
