@@ -62,6 +62,20 @@ Close that terminal when you are done.
 - Turn on airplane mode and open the app again. It should still open.
 - In **Firewall**, add a rate limit rule for paths starting with `/api/`, for example 1,200 requests a minute per IP address. Keep it generous: everyone on the church Wi-Fi, and many phones on mobile data, share one address. Set it to log first, then to block.
 
+## A separate test site
+
+A second Vercel project with its own database, so testing never touches real bookings.
+
+1. On Vercel choose **Add New, Project**, import the same repository again and name it `nces-test`. Set **Root Directory** to `app`.
+2. In its **Storage**, create a **new** Neon database in Frankfurt. Never connect the live one.
+3. Under **Environment Variables**, add `VITE_TEST_SITE` with the value `1`. It shows a strip on every page saying nothing there is real. Leave `PUBLIC_URL` out; the project's own address is used.
+4. Under **Settings, Git**, set the production branch to `test`.
+5. Deploy, then fill it as in step 4 above with the **test** database's address and `PUBLIC_URL` set to the test address.
+
+Push work to `test` first. When it is right there, push the same commits to `main`, which updates the live site. To practise food and pastor requests on the test site, set **Event, First day** to today.
+
+The MoMo code on the test site is the church's real one. Check the steps, but don't enter a PIN.
+
 ## Every day during the event
 
 Back up from a computer, with `DATABASE_URL` set to the direct address as in step 4. It needs the PostgreSQL tools, version 17 or the same as your database.
