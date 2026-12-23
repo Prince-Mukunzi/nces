@@ -20,19 +20,21 @@ export function Register() {
   const [error, setError] = useState('');
   const set = (change: Partial<Registration>) => setMore({ ...more, ...change });
   const event = guest?.event;
+  const during = !!guest && phase(guest) === 'open';
+  const canAsk = !!guest && guest.event.showCare && !guest.care.length && (during ? !me?.registered : phase(guest) === 'before');
 
   const submit = (e: Event) => {
     e.preventDefault();
     if (name.trim().length < 2) return setError(t('Write your name.'));
     if (!cleanPhone(phone) && !(own && !phone.trim())) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     if (!more.church.trim() || !more.gender || !more.ageGroup) return setError(t('Add your church, gender and age group.'));
-    if (pastor && !where) return setError(t('Choose where you are.'));
+    if (pastor && during && !where) return setError(t('Choose where you are.'));
     saveProfile(name.trim(), phone.trim());
     const token = store.profile.token;
     enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token, body: { ...more } });
     if (pastor) {
       const id = uuid();
-      enqueue({ key: `care:${id}`, method: 'POST', path: '/care', token, body: { id, topic: 'private', wanted: null, note: '', placeId: where, pastorId: null } });
+      enqueue({ key: `care:${id}`, method: 'POST', path: '/care', token, body: { id, topic: 'private', wanted: null, note: '', placeId: during ? where : null, pastorId: null } });
     }
     buzz();
     go('#/pass');
@@ -56,8 +58,8 @@ export function Register() {
           <Chips label={t('Which prayer shifts will you attend?')} value={more.shifts} options={Array.from({ length: event.shifts }, (_, i) => ({ value: i + 1, label: `${i + 1}. ${shiftLabel(event, i + 1, lang())}` }))}
             onPick={(n) => set({ shifts: more.shifts.includes(n) ? more.shifts.filter((x) => x !== n) : [...more.shifts, n] })} /></div>}
         <Field label={t('Emergency contact (optional)')} placeholder="078 123 4567" value={more.emergency} onValue={(emergency) => set({ emergency })} />
-        {guest && phase(guest) === 'open' && !me?.registered && <label class="check"><input type="checkbox" checked={pastor} onChange={(e) => setPastor(e.currentTarget.checked)} /><span>{t('I would like to talk to a pastor')}</span></label>}
-        {pastor && <PlacePick value={where} onPick={setWhere} />}
+        {canAsk && <label class="check"><input type="checkbox" checked={pastor} onChange={(e) => setPastor(e.currentTarget.checked)} /><span>{t('I would like to talk to a pastor')}<br /><small>{t('It’s free, and only the pastors see this.')}</small></span></label>}
+        {pastor && during && <PlacePick value={where} onPick={setWhere} />}
         {error && <p class="error" role="alert">{error}</p>}
         <Button type="submit" class="wide">{t(me?.registered ? 'Save' : 'Register')}</Button>
       </form>

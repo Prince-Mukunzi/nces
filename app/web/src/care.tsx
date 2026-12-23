@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { clockLabel, daysLeft, localTime, momentOf } from '../../shared/time.ts';
+import { clockLabel, daysLeft, localTime, momentOf, shiftStart } from '../../shared/time.ts';
 import type { CareStats, CareTicket, StaffCare, StaffState } from '../../shared/types.ts';
 import { change } from './desk.ts';
 import { TOPIC_NAMES } from './guest.tsx';
@@ -40,7 +40,7 @@ function Queue({ staff }: { staff: StaffState }) {
   const [time, setTime] = useState('');
   const [place, setPlace] = useState('');
   const begin = (c: StaffCare) => {
-    const soon = Math.max(now() + 10 * 60_000, Date.parse(c.meetAt ?? c.wanted ?? '') || 0);
+    const soon = Math.max(now() + 10 * 60_000, shiftStart(staff.event, 1), Date.parse(c.meetAt ?? c.wanted ?? '') || 0);
     setTime(localTime(Math.ceil(soon / 300_000) * 300_000));
     setPlace(c.meetPlace || c.place);
     setTaking(c);
@@ -57,7 +57,7 @@ function Queue({ staff }: { staff: StaffState }) {
   const card = (c: StaffCare) => (
     <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
       {c.status === 'new' && <div class="row wrap">{c.wants && <Tag tone="warm">{t('Asked for you')}</Tag>}<Tag>{waited(c.createdAt)}</Tag></div>}
-      <div class="row between"><Where code={c.place} direction={c.direction} /><b>{c.status === 'new' ? c.wanted ? when(c.wanted) : t('Now') : c.meetAt ? clockLabel(Date.parse(c.meetAt)) : ''}</b></div>
+      <div class="row between">{c.place || c.meetPlace ? <Where code={c.place || c.meetPlace} direction={c.direction} /> : <span class="grow"><b>{t('Asked while registering')}</b><br /><small>{t('Call to agree on a time and place.')}</small></span>}<b>{c.status === 'new' ? c.wanted ? when(c.wanted) : c.place ? t('Now') : '' : c.meetAt ? c.place ? clockLabel(Date.parse(c.meetAt)) : when(c.meetAt) : ''}</b></div>
       <p><b>{c.guest}</b>, {t(TOPIC_NAMES[c.topic])}</p><Phone number={c.phone} />
       {c.note && <p>{c.note}</p>}
       {c.status === 'new' && <Button onClick={() => begin(c)}>{t('I’ll go')}</Button>}
@@ -73,7 +73,7 @@ function Queue({ staff }: { staff: StaffState }) {
       <section class="stack"><h2>{t('Waiting')}</h2>{waiting.length ? <div class="grid">{waiting.map(card)}</div> : <Empty icon="care" title={t('Nobody is waiting.')} text={t('New requests appear here by themselves.')} />}
         {elsewhere > 0 && <p class="muted">{elsewhere === 1 ? t('1 more person asked for another pastor by name.') : t('{n} more people asked for another pastor by name.', { n: elsewhere })}</p>}</section>
       {taking && <Sheet title={t('Meet {name}', { name: taking.guest })} onClose={() => setTaking(null)}>
-        <form class="form" onSubmit={accept}><MomentPick days={daysLeft(staff.event, now())} value={time} onValue={setTime} /><Field label={t('Where')} value={place} onValue={setPlace} /><Button type="submit" disabled={!/T\d/.test(time)}>{t('Tell them I’m coming')}</Button></form></Sheet>}
+        <form class="form" onSubmit={accept}><MomentPick days={daysLeft(staff.event, now())} value={time} onValue={setTime} /><Field label={t('Where')} value={place} onValue={setPlace} /><Button type="submit" disabled={!/T\d/.test(time) || !place.trim()}>{t('Tell them I’m coming')}</Button></form></Sheet>}
     </>
   );
 }
@@ -84,7 +84,7 @@ function Tickets({ staff, titled }: { staff: StaffState; titled: boolean }) {
   const card = (c: CareTicket, i: number) => (
     <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
       <div class="row between wrap"><b>{t('Request')} {i + 1}</b><Tag tone={c.status === 'new' ? 'warm' : 'good'}>{c.status === 'new' ? waited(c.createdAt) : c.helper}</Tag></div>
-      <dl class="facts"><dt>{t('Asked')}</dt><dd>{when(c.createdAt)}</dd><dt>{t('Wants to meet')}</dt><dd>{c.wanted ? when(c.wanted) : t('Now')}</dd>{c.wants && <><dt>{t('Asked for')}</dt><dd>{c.wants}</dd></>}</dl>
+      <dl class="facts"><dt>{t('Asked')}</dt><dd>{when(c.createdAt)}</dd><dt>{t('Wants to meet')}</dt><dd>{c.wanted ? when(c.wanted) : t(Date.parse(c.createdAt) < shiftStart(staff.event, 1) ? 'To agree by phone' : 'Now')}</dd>{c.wants && <><dt>{t('Asked for')}</dt><dd>{c.wants}</dd></>}</dl>
       <Select label={t('Give to a pastor')} hint={t('Give to a pastor')} value={c.staffId} onPick={(staffId) => give(c, staffId)} groups={[{ options: pastors }]} />
     </article>
   );

@@ -47,7 +47,7 @@ export function slidesOf(s: Numbers, event: EventInfo): Slide[] {
     s.wholeTime > 0 && { key: 'whole', icon: 'afternoon', value: s.wholeTime, title: t(came ? 'people were there in every shift' : 'people plan to come to every shift'), line: t('From the first hour to the last') },
     s.hours > 0 && { key: 'hours', icon: 'heart', value: s.hours, title: t('hours given, all together'), line: t('If we add up the time of every person') },
     !!favourite && { key: 'food', icon: 'food', value: s.dishes.reduce((n, d) => n + d.qty, 0), title: t('plates and drinks served'), line: s.minutes !== null ? t('Brought by volunteers in about {n} minutes', { n: Math.max(1, s.minutes) }) : '', body: <Rows list={s.dishes.slice(0, 5).map((d) => ({ name: d.name, n: d.qty }))} /> },
-    s.shelters + s.rooms > 0 && { key: 'places', icon: 'tent', value: s.shelters + s.rooms, title: t('tents, imitaka and rooms used'), line: s.nights > 0 ? plural(s.nights, '1 night slept in the rooms', '{n} nights slept in the rooms') : '' },
+    s.shelters + s.rooms > 0 && { key: 'places', icon: 'tent', value: s.shelters + s.rooms, title: t('tents, umbrellas and rooms used'), line: s.nights > 0 ? plural(s.nights, '1 night slept in the rooms', '{n} nights slept in the rooms') : '' },
     s.talks > 0 && { key: 'talks', icon: 'talk', value: s.talks, title: t('conversations with a pastor'), line: t('Names and words stay private') },
     s.team > 0 && { key: 'team', icon: 'care', value: s.team, title: t('people served on the team'), line: t('Thank you to every one of them') },
     { key: 'end', icon: null, value: null, title: t(came ? 'Thank you for praying with us' : 'See you there'), line: event.motto },

@@ -5,19 +5,20 @@ import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, 
 import { ActivityPage } from './activity.tsx';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
-import { statusOf, titleOf } from './guest.tsx';
+import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { OrderMoney } from './money.tsx';
 import { People } from './people.tsx';
+import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
 import { send, store, uuid } from './store.ts';
 import { Story } from './story.tsx';
 import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, TimePick, when } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
-const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
+const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
 const REPORTS: [string, string][] = [['attendance', 'Registration and attendance'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care'], ['desk', 'Enquiries and lost and found']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
@@ -53,7 +54,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const whats = [['all', 'Everything', 'orders'], ['food', 'Food', 'food'], ['stays', 'Tents and rooms', 'tent']] as const;
   return (
     <>
-      <PageHead title={t('Orders')} about={t('Food, tents, imitaka and rooms')} />
+      <PageHead title={t('Orders')} about={t('Food, tents, umbrellas and rooms')} />
       <div class="kinds" role="group" aria-label={t('Type')}>{whats.map(([value, label, icon]) => <button type="button" key={value} class={value} aria-pressed={what === value} onClick={() => { setWhat(value); setShow('all'); }}>
         <Glyph name={icon} tone={value === 'food' ? 'yellow' : value === 'stays' ? 'blue' : ''} /><span><b>{staff.orders.filter((o) => isOf(o, value) && fits(o, 'all')).length}</b><br />{t(label)}</span></button>)}</div>
       <div class="tools"><SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
@@ -101,13 +102,13 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
       {order.status === 'stuck' && <p class="card yellow">{t(order.stays.length > 1 ? 'They paid after the hold ended and someone else has at least one of these places. Move those, or cancel and give the money back.' : 'They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
       <OrderMoney order={order} staff={staff} />
       {order.hasPhoto && <DeliveryPhoto id={order.id} />}
-      {admin && !food && !ended && <section class="stack"><h3>{t('Move to another place')}</h3>
+      {admin && !food && !ended && <section class="stack"><h3>{t(noNumber(order) ? 'Give a room number' : 'Move to another place')}</h3>
         {order.stays.map((s) => {
           const lost = order.status === 'stuck' && !s.held && !!staff.units.find((u) => u.id === s.unitId)?.busy.some((b) => overlaps(b, s.slots));
           const open = moving === s.id || order.stays.length === 1;
           return <div class="stack" key={s.id}>
             {order.stays.length > 1 && <div class="row between"><span><b>{s.unit}</b><br /><small>{slotsLabel(staff.event, order.kind as StayKind, s.slots, lang())}</small></span>{lost && <Tag tone="bad">{t('Taken')}</Tag>}{!open && <Button kind="light" class="small" onClick={() => setMoving(s.id)}>{t('Move')}</Button>}</div>}
-            {open && <Select label={`${t('Move to another place')}: ${s.unit}`} hint={t('Choose a free one')} value={null} onPick={(unitId) => { setMoving(null); void run('move', { unitId, stayId: s.id }, t('Moved')); }} groups={[{ codes: true, options: staff.units.filter((u) => free(u, s.slots)).map((u) => ({ value: u.id, label: u.name })) }]} />}
+            {open && <Select label={`${t('Move to another place')}: ${s.unit}`} hint={t('Choose a free one')} value={null} onPick={(unitId) => { setMoving(null); void run('move', { unitId, stayId: s.id }, t('Moved')); }} groups={s.unitId ? [{ codes: true, options: staff.units.filter((u) => free(u, s.slots)).map((u) => ({ value: u.id, label: u.name })) }] : roomChoices(s, staff.units.filter((u) => free(u, s.slots)))} />}
           </div>;
         })}</section>}
       {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
@@ -151,7 +152,6 @@ function Menu({ staff }: { staff: StaffState }) {
   );
 }
 
-const ROOMS: [string, number, number][] = [['Single room', 1, 30000], ['Twin room', 2, 35000], ['Triple room', 3, 40000]];
 type Draft = Omit<Unit, 'busy'> & { many: string };
 
 function Locations({ staff, first }: { staff: StaffState; first: string }) {
@@ -163,9 +163,9 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
   const body = ({ id: _id, many: _many, busy: _busy, ...rest }: Draft & { busy?: unknown }) => rest;
   const add = () => {
     const last = units[units.length - 1];
-    const prefix = { tent: 'T', igitaka: 'I', room: 'R', hall: 'H-', desk: 'DESK' }[kind];
+    const prefix = { tent: 'T', igitaka: 'U', room: 'R', hall: 'H-', desk: 'DESK' }[kind];
     const next = kind === 'tent' || kind === 'igitaka' ? String(units.length + 1).padStart(2, '0') : kind === 'hall' ? String.fromCharCode(65 + units.filter((u) => u.name.startsWith('H-')).length) : '';
-    setUnit({ id: '', kind, name: prefix + next, label: kind === 'room' ? ROOMS[0]?.[0] ?? '' : '', direction: '', sleeps: kind === 'room' ? 1 : last?.sleeps ?? 2, priceHalf: kind === 'room' || !bookable ? null : last?.priceHalf ?? 0, priceFull: kind === 'room' ? 30000 : last?.priceFull ?? 0, open: true, many: '1' });
+    setUnit({ id: '', kind, name: prefix + next, label: kind === 'room' ? staff.roomTypes[0]?.name ?? '' : '', direction: '', sleeps: kind === 'room' ? 1 : last?.sleeps ?? 2, priceHalf: kind === 'room' || !bookable ? null : last?.priceHalf ?? 0, priceFull: kind === 'room' ? staff.roomTypes[0]?.price ?? 0 : last?.priceFull ?? 0, open: true, many: '1' });
   };
   const save = async (e: Event) => {
     e.preventDefault();
@@ -190,10 +190,11 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
   const set = (change: Partial<Draft>) => unit && setUnit({ ...unit, ...change });
   return (
     <>
-      <PageHead title={t('Locations')} about={t('Tents, imitaka, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
+      <PageHead title={t('Locations')} about={t('Tents, umbrellas, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} /><Filters label={t('Locations')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} /></div>
+      {kind === 'room' && <RoomDesk staff={staff} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
       <DataView name="locations" rows={units.filter((u) => `${u.name} ${u.label} ${u.direction}`.toLowerCase().includes(find.trim().toLowerCase()))} id={(u) => u.id} narrowed={!!find.trim() && units.length > 0} onOpen={(u) => setUnit({ ...u, many: '1' })}
-        empty={{ icon: kind, title: t(kind === 'room' ? 'No rooms yet' : 'Nothing here yet.'), text: t(kind === 'room' ? 'Add the room numbers the hotel gives you. Guests can’t book a room until then.' : 'Add the first one, or many at once.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
+        empty={{ icon: kind, title: t(kind === 'room' ? 'No rooms yet' : 'Nothing here yet.'), text: t(kind === 'room' ? 'Guests already book by room type. Add the room numbers when the hotel gives them, then give each booking its room.' : 'Add the first one, or many at once.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
           { label: t('Code'), spot: 'main', cell: (u) => <span class="row"><Glyph name={u.kind} /><b>{u.name}</b></span>, sort: (u) => u.name },
           ...(units.some((u) => u.label) ? [{ label: t('Description'), cell: (u: Unit) => t(u.label), sort: (u: Unit) => u.label }] : []),
           { label: t('How to get there'), spot: 'sub', cell: (u) => u.direction || <span class="muted">{t('No direction yet')}</span>, sort: (u) => u.direction },
@@ -205,12 +206,12 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
           { label: t('Open'), spot: 'side', cell: (u) => <Switch on={u.open} label={`${t('Open')}: ${u.name}`} text={t(u.open ? 'Open' : 'Closed')} onFlip={(open) => void put(u.id, { ...body({ ...u, many: '' }), open })} />, sort: (u) => Number(!u.open) },
         ]} />
       {unit && <Sheet title={unit.id ? `${t('Change')} ${unit.name}` : t('Add')} onClose={() => setUnit(null)}><form class="form" onSubmit={save}>
-        {kind === 'room' && <Chips label={t('Room type')} value={unit.label} options={ROOMS.map(([label]) => ({ value: label, label: t(label) }))} onPick={(label) => { const room = ROOMS.find((r) => r[0] === label); if (room) set({ label, sleeps: room[1], priceFull: room[2] }); }} />}
+        {kind === 'room' && <Chips label={t('Room type')} value={unit.label} options={staff.roomTypes.map((r) => ({ value: r.name, label: t(r.name) }))} onPick={(label) => { const room = staff.roomTypes.find((r) => r.name === label); if (room) set({ label, sleeps: room.sleeps, priceFull: room.price }); }} />}
         <div class="two"><Field label={t(unit.id ? 'Code on the sign' : 'First code')} maxLength={12} value={unit.name} onValue={(name) => set({ name: name.toUpperCase() })} />
           {!unit.id ? <Field label={t('How many')} inputMode="numeric" value={unit.many} onValue={(v) => set({ many: digits(v) })} /> : <Field label={t('Sleeps')} inputMode="numeric" value={String(unit.sleeps)} onValue={(v) => set({ sleeps: Math.max(1, Number(digits(v))) })} />}</div>
         {kind !== 'room' && <Field label={t('Description (optional)')} value={unit.label} onValue={(label) => set({ label })} />}
         <Field label={t('How to get there')} placeholder={t('Garden, second row, left of the fountain')} value={unit.direction} onValue={(direction) => set({ direction })} />
-        {bookable && <div class="two">{kind !== 'room' && <Field label={t('Half day')} inputMode="numeric" value={String(unit.priceHalf ?? 0)} onValue={(v) => set({ priceHalf: Number(digits(v)) })} />}<Field label={t(kind === 'room' ? 'Per night' : 'Full day')} inputMode="numeric" value={String(unit.priceFull)} onValue={(v) => set({ priceFull: Number(digits(v)) })} /></div>}
+        {bookable && kind !== 'room' && <div class="two"><Field label={t('Half day')} inputMode="numeric" value={String(unit.priceHalf ?? 0)} onValue={(v) => set({ priceHalf: Number(digits(v)) })} /><Field label={t('Full day')} inputMode="numeric" value={String(unit.priceFull)} onValue={(v) => set({ priceFull: Number(digits(v)) })} /></div>}
         <Button type="submit" disabled={!unit.name.trim()}>{t('Save')}</Button>{unit.id && <Button kind="text" onClick={() => remove(unit)}>{t('Remove')}</Button>}</form></Sheet>}
     </>
   );
@@ -333,7 +334,7 @@ function EventPage({ staff }: { staff: StaffState }) {
       {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
       {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && (staff.team.some((m) => m.shifts.length) || staff.guests.some((g) => g.shifts.length)) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
-      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
+      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent or umbrella', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
     </form>
   );

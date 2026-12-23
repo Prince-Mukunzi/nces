@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Activity } from '../shared/types.ts';
-import { app, call, DURING, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
+import { app, call, DURING, guest, member, paid, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
 afterAll(async () => { await app.close(); await pool.end(); });
@@ -216,4 +216,53 @@ test('rooms can be booked long before the event', async () => {
   expect((await call(admin.token, 'PUT', `/staff/units/${id}`, room)).status).toBe(200);
   expect((await call(token, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ unitId: id, slots: [0, 4] }], total: 60000 })).status).toBe(200);
   expect((await state(token)).orders[0]).toMatchObject({ kind: 'room', status: 'unpaid', place: 'R101' });
+});
+
+test('rooms are booked by type, capped, and numbered later', async () => {
+  const [admin, one, two] = [await member('admin'), await guest(), await guest()];
+  vi.setSystemTime(Date.parse('2026-12-23T09:00:00+02:00'));
+  const book = (token: string, roomType: string, slots: number[], price: number, id = uuid()) => call(token, 'POST', '/orders', { id, kind: 'room', stays: [{ roomType, slots }], total: price });
+  const types = (single: number | null) => [{ name: 'Single room', price: 30000, rooms: single }, { name: 'Twin room', price: 35000, rooms: null }];
+  expect((await state(one)).roomTypes.map((r) => [r.name, r.price])).toEqual([['Single room', 30000], ['Twin room', 35000], ['Triple room', 40000]]);
+  expect((await call(admin.token, 'PUT', '/staff/rooms', { total: 2, types: types(1) })).status).toBe(200);
+
+  const id = uuid();
+  const both = await Promise.all([book(one, 'Single room', [0, 4], 60000, id), book(two, 'Single room', [2, 4], 30000)]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  await pool.query('delete from orders');
+  expect((await book(one, 'Single room', [0, 4], 60000, id)).status).toBe(200);
+  expect((await book(two, 'Twin room', [0, 2], 35000)).status).toBe(200);
+  expect((await book(two, 'Triple room', [0, 2], 40000)).body['code']).toBe('taken');
+  expect((await book(two, 'Triple room', [2, 4], 40000)).status).toBe(200);
+  expect((await book(two, 'Castle', [2, 4], 1)).body['code']).toBe('closed');
+  expect((await state(one)).orders[0]).toMatchObject({ place: 'Single room', stays: [{ unitId: null, unit: 'Single room' }] });
+
+  const unitId = uuid();
+  await call(admin.token, 'PUT', `/staff/units/${unitId}`, { kind: 'room', name: 'R101', label: 'Single room', direction: '', sleeps: 1, priceHalf: null, priceFull: 30000, open: true });
+  expect((await call(admin.token, 'POST', `/staff/orders/${id}/move`, { unitId })).status).toBe(200);
+  expect((await state(one)).orders[0]).toMatchObject({ place: 'R101', stays: [{ unitId }] });
+  expect((await call(admin.token, 'GET', '/staff/reports/allocation')).status).toBe(200);
+});
+
+test('a late payment for a full room type waits for help', async () => {
+  const [admin, late, quick] = [await member('admin'), await guest(), await guest()];
+  await call(admin.token, 'PUT', '/staff/rooms', { total: 60, types: [{ name: 'Single room', price: 30000, rooms: 1 }] });
+  const id = uuid();
+  const body = { kind: 'room', stays: [{ roomType: 'Single room', slots: [0, 2] }], total: 30000 };
+  await call(late, 'POST', '/orders', { id, ...body });
+  await pool.query(`update orders set expires_at = now() - interval '1 minute'`);
+  expect((await call(quick, 'POST', '/orders', { id: uuid(), ...body })).status).toBe(200);
+  await call(late, 'POST', '/proofs', { id: uuid(), orderId: id, message: paid('88877766655', 30000) });
+  expect((await state(late)).orders[0]?.status).toBe('stuck');
+});
+
+test('a pastor can be asked for while registering, before the event', async () => {
+  const [pastor, token] = [await member('care'), await guest()];
+  vi.setSystemTime(Date.parse('2026-12-27T10:00:00+02:00'));
+  const ask = (placeId: string | null) => call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId });
+  expect((await ask((await state(token)).units[0]?.id ?? null)).body['code']).toBe('not_yet');
+  expect((await ask(null)).status).toBe(200);
+  expect((await staffState(pastor.token)).care).toMatchObject([{ place: '', status: 'new' }]);
+  vi.setSystemTime(Date.parse('2027-01-01T06:00:00+02:00'));
+  expect((await ask(null)).body['code']).toBe('ended');
 });

@@ -7,6 +7,7 @@ import { change } from './desk.ts';
 import { t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { SearchBox } from './list.tsx';
+import { needRooms } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
 import { canScan } from './scan.tsx';
 import { helpGuest, now, useClock, uuid } from './store.ts';
@@ -99,7 +100,7 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
   };
   const remove = (m: Message) => void change('DELETE', `/messages/${m.id}`, {}, { label: t('Remove the message'), done: t('Message removed.') });
   const name = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
-  const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']] as const;
+  const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']] as const;
   const live = stillUp(staff);
   return (
     <Sheet title={t('Send a message')} onClose={onClose}>
@@ -174,15 +175,14 @@ function Waiting({ staff }: { staff: StaffState }) {
     [office ? staff.payments.filter((p) => p.status === 'checking').length : 0, '1 payment is waiting to be checked', '{n} payments are waiting to be checked', 'payments', 'payments'],
     [office ? orders.filter((o) => o.status === 'stuck').length : 0, '1 booking needs your help', '{n} bookings need your help', 'orders', 'alert'],
     [has(staff, 'admin') ? staff.careWaiting : has(staff, 'care') ? staff.care.filter((c) => c.status === 'new').length : 0, '1 person is waiting for a pastor', '{n} people are waiting for a pastor', 'care', 'care'],
+    [has(staff, 'admin') ? needRooms(orders).length : 0, '1 room booking needs a room number', '{n} room bookings need a room number', 'locations/room', 'room'],
     [has(staff, 'admin') ? staff.team.filter((m) => m.active && !m.shifts.length).length : 0, '1 person on the team has no shift', '{n} people on the team have no shift', 'people', 'people'],
   ];
   const due = items.filter(([n]) => n > 0);
-  const noRooms = has(staff, 'admin') && event.showRoom && !staff.units.some((u) => u.kind === 'room');
-  if (!due.length && !firstEmpty && !noRooms) return <p class="calm"><Icon name="done" size={28} />{t('All caught up. Nothing is waiting for you.')}</p>;
+  if (!due.length && !firstEmpty) return <p class="calm"><Icon name="done" size={28} />{t('All caught up. Nothing is waiting for you.')}</p>;
   return (
     <section class="stack"><h2>{t('Needs you now')}</h2><div class="tasks">
       {due.map(([n, one, many, to, icon]) => <a key={one} class="task" href={`#/team/${to}`}><Icon name={icon} /><span class="grow">{plural(n, one, many)}</span><Icon name="next" /></a>)}
-      {noRooms && <a class="task" href="#/team/locations/room"><Icon name="room" /><span class="grow">{t('Add the hotel’s rooms. Guests can’t book one until you do.')}</span><Icon name="next" /></a>}
       {firstEmpty && <a class="task" href="#/team/people"><Icon name="people" /><span class="grow">{empty.length === 1 ? t('No volunteer on {day}, {part}', { day: dayOfShift(event, firstEmpty), part: partOf(event, firstEmpty).name }) : t('{n} shifts have no volunteer', { n: empty.length })}</span><Icon name="next" /></a>}
     </div></section>
   );
@@ -256,7 +256,7 @@ function Places({ staff }: { staff: StaffState }) {
   const inside = new Set(staff.orders.filter((o) => o.stage === 'in' && o.status === 'paid').flatMap((o) => o.stays.filter((s) => overlaps(s.slots, [slot, slot + 1])).map((s) => s.unitId)));
   const status = (u: Unit) => (!u.open ? 'shut' : inside.has(u.id) ? 'in' : u.busy.some((b) => slot < 0 || overlaps(b, [slot, slot + 1])) ? 'busy' : 'free');
   const word = { shut: 'Closed', in: 'Here', busy: 'Booked', free: 'Free' };
-  const kinds = ([['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']] as const).map(([kind, label]) => ({ kind, label, units: staff.units.filter((u) => u.kind === kind) })).filter(({ units }) => units.length);
+  const kinds = ([['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']] as const).map(([kind, label]) => ({ kind, label, units: staff.units.filter((u) => u.kind === kind) })).filter(({ units }) => units.length);
   if (!kinds.length) return null;
   return (
     <section class="panel wide-panel"><div class="row between wrap"><h2>{t('Places to rest')}</h2><span class="key"><span><i class="c" />{t('Free')}</span><span><i />{t('Booked')}</span><span><i class="in" />{t('Here')}</span></span></div>

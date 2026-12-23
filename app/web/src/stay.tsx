@@ -1,15 +1,17 @@
 import { useState } from 'preact/hooks';
+import { roomsLeft } from '../../shared/rooms.ts';
 import { choices, overlaps, slotsLabel, stayPrice, type Choice } from '../../shared/time.ts';
-import type { GuestState, StayKind, Unit } from '../../shared/types.ts';
+import type { GuestState, Slots, StayKind, Unit } from '../../shared/types.ts';
 import { kindName, kindsName, submitOrder, WhoSheet } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { now, useStore, uuid, type StayPick } from './store.ts';
-import { Button, buzz, Chips, Empty, Head, icons, rwf, Skeleton } from './ui.tsx';
+import { Button, buzz, Chips, Count, Empty, Head, icons, rwf, Skeleton } from './ui.tsx';
 
 export const MOST_PICKS = 10;
 export const sumOf = (picks: StayPick[]) => picks.reduce((sum, p) => sum + p.price, 0);
-export const chosenLabel = (kind: StayKind, picks: StayPick[]) => (picks.length === 1 ? `${kindName(kind)} ${picks[0]?.unit}` : t('{n} chosen', { n: picks.length }));
+const pickName = (kind: StayKind, p: StayPick) => (p.unitId ? `${kindName(kind)} ${p.unit}` : t(p.unit));
+export const chosenLabel = (kind: StayKind, picks: StayPick[]) => (picks.length === 1 && picks[0] ? pickName(kind, picks[0]) : t('{n} chosen', { n: picks.length }));
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const partOf = (c: Choice) => `${c.slots[1] - c.slots[0]}${c.slots[0] % 2}`;
@@ -17,15 +19,18 @@ const part = (c: Choice) => capital(c.label.split(', ')[1] ?? c.label);
 const freeAt = (unit: Unit, choice: Choice) => unit.open && stayPrice(unit, choice.slots) !== null && !unit.busy.some((b) => overlaps(b, choice.slots));
 
 export const stillFree = (guest: GuestState, picks: StayPick[]) =>
-  picks.filter((p) => guest.units.some((u) => u.id === p.unitId && u.open && !u.busy.some((b) => overlaps(b, p.slots))));
+  picks.reduce<StayPick[]>((kept, p) => ((p.unitId ? guest.units.some((u) => u.id === p.unitId && u.open && !u.busy.some((b) => overlaps(b, p.slots))) : moreRooms(guest, kept, p.unit, p.slots) > 0) ? [...kept, p] : kept), []);
+
+const moreRooms = (guest: GuestState, picks: StayPick[], type: string, slots: Slots) =>
+  roomsLeft(guest.roomTypes.map((r) => ({ ...r, busy: [...r.busy, ...picks.filter((p) => !p.unitId && p.unit === r.name).map((p) => p.slots)] })), guest.event.rooms, type, slots);
 
 export const anyFree = (guest: GuestState, kinds: StayKind[]) =>
   kinds.some((kind) => { const times = choices(guest.event, kind, now()); return guest.units.some((u) => u.kind === kind && times.some((c) => freeAt(u, c))); });
 
 export function PickedStays({ guest, kind, picks, onPicks }: { guest: GuestState; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   return (
-    <div class="picked">{picks.map((p) => <div class="row between" key={`${p.unitId}${p.slots[0]}`}>
-      <span class="row">{icons[kind]}<span><b>{kindName(kind)} {p.unit}</b><br /><small>{slotsLabel(guest.event, kind, p.slots, lang())}</small></span></span>
+    <div class="picked">{picks.map((p, i) => <div class="row between" key={i}>
+      <span class="row">{icons[kind]}<span><b>{pickName(kind, p)}</b><br /><small>{slotsLabel(guest.event, kind, p.slots, lang())}</small></span></span>
       <span class="row"><b>{rwf(p.price)}</b><button type="button" class="round soft" aria-label={`${t('Remove')}: ${p.unit}`} onClick={() => onPicks(picks.filter((x) => x !== p))}><Icon name="close" size={20} /></button></span>
     </div>)}</div>
   );
@@ -40,11 +45,13 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: GuestState;
   const choice = times[time];
   if (!choice) return <Empty icon="clock" title={t('Booking has ended.')} />;
 
+  const chips = <Chips label={t('When')} value={time} options={times.map((c, i) => ({ value: i, label: c.label }))} onPick={setTime} />;
+  if (kind === 'room') return <>{chips}<RoomTypes guest={guest} choice={choice} picks={picks} onPicks={onPicks} /></>;
+
   const units = guest.units.filter((u) => u.kind === kind);
-  const near = (c: Choice) => (kind === 'room' ? overlaps(c.slots, choice.slots) : c.day === choice.day);
-  const best = (u: Unit) => { const free = times.filter((c) => near(c) && freeAt(u, c)); return free.find((c) => c === choice) ?? free[0]; };
-  const pickedIn = (u: Unit) => picks.find((p) => p.unitId === u.id && overlaps(p.slots, kind === 'room' ? choice.slots : [2 * choice.day, 2 * choice.day + 2]));
-  const shown = units.flatMap((u) => { const offer = best(u); return offer ? [{ unit: u, offer, picked: pickedIn(u) }] : []; });
+  const best = (u: Unit) => { const free = times.filter((c) => c.day === choice.day && freeAt(u, c)); return free.find((c) => c === choice) ?? free[0]; };
+  const pickedIn = (u: Unit) => picks.find((p) => p.unitId === u.id && overlaps(p.slots, [2 * choice.day, 2 * choice.day + 2]));
+  const shown = units.flatMap((u) => { const offer = best(u); const picked = pickedIn(u); return offer ? [{ unit: u, offer, picked, off: !picked && (offer !== choice || picks.length >= MOST_PICKS) }] : []; });
   const hidden = units.filter((u) => u.open).length - shown.length;
   const full = picks.length >= MOST_PICKS;
   const flip = (u: Unit, offer: Choice, picked: StayPick | undefined) => {
@@ -53,45 +60,53 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: GuestState;
   };
   const partial = (offer: Choice, picked: StayPick | undefined) => {
     const at = picked ? times.find((c) => c.slots[0] === picked.slots[0] && c.slots[1] === picked.slots[1]) : offer;
-    return at && at !== choice ? kind === 'room' ? at.label : at.full ? part(at) : t(at.slots[0] % 2 ? 'Afternoon only' : 'Morning only') : '';
+    return at && at !== choice ? at.full ? part(at) : t(at.slots[0] % 2 ? 'Afternoon only' : 'Morning only') : '';
   };
   const sample = units[0];
-  const labels = [...new Set(shown.map(({ unit }) => unit.label))];
 
   return (
     <>
-      {kind === 'room' ? <Chips label={t('When')} value={time} options={times.map((c, i) => ({ value: i, label: c.label }))} onPick={setTime} /> : <>
-        <Chips label={t('When')} value={choice.day} options={[...new Map(times.map((c) => [c.day, { value: c.day, label: c.label.split(', ')[0] ?? '' }])).values()]}
+      <Chips label={t('When')} value={choice.day} options={[...new Map(times.map((c) => [c.day, { value: c.day, label: c.label.split(', ')[0] ?? '' }])).values()]}
           onPick={(day) => { const same = times.findIndex((c) => c.day === day && partOf(c) === partOf(choice)); setTime(same >= 0 ? same : times.findIndex((c) => c.day === day)); }} />
         <Chips label={t('Time')} value={time} options={times.flatMap((c, i) => (c.day === choice.day ? [{ value: i, label: part(c) }] : []))} onPick={setTime} />
-      </>}
-      {kind !== 'room' && sample && <p class="muted">{sample.priceHalf !== null && <>{t('Half day')} {rwf(sample.priceHalf)}, </>}{t('full day')} {rwf(sample.priceFull)}. {t('Morning {a} to {b}, afternoon until {c}.', { a: guest.event.dayStarts, b: guest.event.midday, c: guest.event.dayEnds })}</p>}
-      {kind === 'room' ? labels.map((label) => (
-        <section class="stack" key={label}>
-          {label && <h2>{t(label)}</h2>}
-          {shown.filter(({ unit }) => unit.label === label).map(({ unit, offer, picked }) => (
-            <button type="button" class="room" key={unit.id} aria-pressed={!!picked} disabled={full && !picked} onClick={() => flip(unit, offer, picked)}>
-              {icons.room}<span class="grow"><b>{unit.name}</b><br /><small>{partial(offer, picked) || t('Sleeps {n}', { n: unit.sleeps })}</small></span><b>{rwf(stayPrice(unit, offer.slots) ?? unit.priceFull)}</b>
-            </button>
-          ))}
-        </section>
-      )) : shown.length > 0 && (
-        <div class="map">{shown.map(({ unit, offer, picked }) => (
-          <button type="button" class="unit" key={unit.id} aria-pressed={!!picked} disabled={full && !picked} aria-label={`${kindName(kind)} ${unit.name}${partial(offer, picked) && `, ${partial(offer, picked)}`}`} onClick={() => flip(unit, offer, picked)}>
+      {sample && <p class="muted">{sample.priceHalf !== null && <>{t('Half day')} {rwf(sample.priceHalf)}, </>}{t('full day')} {rwf(sample.priceFull)}. {t('Morning {a} to {b}, afternoon until {c}.', { a: guest.event.dayStarts, b: guest.event.midday, c: guest.event.dayEnds })}</p>}
+      {shown.length > 0 && (
+        <div class="map">{shown.map(({ unit, offer, picked, off }) => (
+          <button type="button" class="unit" key={unit.id} aria-pressed={!!picked} disabled={off} aria-label={`${kindName(kind)} ${unit.name}${partial(offer, picked) && `, ${partial(offer, picked)}`}`} onClick={() => flip(unit, offer, picked)}>
             <Icon name={kind} size={28} />{unit.name}{partial(offer, picked) && <small>{partial(offer, picked)}</small>}
           </button>
         ))}</div>
       )}
-      {!units.length ? <Empty icon={kind} title={t(kind === 'room' ? 'Rooms open here soon.' : 'Nothing to book here yet.')} text={t('Look again a little later.')} />
-        : !shown.length ? <p><b>{t('All taken for this time.')}</b> {t('Try another time.')}</p>
+      {!units.length ? <Empty icon={kind} title={t('Nothing to book here yet.')} text={t('Look again a little later.')} />
+        : shown.every((s) => s.off) && !full ? <p><b>{t('All taken for this time.')}</b> {t('Try another time.')}</p>
         : <p class="muted">{full ? t('You can book up to {n} at once.', { n: MOST_PICKS }) : t('Tap as many as you need.')}{hidden > 0 && ` ${hidden === 1 ? t('1 is fully booked.') : t('{n} are fully booked.', { n: hidden })}`}</p>}
+    </>
+  );
+}
+
+function RoomTypes({ guest, choice, picks, onPicks }: { guest: GuestState; choice: Choice; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
+  if (!guest.roomTypes.length) return <Empty icon="room" title={t('Nothing to book here yet.')} text={t('Look again a little later.')} />;
+  const nights = (choice.slots[1] - choice.slots[0]) / 2;
+  return (
+    <>
+      {guest.roomTypes.map((r) => {
+        const mine = picks.filter((p) => p.unit === r.name && p.slots[0] === choice.slots[0] && p.slots[1] === choice.slots[1]);
+        const more = Math.min(MOST_PICKS - picks.length, Math.max(0, moreRooms(guest, picks, r.name, choice.slots)));
+        const price = r.price * nights;
+        const set = (n: number) => onPicks(n > mine.length ? [...picks, { unitId: null, unit: r.name, slots: choice.slots, price }] : picks.filter((p) => p !== mine[mine.length - 1]));
+        return <section class="card stack" key={r.name}>
+          <div class="row">{icons.room}<span class="grow"><b>{t(r.name)}</b><br /><small>{t('Sleeps {n}', { n: r.sleeps })}</small></span><span class="right"><b>{rwf(price)}</b><br /><small>{nights > 1 ? t('for {n} nights', { n: nights }) : t('per night')}</small></span></div>
+          {mine.length + more > 0 ? <Count label={t('How many')} value={mine.length} max={mine.length + more} onValue={set} /> : <b>{t(picks.length >= MOST_PICKS ? 'You can book up to {n} at once.' : 'All taken for this time.', { n: MOST_PICKS })}</b>}
+        </section>;
+      })}
+      <p class="muted">{t('You choose the type. The hotel gives the room number, and it shows here in the app.')}</p>
     </>
   );
 }
 
 export function KindChips({ guest, kind, onKind }: { guest: GuestState; kind: StayKind; onKind: (kind: StayKind) => void }) {
   if (kind === 'room' || !guest.units.some((u) => u.kind === 'igitaka')) return null;
-  return <Chips label={t('Pick your tent')} value={kind} options={[{ value: 'tent' as StayKind, label: t('Tent') }, { value: 'igitaka' as StayKind, label: t('Igitaka') }]} onPick={onKind} />;
+  return <Chips label={t('Tent or umbrella')} value={kind} options={[{ value: 'tent' as StayKind, label: t('Tent') }, { value: 'igitaka' as StayKind, label: t('Umbrella') }]} onPick={onKind} />;
 }
 
 export function Stay({ first }: { first: StayKind }) {
@@ -99,7 +114,7 @@ export function Stay({ first }: { first: StayKind }) {
   const [kind, setKind] = useState<StayKind>(first);
   const [picked, setPicks] = useState<StayPick[]>([]);
   const [open, setOpen] = useState(false);
-  const title = t({ room: 'Pick your rooms', igitaka: 'Pick your imitaka', tent: 'Pick your tents' }[kind]);
+  const title = t({ room: 'Pick your rooms', igitaka: 'Pick your umbrellas', tent: 'Pick your tents' }[kind]);
   if (!guest) return <><Head title={title} color="blue" /><main class="body"><Skeleton rows={0} tiles={8} /></main></>;
   const picks = stillFree(guest, picked);
   const total = sumOf(picks);
@@ -116,4 +131,4 @@ export function Stay({ first }: { first: StayKind }) {
   );
 }
 
-export const stayBody = (kind: StayKind, picks: StayPick[]) => ({ kind, stays: picks.map(({ unitId, slots }) => ({ unitId, slots })), total: sumOf(picks) });
+export const stayBody = (kind: StayKind, picks: StayPick[]) => ({ kind, stays: picks.map(({ unitId, unit, slots }) => (unitId ? { unitId, slots } : { roomType: unit, slots })), total: sumOf(picks) });

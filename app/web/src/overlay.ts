@@ -16,6 +16,7 @@ const settled = <T extends Order>(order: T, confirmed: number): Partial<T> => {
 type Body = {
   stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; txid: string | null; reason: string; arrived: boolean; at?: string; open: boolean;
   status: StaffState['care'][number]['status']; meetAt: string | null; meetPlace: string; units: StaffState['units'];
+  total: number; types: { name: string; price: number; rooms: number | null }[];
   text: string; placeId: string | null; until: string | null;
 };
 type Guest = StaffState['guests'][number];
@@ -66,6 +67,7 @@ const RULES: [RegExp, Rule][] = [
   })],
   [/^log\/([^/]+)$/, (s, id, body, method) => ({ log: method === 'DELETE' ? without(s.log, id) : s.log.some((l) => l.id === id) ? edit(s.log, id, body as object) : [{ id, createdAt: new Date().toISOString(), by: s.me.name, mine: true, ...(body as object) } as StaffState['log'][number], ...s.log] })],
   [/^units\/([^/]+)$/, (s, id, body, method) => ({ units: method === 'DELETE' ? without(s.units, id) : put(s.units, { busy: [], ...s.units.find((u) => u.id === id), ...(body as object), id } as unknown as StaffState['units'][number]) })],
+  [/^rooms$/, (s, _id, { total, types }) => ({ event: { ...s.event, rooms: total }, roomTypes: s.roomTypes.map((r) => ({ ...r, ...types.find((x) => x.name === r.name) })) })],
   [/^units$/, (s, _id, { units }) => ({ units: units.reduce((list, unit) => put(list, { ...unit, busy: [] }), s.units) })],
   [/^dishes\/([^/]+)\/open$/, (s, id, { open }) => ({ dishes: edit(s.dishes, id, (d) => ({ open, stock: open && d.stock === 0 ? null : d.stock })) })],
   [/^dishes\/([^/]+)$/, (s, id, body, method) => ({ dishes: method === 'DELETE' ? without(s.dishes, id) : put(s.dishes, { stock: null, sort: s.dishes.length, ...s.dishes.find((d) => d.id === id), ...(body as object), id } as StaffState['dishes'][number]) })],

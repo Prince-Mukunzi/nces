@@ -26,6 +26,7 @@ export type EventInfo = {
   shiftHours: number;
   shifts: number;
   mapVersion: number;
+  rooms: number;
   showFood: boolean;
   showTent: boolean;
   showRoom: boolean;
@@ -45,9 +46,11 @@ export type Unit = {
   open: boolean;
   busy: Slots[];
 };
+export type RoomType = { name: string; sleeps: number; price: number; rooms: number | null; busy: Slots[] };
 export type Line = { dishId: string; name: string; price: number; qty: number };
 
-export type Stay = { id: number; unitId: string; unit: string; slots: Slots; price: number; held: boolean };
+/** A room without a number yet has no `unitId`, and its type as `unit`. */
+export type Stay = { id: number; unitId: string | null; unit: string; slots: Slots; price: number; held: boolean };
 export type Order = {
   id: string;
   number: number;
@@ -91,6 +94,7 @@ export type GuestState = {
   event: EventInfo;
   dishes: Dish[];
   units: Unit[];
+  roomTypes: RoomType[];
   pastors: Pastor[];
   messages: Message[];
   me: Me | null;
@@ -172,6 +176,7 @@ export type StaffState = {
   crew: CrewMember[];
   event: EventInfo;
   units: Unit[];
+  roomTypes: RoomType[];
   dishes: Dish[];
   guests: StaffGuest[];
   orders: StaffOrder[];

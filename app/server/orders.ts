@@ -1,17 +1,19 @@
+import { roomsLeft } from '../shared/rooms.ts';
 import { choices, phaseOf, stayPrice } from '../shared/time.ts';
 import type { EventInfo, OrderKind, OrderStatus, Slots, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { codeOf, one, rows, type Db } from './db.ts';
-import { readEvent } from './read.ts';
+import { readEvent, readRoomTypes } from './read.ts';
 
 const MAX_OPEN_ORDERS = 6;
 const MAX_PROOFS = 12;
 
 type Row = { id: string; guest_id: string; kind: OrderKind; total: number; status: OrderStatus };
 
+type Wanted = { unitId: string; slots: Slots } | { roomType: string; slots: Slots };
 export type NewOrder =
   | { id: string; kind: 'food'; placeId: string; total: number; lines: { dishId: string; qty: number }[] }
-  | { id: string; kind: StayKind; stays: { unitId: string; slots: Slots }[]; total: number };
+  | { id: string; kind: StayKind; stays: Wanted[]; total: number };
 
 const lockOrder = (db: Db, id: string) =>
   one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1 for update', [id]);
@@ -54,8 +56,20 @@ async function release(db: Db, order: Pick<Row, 'id' | 'kind'>) {
 const retake = (db: Db, order: Pick<Row, 'id' | 'kind'>) =>
   savepoint(db, async () => {
     if (order.kind === 'food') await takeStock(db, order.id);
-    else await db.query('update stays set live = true where order_id = $1', [order.id]);
+    else {
+      await db.query('update stays set live = true where order_id = $1', [order.id]);
+      await roomsFit(db, order.id);
+    }
   });
+
+/** Runs after the stays are saved. Locking the types first makes people asking at the same moment take turns. */
+async function roomsFit(db: Db, orderId: string) {
+  const asked = await rows<{ type: string; slots: Slots }>(db, 'select room_type as type, json_build_array(lower(slots), upper(slots)) as slots from stays where order_id = $1 and unit_id is null', [orderId]);
+  if (!asked.length) return;
+  await db.query('select 1 from room_types order by name for update');
+  const [event, types] = [await readEvent(db), await readRoomTypes(db)];
+  if (asked.some(({ type, slots }) => roomsLeft(types, event.rooms, type, slots) < 0)) throw new Fail(409, 'taken', 'There aren’t enough rooms of that type left. Pick again.');
+}
 
 const holds = (status: OrderStatus) => status === 'unpaid' || status === 'checking' || status === 'paid';
 
@@ -117,24 +131,28 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
     return;
   }
 
-  const units = await rows<{ id: string; kind: StayKind; priceHalf: number | null; priceFull: number; open: boolean }>(db,
-    'select id, kind, price_half as "priceHalf", price_full as "priceFull", open from units where id = any($1) and not gone order by id for share', [input.stays.map((s) => s.unitId)]);
+  const units = await rows<{ id: string; kind: StayKind; label: string; priceHalf: number | null; priceFull: number; open: boolean }>(db,
+    'select id, kind, label, price_half as "priceHalf", price_full as "priceFull", open from units where id = any($1) and not gone order by id for share', [input.stays.flatMap((s) => ('unitId' in s ? s.unitId : []))]);
+  const types = input.kind === 'room' ? await readRoomTypes(db) : [];
   const times = choices(event, input.kind, now);
-  const stays: { unitId: string; slots: Slots; price: number }[] = [];
-  for (const { unitId, slots } of input.stays) {
-    const unit = units.find((u) => u.id === unitId);
+  const stays: { unitId: string | null; type: string; slots: Slots; price: number }[] = [];
+  for (const wanted of input.stays) {
+    const { slots } = wanted;
+    const type = 'roomType' in wanted ? types.find((r) => r.name === wanted.roomType) : undefined;
+    const unit = 'unitId' in wanted ? units.find((u) => u.id === wanted.unitId) : type && { id: null, kind: 'room' as const, label: type.name, priceHalf: null, priceFull: type.price, open: true };
     if (!unit || unit.kind !== input.kind || !unit.open) throw new Fail(409, 'closed', 'That one is not open for booking.');
     const price = stayPrice(unit, slots);
     if (price === null || !times.some((c) => c.slots[0] === slots[0] && c.slots[1] === slots[1])) throw new Fail(409, 'too_late', 'That time is no longer available.');
-    stays.push({ unitId, slots, price });
+    stays.push({ unitId: unit.id, type: unit.kind === 'room' ? unit.label : '', slots, price });
   }
   await insert(stays.reduce((sum, s) => sum + s.price, 0), null);
   // Always in the same order, so two people booking the same tents wait for each other instead of deadlocking.
-  stays.sort((a, b) => a.unitId.localeCompare(b.unitId) || a.slots[0] - b.slots[0]);
-  for (const { unitId, slots, price } of stays) {
-    await orTaken(db.query('insert into stays (order_id, unit_id, slots, price) values ($1, $2, int4range($3, $4), $5)', [input.id, unitId, ...slots, price]),
+  stays.sort((a, b) => (a.unitId ?? '').localeCompare(b.unitId ?? '') || a.slots[0] - b.slots[0]);
+  for (const { unitId, type, slots, price } of stays) {
+    await orTaken(db.query('insert into stays (order_id, unit_id, slots, price, room_type) values ($1, $2, int4range($3, $4), $5, $6)', [input.id, unitId, ...slots, price, type]),
       stays.length > 1 ? 'Someone just booked one of those. Pick again.' : 'Someone just booked that one. Pick another.');
   }
+  await roomsFit(db, input.id);
 }
 
 async function orTaken(work: Promise<unknown>, message: string) {
@@ -149,10 +167,10 @@ async function orTaken(work: Promise<unknown>, message: string) {
 export async function moveStay(db: Db, orderId: string, unitId: string, stayId?: number) {
   const order = await lockOrder(db, orderId);
   if (!order || order.kind === 'food' || order.status === 'cancelled' || order.status === 'expired') throw new Fail(404, 'missing', 'That booking is gone.');
-  const unit = await one<{ kind: StayKind }>(db, 'select kind from units where id = $1 and not gone', [unitId]);
+  const unit = await one<{ kind: StayKind; label: string }>(db, 'select kind, label from units where id = $1 and not gone', [unitId]);
   const stay = await one<{ id: number }>(db, 'select id from stays where order_id = $1 and ($2::int is null or id = $2) order by id limit 1', [orderId, stayId ?? null]);
   if (!unit || unit.kind !== order.kind || !stay) throw new Fail(409, 'closed', 'Pick one of the same kind.');
-  await orTaken(db.query('update stays set unit_id = $2, live = true where id = $1', [stay.id, unitId]), 'Someone just booked that one. Pick another.');
+  await orTaken(db.query(`update stays set unit_id = $2, live = true, room_type = case when $3 = '' then room_type else $3 end where id = $1`, [stay.id, unitId, unit.kind === 'room' ? unit.label : '']), 'Someone just booked that one. Pick another.');
   if (order.status === 'stuck' && await retake(db, order)) await settle(db, { ...order, status: 'checking' });
 }
 

@@ -4,7 +4,7 @@ import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { statusOf, stepOf, titleOf } from './guest.tsx';
+import { noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
 import { Button, buzz, go, Head, isApple, Rays, rwf, shrink } from './ui.tsx';
 
@@ -46,7 +46,7 @@ function Status({ order }: { order: Order }) {
   useEffect(() => { if (good) buzz(); }, [good]);
   const title = good ? order.kind === 'food' ? t(order.stage === 'onway' ? 'On its way' : order.stage === 'delivered' ? 'Enjoy your meal' : order.stage === 'accepted' ? 'Being prepared' : 'Your order is in') : t(order.stays.length > 1 ? '{place} are yours' : '{place} is yours', { place: titleOf(order) })
     : order.status === 'checking' ? t('Checking your payment') : order.status === 'stuck' ? t('Your money is safe') : statusOf(order);
-  const about = good ? order.kind !== 'food' ? t('Show your pass when you arrive.') : order.stage === 'delivered' ? '' : order.usher ? t('{name} is bringing it to {place}.', { name: order.usher, place: order.place }) : t('We’ll bring it to {place}.', { place: order.place })
+  const about = good ? order.kind !== 'food' ? t(noNumber(order) ? 'Show your pass when you arrive. Your room number will show here once the hotel gives it.' : 'Show your pass when you arrive.') : order.stage === 'delivered' ? '' : order.usher ? t('{name} is bringing it to {place}.', { name: order.usher, place: order.place }) : t('We’ll bring it to {place}.', { place: order.place })
     : order.status === 'checking' ? t('The desk is looking at it. You can close the app.')
     : order.status === 'stuck' ? t('Someone else took this one before your payment came. Come to the information desk for another place or your money back.')
     : order.status === 'expired' ? t('We couldn’t hold it any longer. If you already paid, send the proof now and we’ll sort it out.') : '';
@@ -110,6 +110,7 @@ function Pay({ order }: { order: Order }) {
             <p>{t('Then open your Phone app, paste it in the keypad and call.')}</p>
           </> : <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setPaying(true)}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>}
           <small>{t(filled ? 'The amount is filled in. Check that the name is {name}, then enter your PIN.' : 'Type the amount. Check that the name is {name}, then enter your PIN.', { name: event.payName })}</small>
+          <small>{t('MoMo code {code}, order {ref}', { code: event.payCode, ref: orderRef(order.number) })}</small>
           <details><summary>{t('Pay another way')}</summary><div class="card stack">
             {copyRow('code', `MoMo Pay, ${event.payName}`, event.payCode)}
             {copyRow('dialled', t('Or dial'), dial)}

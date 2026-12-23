@@ -1,13 +1,13 @@
 import type { Db } from './db.ts';
 import { one, rows } from './db.ts';
 import { Fail } from './auth.ts';
-import type { Care, CareStats, Dish, EventInfo, Line, Message, OrderKind, OrderStatus, Pastor, Stage, StaffOrder, Stay, Topic, Unit } from '../shared/types.ts';
+import type { Care, CareStats, Dish, EventInfo, Line, Message, OrderKind, OrderStatus, Pastor, RoomType, Stage, StaffOrder, Stay, Topic, Unit } from '../shared/types.ts';
 
 export async function readEvent(db: Db): Promise<EventInfo> {
   const event = await one<EventInfo>(db, `
     select name, motto, church, first_day as "firstDay", days, nights, to_char(day_starts, 'HH24:MI') as "dayStarts", to_char(midday, 'HH24:MI') as midday,
       to_char(day_ends, 'HH24:MI') as "dayEnds", pay_code as "payCode", pay_name as "payName", pay_dial as "payDial", help_phone as "helpPhone",
-      hold_minutes as "holdMinutes", shift_hours as "shiftHours", shifts, map_version as "mapVersion", show_food as "showFood", show_tent as "showTent",
+      hold_minutes as "holdMinutes", shift_hours as "shiftHours", shifts, map_version as "mapVersion", rooms, show_food as "showFood", show_tent as "showTent",
       show_room as "showRoom", show_care as "showCare"
     from event`);
   if (!event) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
@@ -24,6 +24,11 @@ export const readUnits = (db: Db) =>
     from units u left join stays s on s.unit_id = u.id
     where not u.gone group by u.id
     order by u.kind, length(u.name), u.name`);
+
+export const readRoomTypes = (db: Db) =>
+  rows<RoomType>(db, `
+    select r.name, r.sleeps, r.price, r.rooms, coalesce(json_agg(json_build_array(lower(s.slots), upper(s.slots))) filter (where s.live), '[]') as busy
+    from room_types r left join stays s on s.room_type = r.name group by r.name order by r.sort, r.name`);
 
 type OrderRow = {
   id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number;
@@ -43,9 +48,9 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
       coalesce(b.stays, '[]') as stays
     from orders o join guests g on g.id = o.guest_id
       left join lateral (
-        select string_agg(distinct u.name, ', ' order by u.name) as places, (array_agg(u.direction order by length(u.name), u.name))[1] as direction,
-          json_agg(json_build_object('id', s.id, 'unitId', s.unit_id, 'unit', u.name, 'slots', json_build_array(lower(s.slots), upper(s.slots)), 'price', s.price, 'held', s.live) order by lower(s.slots), length(u.name), u.name) as stays
-        from stays s join units u on u.id = s.unit_id where s.order_id = o.id) b on true
+        select string_agg(distinct coalesce(u.name, s.room_type), ', ' order by coalesce(u.name, s.room_type)) as places, (array_agg(u.direction order by length(u.name), u.name))[1] as direction,
+          json_agg(json_build_object('id', s.id, 'unitId', s.unit_id, 'unit', coalesce(u.name, s.room_type), 'slots', json_build_array(lower(s.slots), upper(s.slots)), 'price', s.price, 'held', s.live) order by lower(s.slots), length(u.name), u.name, s.id) as stays
+        from stays s left join units u on u.id = s.unit_id where s.order_id = o.id) b on true
       left join staff st on st.id = o.usher_id left join units at on at.id = o.place_id
     where ${where} order by o.created_at desc, o.id`, args);
   return found.map((o) => ({

@@ -20,7 +20,7 @@ const DID: Record<string, readonly [Kind, string]> = {
   joined: ['team', 'Joined the team'], team_saved: ['team', 'Saved a team member'], team_removed: ['team', 'Removed a team member'], team_invited: ['team', 'Made an invite link'], care_assigned: ['team', 'Gave a pastoral request to a pastor'],
   message_sent: ['team', 'Sent a message'], message_removed: ['team', 'Removed a message'], notice: ['team', 'Sent a message'], invite_text: ['team', 'Changed the invite wording'],
   unit_saved: ['setup', 'Saved a place'], units_added: ['setup', 'Added places'], unit_removed: ['setup', 'Removed a place'], dish_saved: ['setup', 'Saved a menu item'], dish_on: ['setup', 'Put an item back on the menu'], dish_off: ['setup', 'Marked an item sold out'], dish_removed: ['setup', 'Removed a menu item'],
-  event_saved: ['setup', 'Changed the event settings'], map: ['setup', 'Changed the map'], cleared: ['setup', 'Cleared test data'],
+  rooms_saved: ['setup', 'Changed the room types'], event_saved: ['setup', 'Changed the event settings'], map: ['setup', 'Changed the map'], cleared: ['setup', 'Cleared test data'],
 };
 const didOf = (a: Activity) => DID[a.action] ?? (['setup', 'Changed something'] as const);
 

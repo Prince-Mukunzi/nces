@@ -3,8 +3,9 @@ import type { GuestState, Registration, Slots, StaffGuest, StaffState, StayKind 
 import { guestView, staffView, type Change } from './overlay.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
-export type StayPick = { unitId: string; unit: string; slots: Slots; price: number };
-export type Draft = { step: number; name: string; phone: string; stays?: { kind: StayKind; picks: StayPick[] }; orderId?: string } & Registration;
+/** Rooms are picked by type, so they have no `unitId`. */
+export type StayPick = { unitId: string | null; unit: string; slots: Slots; price: number };
+export type Draft = { step: number; name: string; phone: string; stays?: { kind: StayKind; picks: StayPick[] }; pastor?: boolean; orderId?: string } & Registration;
 export type NewJob = Change & { key: string; token: string; staff?: boolean; label?: string };
 export type Job = NewJob & { id: string; tries: number };
 export type Problem = { key: string; code: string; message: string; label?: string };

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
-import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
+import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, placesOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
 import type { Care as CareRequest, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -11,10 +11,11 @@ import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, 
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
 
-export const kindName = (kind: StayKind) => t({ tent: 'Tent', igitaka: 'Igitaka', room: 'Room' }[kind]);
-export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Imitaka', room: 'Rooms' }[kind]);
+export const kindName = (kind: StayKind) => t({ tent: 'Tent', igitaka: 'Umbrella', room: 'Room' }[kind]);
+export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Umbrellas', room: 'Rooms' }[kind]);
 export const TOPIC_NAMES = Object.fromEntries(TOPICS) as Record<Topic, string>;
-export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
+export const noNumber = (o: Order) => o.stays.some((s) => !s.unitId);
+export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : noNumber(o) ? placesOf(o.stays, (s) => (s.unitId ? s.unit : t(s.unit))) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
 
 export function statusOf(o: Order): string {
   if (o.status === 'unpaid') return t('Waiting for payment');
@@ -79,7 +80,7 @@ function PullPass({ children }: { children: ComponentChildren }) {
 }
 
 type Tile = 'food' | 'tent' | 'room' | 'care';
-const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['food', 'Order food', 'showFood'], ['tent', 'Book a tent', 'showTent'], ['room', 'Get a room', 'showRoom'], ['care', 'Talk to a pastor', 'showCare']];
+const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['food', 'Order food', 'showFood'], ['tent', 'Book a tent or umbrella', 'showTent'], ['room', 'Get a room', 'showRoom'], ['care', 'Talk to a pastor', 'showCare']];
 
 export function Home() {
   const guest = useGuest();
@@ -125,15 +126,15 @@ function CareCard({ care }: { care: CareRequest }) {
   const place = care.meetPlace || care.place;
   return (
     <div class="card stack"><span>
-      <b>{care.status === 'assigned' ? care.meetAt ? t('{name} will meet you at {place}, {time}', { name: care.helper, place, time: when(care.meetAt) }) : t('{name} will come to you at {place}', { name: care.helper, place }) : care.wants ? t('We’ve asked {name}', { name: care.wants }) : t('We’re finding you a pastor')}</b>
-      {care.status === 'new' && <><br /><small>{care.wanted ? when(care.wanted) : t('Now')}, {care.place}</small></>}</span>
+      <b>{care.status === 'assigned' ? care.meetAt ? t('{name} will meet you at {place}, {time}', { name: care.helper, place, time: when(care.meetAt) }) : place ? t('{name} will come to you at {place}', { name: care.helper, place }) : t('{name} will call you', { name: care.helper }) : care.wants ? t('We’ve asked {name}', { name: care.wants }) : t('We’re finding you a pastor')}</b>
+      {care.status === 'new' && <><br /><small>{care.place ? `${care.wanted ? when(care.wanted) : t('Now')}, ${care.place}` : t('A pastor will call you to agree on a time and place.')}</small></>}</span>
       {care.status === 'new' && care.wants && <Button kind="light" class="small" onClick={() => enqueue({ key: `care-anyone:${care.id}`, method: 'POST', path: `/care/${care.id}/anyone`, token: store.profile.token, body: null })}>{t('Any pastor is fine')}</Button>}
       {care.status === 'new' && <div><Button kind="text" class="small flush" onClick={cancel}>{t('I don’t need this anymore')}</Button></div>}
     </div>
   );
 }
 
-const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Imitaka'], ['room', 'Rooms']];
+const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']];
 
 export function PlacePick({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
   const { guest, here } = useStore();
@@ -218,7 +219,7 @@ export function Food() {
   };
   return (
     <>
-      <Head title={t('Order food')} color="blue"><p>{t('A volunteer brings it to you')}{here && `, ${here}`}</p></Head>
+      <Head title={t('Order food')} color="blue"><p>{here ? `${t('A volunteer brings it to you')}, ${here}` : t('We deliver to your tent, umbrella or room. Have its code ready, like T07.')}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
         {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
         {dishes.map((d) => {
@@ -283,7 +284,7 @@ export function Care() {
   if (closed) return (
     <>
       <Head title={t('Talk to a pastor')} color="blue" />
-      <main class="body"><Empty icon="care" title={opensAt(guest)} text={t(phase(guest) === 'before' ? 'Come back when we start, and a pastor will come to you.' : 'Thank you for praying with us.')} /></main>
+      <main class="body"><Empty icon="care" title={opensAt(guest)} text={t(phase(guest) === 'before' ? 'You can already ask while registering: tick “I would like to talk to a pastor”.' : 'Thank you for praying with us.')}>{phase(guest) === 'before' && <a class="btn main" href={guest.me?.registered ? '#/register' : '#/welcome'}>{t(guest.me?.registered ? 'Open my registration' : 'Register')}</a>}</Empty></main>
     </>
   );
   return (
@@ -337,7 +338,7 @@ export function SiteMap() {
         <Field label={t('Find a code or place')} type="search" value={find} onValue={setFind} />
         {!guest && <Skeleton />}
         {guest && !units.length && <Empty icon="search" title={t('Nothing matches.')} text={t('Ask at the information desk')} />}
-        <div class="list">{units.map((u) => <div class="item" key={u.id}>{icons[u.kind]}<span class="grow"><b>{u.name}</b>{u.label && `, ${t(u.label)}`}<br /><small>{u.direction || t('Ask at the information desk')}</small></span></div>)}</div>
+        <div class="list">{units.map((u) => <div class="item" key={u.id}>{icons[u.kind]}<span class="grow"><b>{u.name}</b>{u.label && `, ${t(u.label)}`}<br /><small>{u.direction || t(u.kind === 'hall' ? 'Shared place, no booking needed' : 'Ask at the information desk')}</small></span></div>)}</div>
       </main>
     </>
   );

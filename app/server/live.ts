@@ -3,7 +3,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { tx, type Db } from './db.ts';
 import { expireHolds } from './orders.ts';
-import { readDishes, readEvent, readMessages, readPastors, readUnits } from './read.ts';
+import { readDishes, readEvent, readMessages, readPastors, readRoomTypes, readUnits } from './read.ts';
 
 const BUILD = (process.env.VERCEL_DEPLOYMENT_ID ?? randomUUID()).slice(-12);
 
@@ -12,8 +12,8 @@ export const REVISION = `r.everything::text as everything, r.shared::text as sha
   exists (select 1 from orders where status = 'unpaid' and expires_at < now()) as late`;
 
 const readShared = async (db: Db) => {
-  const [event, dishes, units, pastors, messages] = await Promise.all([readEvent(db), readDishes(db), readUnits(db), readPastors(db), readMessages(db)]);
-  return { event, dishes, units, pastors, messages };
+  const [event, dishes, units, roomTypes, pastors, messages] = await Promise.all([readEvent(db), readDishes(db), readUnits(db), readRoomTypes(db), readPastors(db), readMessages(db)]);
+  return { event, dishes, units, roomTypes, pastors, messages };
 };
 type Shared = Awaited<ReturnType<typeof readShared>>;
 

@@ -45,6 +45,8 @@ export function Welcome() {
     const { church, gender, ageGroup, party, people, children, emergency, shifts, days } = draft;
     saveProfile(draft.name.trim(), draft.phone.trim());
     enqueue(profileJob(), { key: 'registration', method: 'PUT', path: '/registration', token: store.profile.token, body: { church, gender, ageGroup, party, people, children: Math.min(children ?? 0, people), emergency, shifts, days } });
+    const careId = uuid();
+    if (draft.pastor) enqueue({ key: `care:${careId}`, method: 'POST', path: '/care', token: store.profile.token, body: { id: careId, topic: 'private', wanted: null, note: '', placeId: null, pastorId: null } });
     const orderId = wanted.length ? uuid() : undefined;
     if (orderId) enqueue({ key: `order:${orderId}`, method: 'POST', path: '/orders', token: store.profile.token, body: { id: orderId, ...stayBody(tents.kind, wanted) } });
     buzz();
@@ -78,7 +80,7 @@ export function Welcome() {
         {failed ? <>{heading(t('That didn’t go through'), t(failed.message))}<Button class="wide" onClick={() => { clearProblem(failed.key); leave('#/register'); }}>{t('Check my answers')}</Button></> : <>
           <div class="row"><svg class="done-tick" aria-hidden="true" viewBox="0 0 48 48"><path class="tick" d="M12 25l9 9 16-19" /></svg><h1 ref={title} tabIndex={-1}>{t('You’re in, {name}!', { name: first })}</h1></div>
           <div class="pass"><Ticket /></div>
-          {orderId && <Button class="wide" onClick={() => leave(`#/order/${orderId}`)}>{t('Next: pay for your tents')}</Button>}
+          {orderId && <Button class="wide" onClick={() => leave(`#/order/${orderId}`)}>{t('Next: pay for your booking')}</Button>}
           <SavePass />
           <Button class="wide" kind={orderId ? 'text' : 'main'} onClick={() => leave('#/')}>{t(orderId ? 'I’ll pay later' : 'Go to the menu')}</Button>
         </>}
@@ -135,6 +137,7 @@ export function Welcome() {
       <Chips label={t('Gender')} value={draft.gender} options={[{ value: 'female' as const, label: t('Female') }, { value: 'male' as const, label: t('Male') }]} onPick={(gender) => keep({ gender })} />
       <h2>{t('Age group')}</h2>
       <Chips label={t('Age group')} value={draft.ageGroup} options={[{ value: 'child' as const, label: t('Child') }, { value: 'youth' as const, label: t('Youth') }, { value: 'adult' as const, label: t('Adult') }]} onPick={(ageGroup) => keep({ ageGroup })} />
+      {event.showCare && !guest?.care.length && <label class="check"><input type="checkbox" checked={!!draft.pastor} onChange={(e) => keep({ pastor: e.currentTarget.checked })} /><span>{t('I would like to talk to a pastor')}<br /><small>{t('It’s free, and only the pastors see this.')}</small></span></label>}
       <Button disabled={!draft.gender || !draft.ageGroup} onClick={() => next()}>{t('Continue')}</Button>
     </>,
     shifts: () => <>
@@ -145,12 +148,12 @@ export function Welcome() {
       <Button onClick={() => (offersTents ? next() : finish())}>{t(!draft.shifts.length ? 'I’ll decide later' : offersTents ? 'Continue' : 'Get my pass')}</Button>
     </>,
     tent: () => guest && <>
-      {heading(t('Last one, {name}. Would you like a tent?', { name: first }), t('A place to rest during the day. You pay with MoMo after this.'))}
+      {heading(t('Last one, {name}. Would you like a tent or umbrella?', { name: first }), t('A place to rest during the day. You pay with MoMo after this.'))}
       <KindChips guest={guest} kind={tents.kind} onKind={(kind) => keep({ stays: { kind, picks: [] } })} />
       <StayPicker key={tents.kind} guest={{ ...guest, me: guest.me ?? { ...BLANK, days: draft.days } }} kind={tents.kind} picks={picks} onPicks={(chosen) => keep({ stays: { ...tents, picks: chosen } })} />
       {picks.length > 0 && <PickedStays guest={guest} kind={tents.kind} picks={picks} onPicks={(chosen) => keep({ stays: { ...tents, picks: chosen } })} />}
       {picks.length > 0 && <Button class="split" onClick={() => finish(picks)}><span>{t('Book and get my pass')}</span><span>{rwf(sumOf(picks))}</span></Button>}
-      <Button kind={picks.length ? 'text' : 'main'} onClick={() => finish()}>{t('No tent, get my pass')}</Button>
+      <Button kind={picks.length ? 'text' : 'main'} onClick={() => finish()}>{t('Not now, get my pass')}</Button>
     </>,
   }[step];
 

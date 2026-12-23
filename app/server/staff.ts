@@ -134,7 +134,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     }
     if (!revision) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
     const can = (...r: Role[]) => r.some((role) => me.roles.includes(role));
-    const { event, units, dishes, messages } = await live.shared(revision);
+    const { event, units, roomTypes, dishes, messages } = await live.shared(revision);
     const version = `staff:${revision.everything}:${me.id}:${shiftNow(event, Date.now()) ?? (Date.now() < shiftStart(event, 1) ? 'before' : 'after')}`;
     if (seen(request, version)) return same(reply);
     const duty = onDuty(me, event);
@@ -171,7 +171,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     }
     const byId = new Map(orders.map((o) => [o.id, o]));
     const state: StaffState = {
-      me: { ...me, onDuty: duty }, event, units, dishes, orders, receipts, care, careTickets, team, crew, messages,
+      me: { ...me, onDuty: duty }, event, units, roomTypes, dishes, orders, receipts, care, careTickets, team, crew, messages,
       log: desk.map(({ staffId, ...entry }) => ({ ...entry, mine: staffId === me.id })),
       careStats: stats && !can('care') && stats.asked < FEW_REQUESTS ? { ...stats, topics: [] } : stats,
       inviteText: invite?.text ?? '',
@@ -491,6 +491,17 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
+  app.put('/api/staff/rooms', async (request) => {
+    const me = await staff(request, 'admin');
+    const body = z.object({ total: z.int().min(0).max(1000), types: z.array(z.object({ name, price: money, rooms: z.int().min(0).max(1000).nullable() })).max(10) }).parse(request.body);
+    await tx(pool, async (db) => {
+      await db.query('update event set rooms = $1', [body.total]);
+      for (const type of body.types) await db.query('update room_types set price = $2, rooms = $3 where name = $1', [type.name, type.price, type.rooms]);
+      await log(db, me, 'rooms_saved', body);
+    });
+    return { ok: true };
+  });
+
   app.delete<Params>('/api/staff/units/:id', async (request) => {
     const me = await staff(request, 'admin');
     await tx(pool, async (db) => {
@@ -534,8 +545,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const me = await staff(request, 'admin');
     const e = eventInput.parse(request.body);
     await tx(pool, async (db) => {
-      const outside = await one(db, `select 1 from stays s join units u on u.id = s.unit_id
-        where s.live and upper(s.slots) > case when u.kind = 'room' then $1::int else $2::int end`, [2 * e.nights, 2 * e.days]);
+      const outside = await one(db, `select 1 from stays s join orders o on o.id = s.order_id
+        where s.live and upper(s.slots) > case when o.kind = 'room' then $1::int else $2::int end`, [2 * e.nights, 2 * e.days]);
       if (outside) throw new Fail(409, 'booked', 'Some bookings fall outside those days. Cancel them first.');
       await db.query(`update event set name = $1, first_day = $2, days = $3, nights = $4, day_starts = $5, midday = $6, day_ends = $7, pay_code = $8, pay_name = $9,
         pay_dial = $10, help_phone = $11, hold_minutes = $12, shift_hours = $13, show_food = $14, show_tent = $15, show_room = $16, show_care = $17, shifts = $18, motto = $19, church = $20`,
