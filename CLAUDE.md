@@ -1,6 +1,6 @@
 # ADEPR Ntora 48 Hours of Prayer app
 
-Installable web app (PWA) for the church's "48 Hours End of the Year Thanksgiving Prayers", DOVE Hotel, Kigali: 30 Dec 2026 05:00 to 1 Jan 2027 05:00. Go-live Sun 27 Dec 2026. Guests book tents, imitaka and rooms, order food, pay with MoMo and ask for a pastor. The team (volunteers, desk and cashier, pastors, admins) runs it from `#/team`. Everything is managed by the church: no hotel API, no MTN merchant API.
+Installable web app (PWA) for the church's "48 Hours End of the Year Thanksgiving Prayers", DOVE Hotel, Kigali: 30 Dec 2026 05:00 to 1 Jan 2027 05:00. Go-live Sun 27 Dec 2026. Guests book tents, umbrellas and rooms, order food, pay with MoMo and ask for a pastor. The team (volunteers, desk and cashier, pastors, admins) runs it from `#/team`. Everything is managed by the church: no hotel API, no MTN merchant API.
 
 Code is in `app/`. `mockups/` and `brand/` are early references, not the product.
 
@@ -26,8 +26,10 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 
 - Guests: no sign-up, no password. A phone secret plus a pass (QR + 5-letter code). Recovery is phone number + code.
 - Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
-- Food and pastor requests open only from event start to end. Tents, imitaka and rooms can be booked any time. Rooms exist only once an admin adds them (numbers and prices come from the hotel; never invent them).
-- Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free. Double booking is blocked by a database constraint.
+- Food and the pastor page open only from event start to end. Before that, a pastor can be asked for only while registering (a request with no place; the pastor calls). Tents, umbrellas and rooms can be booked any time.
+- Say Umbrella / Umutaka (plural Imitaka), codes U01 to U10. Never show "igitaka" (it means soil); it survives only as the internal kind.
+- Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
+- Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.
 - Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. iPhone copies the code instead. Proof is the pasted MoMo SMS; a screenshot alone proves nothing. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
 - Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
 - Clearing test data is its own admin page and closes once the event starts.

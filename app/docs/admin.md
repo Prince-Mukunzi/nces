@@ -5,12 +5,12 @@ Admins can change everything except pastoral requests, whose topics and notes st
 ## Before the event
 
 1. **Event.** Check the dates, times, MoMo code, account name and help phone number. Send a small real payment to the code to be sure.
-2. **Locations.** Add each room the hotel gives you, with its price. Guests can book rooms at any time, but only once the rooms are here. For a row of rooms, give the first number and how many. Write a short direction for every tent, room and hall. Add the site map.
+2. **Locations.** Under **Rooms**, tap **Change** to check the prices, how many rooms there are of each type, and the total. Guests book by type. When the hotel gives the numbers, add them (for a row, the first number and how many), then give each paid booking its room. Write a short direction for every tent, room and hall. Add the site map.
 3. **Menu.** Check prices. Set a stock number only for food that can run out.
 4. **Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. **Use this wording for everyone** keeps your words for the next person. **Shifts** on the same page shows who serves when, and which shift still needs someone.
 5. Make a second admin now. If the only admin loses their phone, someone with the server password must help.
 6. **Print QR signs** only after the final web address is live. The signs contain it.
-7. Practise once with a real phone: register, order food, pay, approve, deliver. Food and pastors only open when the event starts, so set **First day** to today in **Event** while you practise. Set the real date back afterwards.
+7. Practise once with a real phone: register, order food, pay, approve, deliver. Food and the pastor page only open when the event starts, so set **First day** to today in **Event** while you practise. Set the real date back afterwards.
 8. **Clear the practice data.** Open **Clear test data** in the menu and choose what to delete, or **Everything**. The team, places and menu stay. It can't be undone, and it closes when the event starts.
 
 | Role | Can do | Cannot see |

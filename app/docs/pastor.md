@@ -10,6 +10,8 @@
 3. Plans changed? Tap **Change time**. Can't make it? Tap **I can't go**, and the request returns to the other pastors.
 4. Afterwards tap **We've met**. Tap **Close** when nothing is left to follow up. It then leaves your list.
 
+**Asked while registering.** They have no place yet. Call them, then tap **I'll go** and write the time and place you agreed.
+
 **Asked for you.** Guests can choose a pastor. Those requests come to you alone. If you can't go, tap **Pass to another pastor**, so they aren't left waiting.
 
 **Insights** shows how many asked, how long they waited and what about.
@@ -29,6 +31,8 @@
 2. Kanda **Ndajyayo**. Reba isaha n'ahantu, hanyuma ukande **Mubwire ko nje**. Abona izina ryawe, isaha n'ahantu.
 3. Byahindutse? Kanda **Hindura isaha**. Ntubishoboye? Kanda **Sinshobora kujyayo**, ubusabe busubire ku bandi bapasiteri.
 4. Nyuma kanda **Twahuye**. Kanda **Funga** igihe nta kindi gisigaye. Buva ku rutonde rwawe.
+
+**Yabisabye yiyandikisha.** Nta hantu aratanga. Muhamagare, hanyuma ukande **Ndajyayo** wandike isaha n'ahantu mwumvikanye.
 
 **Yagusabye.** Abantu bashobora guhitamo pasiteri. Ubwo busabe bubona wowe wenyine. Niba utabishoboye, kanda **Bihe undi mupasiteri**, kugira ngo badakomeza gutegereza.
 
