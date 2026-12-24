@@ -14,10 +14,10 @@
 **Pay**
 1. Tap **Pay ... with MoMo**. The amount is already filled in. If nothing opens on an iPhone, tap **Copy the MoMo code**, then paste it in the Phone app and call.
 2. Check the name before you type your PIN. It must match the name the app shows.
-3. Come back to the app. Paste the whole MoMo message, or add a screenshot and the transaction ID. Tap **Send my proof**.
+3. Come back to the app and tap **I’ve paid**. There is nothing to copy or send.
 4. Someone checks it. The order changes to paid by itself.
 
-**Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, send the proof on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
+**Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, tap **I already paid** on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
 
 **Receive food.** Stay near the place you chose. When it arrives, tap **I received it**.
 
@@ -43,7 +43,7 @@
 **Kwishyura**
 1. Kanda **Ishyura ... na MoMo**. Amafaranga aba yamaze kwandikwamo. Niba nta cyafungutse kuri iPhone, kanda **Kopora kode ya MoMo**, uyishyire aho bahamagarira, uhamagare.
 2. Reba izina mbere yo kwandika PIN. Rigomba kuba ari ryo porogaramu ikwereka.
-3. Garuka muri porogaramu. Shyiramo ubutumwa bwa MoMo bwose, cyangwa ifoto n'umubare w'igikorwa. Kanda **Ohereza icyemezo**.
+3. Garuka muri porogaramu ukande **Namaze kwishyura**. Nta cyo ukopora cyangwa wohereza.
 4. Hari ubigenzura. Komande ihinduka iyishyuwe ubwayo.
 
 **Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, ohereza icyemezo kuri urwo rupapuro.

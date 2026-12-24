@@ -15,7 +15,7 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 **Check a booking in.** Only tents, umbrellas and rooms are checked in. Open **Guests**. Tap **Scan a pass**, or search their name. Then tap **Check in**, and **Leaving** when they go.
 
-**Someone has no phone.** Open **Guests**, tap **Book for someone**, and write their name. Tap what they need, choose it, and tap the yellow button. If they pay with MoMo, they dial the code on the screen; paste their message and tap **Send to the desk**. Tap **Next person** when you finish.
+**Someone has no phone.** Open **Guests**, tap **Book for someone**, and write their name. Tap what they need, choose it, and tap the yellow button. If they pay with MoMo, they dial the code on the screen; then tap **They have paid**. Tap **Next person** when you finish.
 
 **You don't see orders?** New ones show only during your shift.
 
@@ -42,7 +42,7 @@ Wayifashe wibeshye? Kanda **Sinshobora kuyijyana** utarafata amafunguro.
 
 **Kwakira uwafashe umwanya.** Amahema, imitaka n'ibyumba ni byo byonyine bakirirwaho. Fungura **Abashyitsi**. Kanda **Sikana ikarita**, cyangwa ushake izina. Hanyuma kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
 
-**Udafite telefoni.** Fungura **Abashyitsi**, ukande **Fatira undi muntu**, wandike izina rye. Kanda icyo akeneye, ugihitemo, hanyuma ukande akabuto k'umuhondo. Niba yishyura kuri MoMo, akanda kode iri kuri ekara; shyiramo ubutumwa yabonye ukande **Ohereza ku biro**. Nurangiza kanda **Undi ukurikira**.
+**Udafite telefoni.** Fungura **Abashyitsi**, ukande **Fatira undi muntu**, wandike izina rye. Kanda icyo akeneye, ugihitemo, hanyuma ukande akabuto k'umuhondo. Niba yishyura kuri MoMo, akanda kode iri kuri ekara; hanyuma ukande **Yishyuye**. Nurangiza kanda **Undi ukurikira**.
 
 **Nta komande ubona?** Inshya zigaragara mu cyiciro cyawe gusa.
 

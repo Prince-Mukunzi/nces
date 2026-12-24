@@ -1,14 +1,14 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
-import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffReceipt, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
+import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
 import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { AttachReceipt, backOf, OrderMoney, partPaid, PasteSheet, PaymentCard, PaymentSheet } from './money.tsx';
+import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet } from './money.tsx';
 import { received } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
@@ -32,20 +32,18 @@ export default function Admin({ section, item, staff }: { section: string; item:
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
-type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'ended' | 'loose';
-const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['ended', 'Cancelled or expired'], ['loose', 'Without an order']];
+type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'ended';
+const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['ended', 'Cancelled or expired']];
 const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : o.status === show);
 const amountOf = (o: StaffOrder) => (backOf(o) > 0 ? t('{amount} to give back', { amount: rwf(backOf(o)) }) : partPaid(o) ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(o.total));
 
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Show | null>(null);
-  const [pasting, setPasting] = useState(false);
-  const [receipt, setReceipt] = useState<StaffReceipt | null>(null);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
   const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
-  const count = (show: Show) => (show === 'check' ? waiting.length : show === 'loose' ? staff.receipts.length : staff.orders.filter((o) => fits(o, show)).length);
+  const count = (show: Show) => (show === 'check' ? waiting.length : staff.orders.filter((o) => fits(o, show)).length);
   const show = picked ?? (waiting.length ? 'check' : 'all');
   const list = staff.orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
   const order = staff.orders.find((o) => o.id === item);
@@ -53,16 +51,10 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<>{t('Money for places and food.')} <b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b></>}><Button kind="light" onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
+      <PageHead title={t('Payments')} about={<>{t('Money for places and food.')} <b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b></>} />
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
-      {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
+      {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
-        : show === 'loose' ? <>
-          <p class="muted">{t('Money that came to the church phone but matches no order. It may be a contribution.')}</p>
-          <DataView name="receipts" rows={staff.receipts} id={(r) => r.txid} onOpen={setReceipt} empty={{ icon: 'payments', title: t('No money without an order') }} columns={[
-            { label: t('Amount'), spot: 'main', cell: (r) => <b>{rwf(r.amount)}</b>, sort: (r) => r.amount }, { label: t('From'), spot: 'sub', cell: (r) => r.sender, sort: (r) => r.sender },
-            { label: t('Transaction ID'), spot: 'sub', cell: (r) => r.txid }, { label: t('Added'), cell: (r) => when(r.createdAt), sort: (r) => r.createdAt },
-          ]} /></>
         : <>
           <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
           <DataView name="orders" rows={list} id={(o) => o.id} narrowed={!!needle || show !== 'all'} urgent={(o) => o.status === 'stuck'} onOpen={(o) => go(`#/team/orders/${o.id}`)}
@@ -74,9 +66,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
               { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
             ]} /></>}
       {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={close} />}
-      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} staff={staff} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
-      {receipt && <AttachReceipt receipt={receipt} staff={staff} onClose={() => setReceipt(null)} />}
-      {pasting && <PasteSheet onClose={() => setPasting(false)} />}
+      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
     </>
   );
 }

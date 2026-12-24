@@ -407,8 +407,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.post<Params>('/api/staff/orders/:id/payment', async (request) => {
     const me = await staff(request, 'money', 'admin');
-    const body = z.object({ id, method: z.enum(['cash', 'momo']), amount: money.min(1), txid: z.string().trim().regex(/^\d{6,20}$/).nullable().default(null), image: z.string().max(900_000).nullable().default(null) })
-      .refine((b) => b.method === 'cash' || b.txid, { path: ['txid'] }).parse(request.body);
+    const body = z.object({ id, method: z.enum(['cash', 'momo']), amount: money.min(1), txid: z.string().trim().regex(/^\d{6,20}$/).nullable().default(null), image: z.string().max(900_000).nullable().default(null) }).parse(request.body);
     await tx(pool, async (db) => {
       await recordPayment(db, id.parse(request.params.id), { ...body, txid: body.method === 'cash' ? null : body.txid, image: body.image ? readJpeg(body.image) : null }, me.id);
       await log(db, me, 'payment_recorded', { order: request.params.id, method: body.method, amount: body.amount });

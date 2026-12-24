@@ -212,7 +212,7 @@ export async function cancelOrder(db: Db, orderId: string, guestId?: string) {
   await setStatus(db, orderId, 'cancelled');
 }
 
-export type Proof = { id: string; orderId: string; txid: string; message: string; image: Buffer | null };
+export type Proof = { id: string; orderId: string; txid: string | null; message: string; image: Buffer | null };
 
 export async function submitProof(db: Db, guestId: string, proof: Proof) {
   const order = await lockOrder(db, proof.orderId);
@@ -223,7 +223,8 @@ export async function submitProof(db: Db, guestId: string, proof: Proof) {
   const sent = await one<{ n: number }>(db, 'select count(*)::int as n from payments where order_id = $1', [proof.orderId]);
   if ((sent?.n ?? 0) >= MAX_PROOFS) throw new Fail(429, 'too_many', 'Too many tries. Wait a few minutes and try again.');
 
-  if (await one(db, `select 1 from payments where txid = $1 and status <> 'rejected'`, [proof.txid])) {
+  if (!proof.txid && await one(db, `select 1 from payments where order_id = $1 and status = 'checking'`, [proof.orderId])) return;
+  if (proof.txid && await one(db, `select 1 from payments where txid = $1 and status <> 'rejected'`, [proof.txid])) {
     throw new Fail(409, 'txid_used', 'That transaction ID was already used. Check the number.');
   }
   await db.query(`insert into payments (id, order_id, method, txid, message, image, status) values ($1, $2, 'momo', $3, $4, $5, 'checking')`,
@@ -231,7 +232,7 @@ export async function submitProof(db: Db, guestId: string, proof: Proof) {
 
   const held = holds(order.status) || (order.status === 'expired' && await mayHold(db, order) && await retake(db, order));
   await setStatus(db, order.id, held ? 'checking' : 'stuck');
-  await matchReceipt(db, proof.txid);
+  if (proof.txid) await matchReceipt(db, proof.txid);
 }
 
 export async function matchReceipt(db: Db, txid: string): Promise<boolean> {

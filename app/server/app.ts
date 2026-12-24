@@ -237,9 +237,11 @@ export async function buildApp(pool: pg.Pool, options: Options) {
 
   app.post('/api/proofs', async (request) => {
     const body = proofInput.parse(request.body);
-    const txid = readTxid(body.message);
-    if (!txid) throw new Fail(400, 'no_txid', 'We could not find a transaction ID in that. Paste the whole MoMo message.');
-    if (!body.image && !isWholeMessage(body.message)) throw new Fail(400, 'no_image', 'Paste the whole MoMo message, or add the screenshot too.');
+    // An empty message is a guest saying they paid; the desk looks for it on the church phone.
+    const claim = !body.message.trim() && !body.image;
+    const txid = claim ? null : readTxid(body.message);
+    if (!txid && !claim) throw new Fail(400, 'no_txid', 'We could not find a transaction ID in that. Paste the whole MoMo message.');
+    if (!claim && !body.image && !isWholeMessage(body.message)) throw new Fail(400, 'no_image', 'Paste the whole MoMo message, or add the screenshot too.');
     const image = body.image ? readJpeg(body.image) : null;
     await tx(pool, async (db) => submitProof(db, await guestId(db, request), { id: body.id, orderId: body.orderId, txid, message: body.message, image }));
     return { ok: true };

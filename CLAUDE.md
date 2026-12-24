@@ -32,7 +32,7 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 - Say Umbrella / Umutaka (plural Imitaka), codes U01 to U10. Never show "igitaka" (it means soil); it survives only as the internal kind.
 - Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
 - Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.
-- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone also shows a copy button. Proof is the pasted MoMo SMS; a screenshot alone proves nothing. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
+- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone also shows a copy button. Guests only tap **I've paid**: never ask anyone, guest or team, to paste or attach a MoMo message. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
 - Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
 - Clearing test data is its own admin page and closes once the event starts.
 - Never ask anyone for a MoMo PIN, anywhere in copy.
@@ -40,11 +40,11 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 ## UI rules
 
 - Uncluttered, familiar patterns, quick actions, rewarding small animations. Progressive disclosure: one obvious action, the rest folded (`details`, sheets).
-- Neobrutalist: thick dark borders, offset shadows (`--off`, `--off-small`). Light blue surfaces, yellow = primary and selected. No orange or dark-heavy themes. Light/dark follows the system. Icons are Hugeicons.
+- Neobrutalist: thick dark borders, offset shadows (`--off`, `--off-small`). Light blue surfaces, yellow = primary and selected. No orange. Light only: there is no dark mode. Icons are Hugeicons.
 - Must work on weak internet and low-end phones: offline queue (`store.ts`) with optimistic overlay (`overlay.ts`), skeletons, empty states, small bundles, team code lazy-loaded.
 - Plain, short, human words. Every on-screen phrase needs Kinyarwanda: guest-visible and server messages in `web/src/rw.ts`, team-only in `web/src/rw-team.ts` (team-only files are listed in `test/i18n.test.ts`). The test finds phrases through `t('...')`; keep them literal.
 - The in-app guide is `web/src/help.tsx` (English and Kinyarwanda side by side). When a feature or button name changes, update it and `docs/`.
-- Open the page and look at it (phone and desktop, light and dark, both languages) before saying UI works.
+- Open the page and look at it (phone and desktop, both languages) before saying UI works.
 
 ## Code rules
 

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
-import { isWholeMessage, readTxid } from '../../shared/momo.ts';
 import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { EventInfo, Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
-import { Button, buzz, go, Head, isApple, Rays, rwf, shrink } from './ui.tsx';
+import { Button, buzz, go, Head, isApple, Rays, rwf } from './ui.tsx';
 
 const REBOOK: Record<string, string> = { food: '#/food', tent: '#/tent', igitaka: '#/igitaka', room: '#/room' };
 
@@ -49,7 +48,7 @@ function Status({ order }: { order: Order }) {
   const about = good ? order.kind !== 'food' ? t(noNumber(order) ? 'Show your pass when you arrive. Your room number will show here once the hotel gives it.' : 'Show your pass when you arrive.') : order.stage === 'delivered' ? '' : order.usher ? t('{name} is bringing it to {place}.', { name: order.usher, place: order.place }) : t('We’ll bring it to {place}.', { place: order.place })
     : order.status === 'checking' ? t('The desk is looking at it. You can close the app.')
     : order.status === 'stuck' ? t('Someone else took this one before your payment came. Come to the information desk for another place or your money back.')
-    : order.status === 'expired' ? t('We couldn’t hold it any longer. If you already paid, send the proof now and we’ll sort it out.') : '';
+    : order.status === 'expired' ? t('We couldn’t hold it any longer. If you already paid, tell us below and we’ll sort it out.') : '';
   const received = () => { buzz(); enqueue({ key: `received:${order.id}`, method: 'POST', path: `/orders/${order.id}/received`, token: store.profile.token, body: null }); };
   return (
     <main class="full blue">
@@ -66,7 +65,7 @@ function Status({ order }: { order: Order }) {
         {good && order.kind === 'food' && <div class="steps" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(order) >= n ? 'on' : ''} />)}</div>}
         {guest?.me && <p class="row between" style="margin-top:8px"><span>{t('Your code')}</span><span class="code">{guest.me.code}</span></p>}
       </div>
-      {order.status === 'expired' && <Proof order={order} />}
+      {order.status === 'expired' && <Claim order={order} label={t('I already paid')} kind="light" />}
       {(order.status === 'expired' || order.status === 'cancelled') && <a class="btn main wide" href={REBOOK[order.kind] ?? '#/'}>{t('Choose again')}</a>}
       {good && order.kind === 'food' && (order.stage === 'accepted' || order.stage === 'onway') && <Button class="wide" onClick={received}>{t('I received it')}</Button>}
       {good && order.kind !== 'food' && <a class="btn main wide" href="#/pass">{t('Show my pass')}</a>}
@@ -104,7 +103,7 @@ function Pay({ order }: { order: Order }) {
       <main class="body">
         <div class="row between wrap"><span class="amount">{rwf(due)}</span>{minutes !== null && <span role="timer">{t('Held for {n} min', { n: minutes })}</span>}</div>
         {order.confirmed > 0 && <p class="card">{t('We received {amount}. Your place is safe while you send the rest.', { amount: rwf(order.confirmed) })}</p>}
-        {order.rejected && <p class="error" role="alert">{t(order.rejected)}. {t('Check it and send it again.')}</p>}
+        {order.rejected && <p class="error" role="alert">{t(order.rejected)}. {t('Pay, then tell us again.')}</p>}
         {event.payCode ? <section class="stack">
           <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setPaying(true)}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>
           {/* Some iPhones ignore links that dial * and #, and the page cannot tell. */}
@@ -120,9 +119,10 @@ function Pay({ order }: { order: Order }) {
             {copyRow('ref', t('Reference to write'), orderRef(order.number))}
           </div></details>
         </section> : <p class="card">{t('Pay at the information desk.')}</p>}
-        {paying || order.rejected || queued(`proof:${order.id}`) || problem(`proof:${order.id}`)
-          ? <section class="stack"><h2>{t('Paid? Show us')}</h2><Proof order={order} /></section>
-          : <Button kind="light" class="wide" onClick={() => setPaying(true)}>{t('I’ve already paid')}</Button>}
+        <section class="stack">
+          <Claim order={order} kind={paying ? 'main' : 'light'} />
+          <small>{t('Tap this after MoMo says the payment went through. We check it and your order changes to paid by itself.')}</small>
+        </section>
         {stopped && <p class="error" role="alert">{t(stopped.message)}</p>}
         {!order.confirmed && !queued(`proof:${order.id}`) && <Button kind="text" onClick={cancel}>{t('I don’t want this anymore')}</Button>}
         <HelpCall />
@@ -133,43 +133,15 @@ function Pay({ order }: { order: Order }) {
 
 export const dialOf = (event: EventInfo, due: number) => event.payDial.replace('{code}', event.payCode).replace('{amount}', String(due));
 
-export function Proof({ order, token = store.profile.token, action = t('Send my proof'), onSent }: { order: Pick<Order, 'id'>; token?: string; action?: string; onSent?: () => void }) {
+export function Claim({ order, token = store.profile.token, label = t('I’ve paid'), kind = 'main' }: { order: Pick<Order, 'id'>; token?: string; label?: string; kind?: 'main' | 'light' }) {
   const key = `proof:${order.id}`;
   const { offline } = useStore();
-  const waiting = queued(key);
   const failed = problem(key);
-  const [text, setText] = useState('');
-  const [image, setImage] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const txid = readTxid(text);
-  const whole = isWholeMessage(text);
-
-  const submit = () => {
-    if (!txid) return setError(t('We can’t see a transaction ID. It’s the long number after TxId.'));
-    if (!image && !whole) return setError(t('Paste the whole MoMo message, or add the screenshot too.'));
-    const saved = enqueue({ key, method: 'POST', path: '/proofs', token, body: { id: uuid(), orderId: order.id, message: text.slice(0, 1500), image: whole ? null : image } });
-    setError(saved ? '' : t('This phone is full, so keep this screen open until it sends.'));
-    buzz();
-    onSent?.();
-  };
-  const picture = async (file: File | undefined) => {
-    if (!file) return;
-    const small = await shrink(file);
-    setImage(small);
-    setError(small ? '' : t('That picture could not be opened. Try another one.'));
-  };
-
-  if (waiting) return <p class="card" role="status"><b>{t(offline ? 'Saved. It sends when you have internet.' : 'Sending…')}</b></p>;
+  if (queued(key)) return <p class="card" role="status"><b>{t(offline ? 'Saved. It sends when you have internet.' : 'Sending…')}</b></p>;
   return (
     <div class="stack">
-      <label class="field"><span>{t('Paste the MoMo message')}</span>
-        <textarea value={text} placeholder="TxId:12345678901*S*Your payment of…" onInput={(e) => { setText(e.currentTarget.value); setError(''); }} /></label>
-      {txid && <small class="row"><Icon name={whole ? 'done' : 'alert'} size={20} /><span>{t('Transaction ID')}: <b>{txid}</b>{whole && <>. {t('That’s all we need.')}</>}</span></small>}
-      {!whole && <details><summary>{t('Can’t copy the message?')}</summary><p class="muted">{t('Type the transaction ID above and add a screenshot.')}</p>
-      <label class="btn light wide file">{image ? <img src={image} alt="" /> : <Icon name="picture" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
-        <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label></details>}
-      {(error || failed) && <p class="error" role="alert">{error || t(failed?.message ?? '')}</p>}
-      <Button class="wide" disabled={!text.trim()} onClick={submit}>{action}</Button>
+      {failed && <p class="error" role="alert">{t(failed.message)}</p>}
+      <Button kind={kind} class="wide" onClick={() => { buzz(); enqueue({ key, method: 'POST', path: '/proofs', token, body: { id: uuid(), orderId: order.id, message: '' } }); }}><Icon name="tick" />{label}</Button>
     </div>
   );
 }

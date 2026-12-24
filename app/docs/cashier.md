@@ -4,16 +4,11 @@
 
 **Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone or computer you will use. You have two buttons: **Guests** and **Payments**.
 
-**Check payments: the quick way**
-1. On the church phone, copy the "You have received" messages.
-2. Open **Payments**, tap **Paste MoMo messages**, paste them all and tap **Check them**.
-3. Orders with the same transaction ID are approved at once. Pasting the same message twice does no harm.
-
-**Check payments one by one**
+**Check MoMo payments**
 1. Open **Payments**. Payments to check come first, the oldest at the top.
-2. Compare the amount and transaction ID with the message **on the church phone**. A screenshot alone proves nothing, because pictures can be edited.
+2. **On the church phone**, look for that amount from that name or number.
 3. Tap **Approve**. If less or more came, tap **A different amount came** and write what really arrived.
-4. If it never came, tap **Reject** and choose why. The guest sees the reason and can send it again.
+4. If it never came, tap **Reject** and choose why. The guest sees the reason and can tell you again.
 
 **Approved by mistake?** Open the order, tap the payment, then **This was approved by mistake**, then **Yes, undo it**. This stops working once the food is taken or the guest has checked in.
 
@@ -21,11 +16,9 @@
 
 **Giving money back.** **To give back** lists extra money and money for cancelled orders. Give the money back first, then open the order and tap **Given back in cash** or **Sent back by MoMo**. **Recorded by mistake** removes the entry.
 
-**Fake proofs.** A booking waiting to be checked never expires by itself. Check the queue often and reject what never reached the church phone.
+**Not really paid?** A booking waiting to be checked never expires by itself. Check the queue often and reject what never reached the church phone.
 
-**Cash.** Open the person in **Guests**, or the order in **Payments**, and tap **Received ... in cash**. Count the money first.
-
-**Money without an order.** In **Payments**, **Without an order** lists money that matches nothing. Tap it if you find whose it is. Otherwise leave it; it may be a gift.
+**Cash.** Open the person in **Guests**, or the order in **Payments**, and tap **Received ... in cash**. Count the money first. For MoMo, see it on the church phone, then tap **Received ... by MoMo**.
 
 **An order says Needs help.** The guest paid late and the place was taken. Only an admin can move it to another tent or room.
 
@@ -41,16 +34,11 @@
 
 **Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni cyangwa mudasobwa uzakoresha. Ubona utubuto tubiri: **Abashyitsi** na **Ubwishyu**.
 
-**Kugenzura ubwishyu vuba**
-1. Kuri telefoni y'itorero, kopora ubutumwa bw'amafaranga yinjiye.
-2. Fungura **Ubwishyu**, ukande **Shyiramo ubutumwa bwa MoMo**, ubushyiremo bwose, ukande **Bigenzure**.
-3. Komande zifite umubare w'igikorwa umwe zihita zemezwa. Gushyiramo ubutumwa bumwe kabiri nta cyo bitwara.
-
-**Kugenzura bumwe bumwe**
+**Kugenzura ubwishyu bwa MoMo**
 1. Fungura **Ubwishyu**. Ubwishyu bwo kugenzura buza mbere, ubumaze igihe hejuru.
-2. Gereranya amafaranga n'umubare w'igikorwa n'ubutumwa buri **kuri telefoni y'itorero**. Ifoto yonyine ntihagije, kuko ishobora guhindurwa.
+2. **Kuri telefoni y'itorero**, shaka ayo mafaranga avuye kuri iryo zina cyangwa iyo nimero.
 3. Kanda **Emeza**. Niba haje andi mafaranga, kanda **Haje andi mafaranga** wandike ayaje koko.
-4. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kohereza.
+4. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kubamenyesha.
 
 **Wemeje wibeshye?** Fungura komande, kanda ku bwishyu, hanyuma **Byemejwe ku bw'ikosa**, hanyuma **Yego, bisubize uko byari**. Ntibishoboka iyo amafunguro yamaze gufatwa cyangwa umuntu yinjiye.
 
@@ -58,11 +46,9 @@
 
 **Gusubiza amafaranga.** **Ayo gusubiza** hariho amafaranga arenzeho n'aya komande zahagaritswe. Banza uyasubize, hanyuma ufungure komande ukande **Yasubijwe mu ntoki** cyangwa **Yasubijwe kuri MoMo**. **Byanditswe ku bw'ikosa** bikuraho iyo nyandiko.
 
-**Ibimenyetso by'ibinyoma.** Umwanya utegereje kugenzurwa ntuvaho wonyine. Reba kenshi ibitegereje, wange ibitarageze kuri telefoni y'itorero.
+**Abatarishyuye.** Umwanya utegereje kugenzurwa ntuvaho wonyine. Reba kenshi ibitegereje, wange ibitarageze kuri telefoni y'itorero.
 
-**Amafaranga mu ntoki.** Fungura komande muri **Ubwishyu**, ukande **Nakiriye ... mu ntoki**. Banza uyabare.
-
-**Amafaranga adafite komande.** Muri **Ubwishyu**, reba **Adafite komande**. Yakandeho niba umenye nyirayo. Bitabaye ibyo yareke; ashobora kuba ari ituro.
+**Amafaranga mu ntoki.** Fungura komande muri **Ubwishyu**, ukande **Nakiriye ... mu ntoki**. Banza uyabare. Kuri MoMo, banza uyabone kuri telefoni y'itorero, ukande **Nakiriye ... kuri MoMo**.
 
 **Komande yanditseho Ikeneye ubufasha.** Uwishyuye yatinze, umwanya ufatwa n'undi. Umuyobozi ni we wenyine uyimurira ahandi.
 

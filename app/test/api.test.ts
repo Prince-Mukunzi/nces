@@ -215,6 +215,30 @@ test('pastors plan a meeting; admin can reassign without seeing who asked', asyn
   expect((await staffState(ben.token)).care[0]?.note).toBe('secret note');
 });
 
+test('a guest only says they paid, and the desk approves it', async () => {
+  const money = await member('money');
+  const token = await guest();
+  const body = await tentOrder(token);
+  await call(token, 'POST', '/orders', body);
+  const claim = uuid();
+  expect((await call(token, 'POST', '/proofs', { id: claim, orderId: body.id, message: '' })).status).toBe(200);
+  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '' })).status).toBe(200);
+  expect((await order(token))?.status).toBe('checking');
+  const waiting = (await staffState(money.token)).payments.filter((p) => p.orderId === body.id);
+  expect(waiting).toMatchObject([{ id: claim, status: 'checking', txid: null }]);
+  await call(money.token, 'POST', `/staff/payments/${claim}/confirm`, { amount: 10000 });
+  expect((await order(token))?.status).toBe('paid');
+});
+
+test('the desk records MoMo money without a transaction ID', async () => {
+  const money = await member('money');
+  const token = await guest();
+  const body = await tentOrder(token);
+  await call(token, 'POST', '/orders', body);
+  expect((await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'momo', amount: 10000 })).status).toBe(200);
+  expect((await order(token))?.status).toBe('paid');
+});
+
 test('the whole MoMo message is enough proof, a bare number needs the screenshot', async () => {
   const token = await guest();
   const body = await tentOrder(token);
