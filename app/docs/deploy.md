@@ -12,7 +12,7 @@ Vercel serves the app and runs its server. The data lives in a PostgreSQL databa
 
 1. In the project open **Storage**, add **Neon**, and choose **Frankfurt** (`aws-eu-central-1`). The server runs in Frankfurt too (`fra1`). Keeping them together matters more for speed than anything else here.
 2. Connect it to **Production only**. Otherwise test deployments would use the real data.
-3. In Neon, turn off scale to zero for the event days, so the first guest does not wait for the database to wake.
+3. On a paid Neon plan, turn off scale to zero for the event days, so the first guest does not wait for the database to wake.
 
 ## 3. Settings
 

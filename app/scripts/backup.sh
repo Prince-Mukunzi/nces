@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 : "${DATABASE_URL:?Set DATABASE_URL}"
+# Homebrew installs PostgreSQL without putting its tools on the PATH.
+for bin in /opt/homebrew/opt/postgresql@*/bin /usr/local/opt/postgresql@*/bin; do
+  if [ -d "$bin" ]; then PATH="$PATH:$bin"; fi
+done
 folder="${BACKUP_DIR:-./backups}"
 keep="${BACKUP_KEEP:-14}"
 umask 077

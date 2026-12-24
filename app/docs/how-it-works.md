@@ -11,7 +11,7 @@ For developers. The setup is in the [README](../README.md).
 
 ## Staying up to date
 
-Phones ask for changes; nothing is pushed. While the app is on screen the team asks about every 8 seconds, guests with something in progress every 8, and other guests every 25. Hidden apps do not ask. Phones that cannot connect wait longer each time, up to a minute, and try at once when the internet returns. Each wait is slightly random so phones do not ask all together.
+Phones ask for changes; nothing is pushed. While the app is on screen the team asks about every 12 seconds, guests with something in progress every 12, and other guests every 25. Hidden apps do not ask. Phones that cannot connect wait longer each time, up to a minute, and try at once when the internet returns. Each wait is slightly random so phones do not ask all together.
 
 WebSockets were left out on purpose. They would hold a connection open per phone, need a shared message service between copies of the server, and drop often on weak mobile data. Asking is cheap instead:
 

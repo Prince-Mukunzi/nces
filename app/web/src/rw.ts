@@ -94,6 +94,7 @@ export const rw: Record<string, string> = {
   "Just me": "Ni njye gusa",
   "Late": "Byatinze",
   "Lost and found": "Ibyatakaye n’ibyatoraguwe",
+  "Call for help: {number}": "Hamagara usabe ubufasha: {number}",
   "Lost it? The information desk can find you by name.": "Warayitaye? Ibiro by’amakuru byagushaka ukoresheje izina.",
   "Main dish with accompaniments": "Ifunguro nyamukuru n’ibiriherekeza",
   "Male": "Gabo",

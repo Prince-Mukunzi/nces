@@ -42,6 +42,11 @@ function useGuest(): GuestState | null {
   return useStore().guest;
 }
 
+export function HelpCall() {
+  const number = useGuest()?.event.helpPhone;
+  return number ? <a class="btn text" href={`tel:${number.replace(/\s/g, '')}`}><Icon name="call" size={18} />{t('Call for help: {number}', { number })}</a> : null;
+}
+
 export function Brand() {
   const [church = '', ...service] = (useGuest()?.event.church ?? '').split(',');
   return <div class="brand"><Logo size={50} /><span class="grow"><b>{church}</b>{service.length > 0 && <><br /><span>{service.join(',').trim()}</span></>}</span><LangSwitch /></div>;
@@ -116,6 +121,7 @@ export function Home() {
       {guest?.orders.length ? <a class="btn light wide" href="#/pass">{t('My bookings')}</a>
         : guest && !guest.me && <a class="btn text" href="#/recover">{t('I booked on another phone')}</a>}
       <a class="btn text" href="#/help">{t('How to use this app')}</a>
+      <HelpCall />
     </>
   );
   return known ? <div class="roof"><Brand /><PullPass>{content}</PullPass></div> : <><Brand /><main class="body">{content}</main></>;
@@ -395,6 +401,7 @@ export function Recover() {
         <Field label={t('Code')} autoComplete="off" maxLength={5} value={code} onValue={(v) => setCode(v.toUpperCase())} hint={t('Lost it? The information desk can find you by name.')} />
         {error && <p class="error" role="alert">{error}</p>}
         <Button type="submit" disabled={busy}>{t(busy ? 'One moment…' : 'Find my bookings')}</Button>
+        <HelpCall />
       </form>
     </>
   );

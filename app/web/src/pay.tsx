@@ -4,7 +4,7 @@ import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
+import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
 import { Button, buzz, go, Head, isApple, Rays, rwf, shrink } from './ui.tsx';
 
@@ -70,6 +70,7 @@ function Status({ order }: { order: Order }) {
       {(order.status === 'expired' || order.status === 'cancelled') && <a class="btn main wide" href={REBOOK[order.kind] ?? '#/'}>{t('Choose again')}</a>}
       {good && order.kind === 'food' && (order.stage === 'accepted' || order.stage === 'onway') && <Button class="wide" onClick={received}>{t('I received it')}</Button>}
       {good && order.kind !== 'food' && <a class="btn main wide" href="#/pass">{t('Show my pass')}</a>}
+      <HelpCall />
       <a class="btn text" href="#/">{t('Back to home')}</a>
     </main>
   );
@@ -124,6 +125,7 @@ function Pay({ order }: { order: Order }) {
           : <Button kind="light" class="wide" onClick={() => setPaying(true)}>{t('I’ve already paid')}</Button>}
         {stopped && <p class="error" role="alert">{t(stopped.message)}</p>}
         {!order.confirmed && !queued(`proof:${order.id}`) && <Button kind="text" onClick={cancel}>{t('I don’t want this anymore')}</Button>}
+        <HelpCall />
       </main>
     </>
   );
