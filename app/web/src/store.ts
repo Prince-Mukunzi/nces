@@ -235,14 +235,26 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 const GIVE_WAY = 5;
 const ready = () => store.jobs.find((job) => !job.staff || (store.staffToken && !store.staffError));
 
+let flushing = false;
+let again = false;
 export async function flush() {
-  if (sending) return;
-  if (!('locks' in navigator)) return sendAll();
-  await navigator.locks.request('send', { ifAvailable: true }, (lock) => (lock ? sendAll() : undefined));
+  // Something saved while the last send is wrapping up would otherwise wait for the next poll.
+  if (flushing) { again = true; return; }
+  flushing = true;
+  let sent = false;
+  try {
+    do {
+      again = false;
+      sent = (!('locks' in navigator) ? await sendAll() : await navigator.locks.request('send', { ifAvailable: true }, (lock) => (lock ? sendAll() : false))) || sent;
+    } while (again);
+  } finally {
+    flushing = false;
+  }
+  if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
+  changed();
 }
 
-async function sendAll() {
-  if (sending) return;
+async function sendAll(): Promise<boolean> {
   clearTimeout(retry);
   let sent = false;
   for (let job = ready(); job; job = ready()) {
@@ -273,8 +285,7 @@ async function sendAll() {
     setJobs((jobs) => jobs.filter((j) => j.id !== id));
     changed();
   }
-  if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
-  changed();
+  return sent;
 }
 
 export function saveProfile(name: string, phone: string) {
