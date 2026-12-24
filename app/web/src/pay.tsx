@@ -105,10 +105,12 @@ function Pay({ order }: { order: Order }) {
         {order.confirmed > 0 && <p class="card">{t('We received {amount}. Your place is safe while you send the rest.', { amount: rwf(order.confirmed) })}</p>}
         {order.rejected && <p class="error" role="alert">{t(order.rejected)}. {t('Check it and send it again.')}</p>}
         {event.payCode ? <section class="stack">
-          {isApple ? <>
-            <Button class="wide" onClick={() => { void copy('dial', dial); setPaying(true); }}>{t(copied === 'dial' ? 'Copied' : 'Copy the MoMo code')}</Button>
-            <p>{t('Then open your Phone app, paste it in the keypad and call.')}</p>
-          </> : <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setPaying(true)}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>}
+          <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setPaying(true)}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>
+          {/* Some iPhones ignore links that dial * and #, and the page cannot tell. */}
+          {isApple && <div class="card stack">
+            <p>{t('Nothing opened? Copy the code, paste it in your Phone app and call.')}</p>
+            <Button kind="light" class="small" onClick={() => { void copy('dial', dial); setPaying(true); }}>{t(copied === 'dial' ? 'Copied' : 'Copy the MoMo code')}</Button>
+          </div>}
           <small>{t(filled ? 'The amount is filled in. Check that the name is {name}, then enter your PIN.' : 'Type the amount. Check that the name is {name}, then enter your PIN.', { name: event.payName })}</small>
           <small>{t('MoMo code {code}, order {ref}', { code: event.payCode, ref: orderRef(order.number) })}</small>
           <details><summary>{t('Pay another way')}</summary><div class="card stack">

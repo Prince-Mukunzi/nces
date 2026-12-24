@@ -209,7 +209,7 @@ export const rw: Record<string, string> = {
   "The event has not been set up yet.": "Igikorwa ntikirategurwa.",
   "The menu isn’t ready yet.": "Urutonde rw’amafunguro ntiruraboneka.",
   "The price just changed. Check it and try again.": "Igiciro kimaze guhinduka. Kirebe, wongere ugerageze.",
-  "Then open your Phone app, paste it in the keypad and call.": "Hanyuma fungura ahahamagarirwa, uyishyiremo, uhamagare.",
+  "Nothing opened? Copy the code, paste it in your Phone app and call.": "Nta cyafungutse? Kopora kode, uyishyire aho bahamagarira, uhamagare.",
   "There is no map yet.": "Nta karita irashyirwaho.",
   "There is no picture for this order.": "Nta foto iyi komande ifite.",
   "There is no picture for this payment.": "Nta foto ubu bwishyu bufite.",

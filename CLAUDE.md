@@ -30,7 +30,7 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 - Say Umbrella / Umutaka (plural Imitaka), codes U01 to U10. Never show "igitaka" (it means soil); it survives only as the internal kind.
 - Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
 - Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.
-- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. iPhone copies the code instead. Proof is the pasted MoMo SMS; a screenshot alone proves nothing. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
+- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone also shows a copy button. Proof is the pasted MoMo SMS; a screenshot alone proves nothing. Cashiers approve against the church phone. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
 - Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
 - Clearing test data is its own admin page and closes once the event starts.
 - Never ask anyone for a MoMo PIN, anywhere in copy.
