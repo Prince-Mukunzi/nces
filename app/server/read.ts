@@ -11,7 +11,7 @@ export async function readEvent(db: Db): Promise<EventInfo> {
       show_room as "showRoom", show_care as "showCare"
     from event`);
   if (!event) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
-  return event;
+  return process.env.VITE_TEST_SITE === '1' ? { ...event, openEarly: true } : event;
 }
 
 export const readDishes = (db: Db) =>

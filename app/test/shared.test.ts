@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { cleanPhone, readAmount, readReceipts, readTxid } from '../shared/momo.ts';
-import { choices, comesTo, shiftLabel, shiftNow, stayPrice } from '../shared/time.ts';
+import { choices, comesTo, shiftLabel, shiftNow, stayPrice, phaseOf } from '../shared/time.ts';
 import { paid, sms } from './helpers.ts';
 
 const event = { firstDay: '2026-12-30', days: 2, nights: 2, dayStarts: '05:00', midday: '12:00', dayEnds: '19:00' };
@@ -65,4 +65,12 @@ test('people are expected in their shifts, or all day when they only chose a day
   expect(shiftsOf([1], [])).toEqual([5, 6, 7, 8]);
   expect(shiftsOf([0, 1], [6])).toEqual([6]);
   expect(shiftsOf([], [])).toEqual([]);
+});
+
+test('the test site is open before the date, and still ends', () => {
+  const event = { firstDay: '2026-12-30', dayStarts: '05:00', shiftHours: 6, shifts: 8 };
+  const early = Date.parse('2026-12-24T10:00:00+02:00');
+  expect(phaseOf(event, early)).toBe('before');
+  expect(phaseOf({ ...event, openEarly: true }, early)).toBe('open');
+  expect(phaseOf({ ...event, openEarly: true }, Date.parse('2027-01-02T00:00:00+02:00'))).toBe('after');
 });

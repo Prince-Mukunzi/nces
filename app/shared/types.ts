@@ -13,6 +13,8 @@ export type EventInfo = {
   motto: string;
   church: string;
   firstDay: string;
+  /** Set only on the test site, so food and pastors can be tried before the date. */
+  openEarly?: boolean;
   days: number;
   nights: number;
   dayStarts: string;

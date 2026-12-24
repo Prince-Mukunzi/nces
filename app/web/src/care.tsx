@@ -40,7 +40,7 @@ function Queue({ staff }: { staff: StaffState }) {
   const [time, setTime] = useState('');
   const [place, setPlace] = useState('');
   const begin = (c: StaffCare) => {
-    const soon = Math.max(now() + 10 * 60_000, shiftStart(staff.event, 1), Date.parse(c.meetAt ?? c.wanted ?? '') || 0);
+    const soon = Math.max(now() + 10 * 60_000, staff.event.openEarly ? 0 : shiftStart(staff.event, 1), Date.parse(c.meetAt ?? c.wanted ?? '') || 0);
     setTime(localTime(Math.ceil(soon / 300_000) * 300_000));
     setPlace(c.meetPlace || c.place);
     setTaking(c);
