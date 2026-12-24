@@ -1,4 +1,3 @@
-import type { Crowd } from './crowd.ts';
 
 export type StayKind = 'tent' | 'igitaka' | 'room';
 export type UnitKind = StayKind | 'hall' | 'desk';
@@ -79,18 +78,7 @@ export type Care = { id: string; wanted: string | null; place: string; status: C
 export type Pastor = { id: string; name: string; shifts: number[] };
 export type Message = { id: string; text: string; place: string; kind: UnitKind | null; until: string | null; createdAt: string };
 export type WalletKind = 'apple' | 'google';
-export type Registration = {
-  church: string;
-  gender: '' | 'female' | 'male';
-  ageGroup: '' | 'child' | 'youth' | 'adult';
-  party: 'individual' | 'family' | 'group';
-  people: number;
-  children: number;
-  emergency: string;
-  shifts: number[];
-  days: number[];
-};
-export type Me = Registration & { name: string; phone: string; code: string; arrived: boolean; registered: boolean };
+export type Me = { name: string; phone: string; code: string };
 
 export type GuestState = {
   event: EventInfo;
@@ -105,8 +93,7 @@ export type GuestState = {
   wallets: WalletKind[];
 };
 
-export type Visit = [came: string, left: string | null];
-export type StaffGuest = Me & { id: string; addedBy: string; visits: Visit[]; createdAt: string; stays: { orderId: string; label: string; stage: Stage }[] };
+export type StaffGuest = Me & { id: string; addedBy: string; createdAt: string; stays: { orderId: string; label: string; stage: Stage }[] };
 export type StaffOrder = Order & { guestId: string; guest: string; phone: string; code: string; usherId: string | null };
 export type PaymentStatus = 'checking' | 'confirmed' | 'rejected';
 export type StaffPayment = {
@@ -149,34 +136,10 @@ export type Report = { title: string; columns: string[]; rows: (string | number)
 export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
 
 export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
-export type Story = {
-  basis: 'came' | 'registered';
-  people: number;
-  parties: number;
-  alone: number;
-  families: { count: number; people: number };
-  groups: { count: number; people: number };
-  children: number;
-  churches: { name: string; people: number }[];
-  visitors: number;
-  shifts: number[];
-  wholeTime: number;
-  hours: number;
-  dishes: { name: string; qty: number }[];
-  deliveries: number;
-  minutes: number | null;
-  shelters: number;
-  rooms: number;
-  nights: number;
-  team: number;
-  talks: number;
-};
-
 export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string };
 
 export type StaffState = {
   me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean };
-  crowd: Crowd;
   crew: CrewMember[];
   event: EventInfo;
   units: Unit[];

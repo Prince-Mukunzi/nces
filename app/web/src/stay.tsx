@@ -24,9 +24,6 @@ export const stillFree = (guest: GuestState, picks: StayPick[]) =>
 const moreRooms = (guest: GuestState, picks: StayPick[], type: string, slots: Slots) =>
   roomsLeft(guest.roomTypes.map((r) => ({ ...r, busy: [...r.busy, ...picks.filter((p) => !p.unitId && p.unit === r.name).map((p) => p.slots)] })), guest.event.rooms, type, slots);
 
-export const anyFree = (guest: GuestState, kinds: StayKind[]) =>
-  kinds.some((kind) => { const times = choices(guest.event, kind, now()); return guest.units.some((u) => u.kind === kind && times.some((c) => freeAt(u, c))); });
-
 export function PickedStays({ guest, kind, picks, onPicks }: { guest: GuestState; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   return (
     <div class="picked">{picks.map((p, i) => <div class="row between" key={i}>
@@ -39,9 +36,7 @@ export function PickedStays({ guest, kind, picks, onPicks }: { guest: GuestState
 export function StayPicker({ guest, kind, picks, onPicks }: { guest: GuestState; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   const [chosen, setTime] = useState<number | null>(null);
   const times = choices(guest.event, kind, now(), lang());
-  const days = guest.me?.days ?? [];
-  const wanted = times.findIndex((c) => (days.length > 1 && kind === 'room' ? c.slots[1] - c.slots[0] === 2 * days.length : c.day === days[0]));
-  const time = chosen !== null && chosen < times.length ? chosen : Math.max(0, wanted);
+  const time = chosen !== null && chosen < times.length ? chosen : 0;
   const choice = times[time];
   if (!choice) return <Empty icon="clock" title={t('Booking has ended.')} />;
 

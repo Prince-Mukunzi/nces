@@ -43,7 +43,7 @@ Changes are queued on the phone (`store.ts`) with an ID made there, and sent in 
 - **No passwords.** Each phone makes a random secret; the server stores only its SHA-256 hash. Staff join with a one-use link that lasts 7 days and a PIN, which is stored with scrypt and allows five tries.
 - **Roles are checked on the server** for every request. Hiding a button is never the protection.
 - **Pastoral notes** leave the server only for pastors. Reports hold only counts.
-- **Helping a guest** uses the staff secret plus the guest's ID. Changes are written to `audit`. Volunteers never receive phone numbers there, and cannot replace the number of someone who registered alone, since number plus code opens the bookings.
+- **Helping a guest** uses the staff secret plus the guest's ID. Changes are written to `audit`. Volunteers never receive phone numbers there, and cannot replace the number of someone who booked alone, since number plus code opens the bookings.
 - **Limits that matter** (recovery codes, joining, new guests) are counted in PostgreSQL, because copies of the server share no memory. Addresses and phone numbers are hashed there.
 - **Prices, stock and free places** are decided by the server. A database constraint makes double booking impossible.
 - **Input** is checked with Zod, SQL always uses parameters, and pictures must be JPEG.

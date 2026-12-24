@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import type { GuestState, Registration, Slots, StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
+import type { GuestState, Slots, StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
 import { guestView, staffView, type Change } from './overlay.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
 /** Rooms are picked by type, so they have no `unitId`. */
 export type StayPick = { unitId: string | null; unit: string; slots: Slots; price: number };
-export type Draft = { step: number; name: string; phone: string; stays?: { kind: StayKind; picks: StayPick[] }; pastor?: boolean; orderId?: string } & Registration;
 export type NewJob = Change & { key: string; token: string; staff?: boolean; label?: string };
 export type Job = NewJob & { id: string; tries: number };
 export type Problem = { key: string; code: string; message: string; label?: string };
@@ -44,8 +43,6 @@ export const store = {
   problems: load<Problem[]>('problems') ?? [],
   cart: load<Record<string, number>>('cart') ?? {},
   here: load<string>('here'),
-  draft: load<Draft>('draft'),
-  looked: load<boolean>('looked') ?? false,
   offline: !navigator.onLine,
   signedOut: load<boolean>('signed-out') ?? false,
   skew: 0,
@@ -157,7 +154,6 @@ export function setSignedOut(value: boolean) {
 export function startAgain() {
   const old = store.profile.token;
   setJobs((jobs) => jobs.filter((job) => job.token !== old));
-  setDraft(null);
   setSignedOut(false);
   swapTo({ id: uuid(), token: secret(), name: '', phone: '' });
 }
@@ -280,17 +276,6 @@ async function sendAll() {
   if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
   changed();
 }
-
-export function setDraft(draft: Draft | null) {
-  store.draft = draft;
-  save('draft', draft);
-  changed();
-}
-export function lookAround() {
-  store.looked = true;
-  save('looked', true);
-}
-export const isNew = () => !store.own && !store.staffToken && !store.looked && !store.profile.name && !store.guest?.me;
 
 export function saveProfile(name: string, phone: string) {
   store.profile = { ...store.profile, name, phone };

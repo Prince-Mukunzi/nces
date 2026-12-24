@@ -36,7 +36,7 @@ export const opensAt = (guest: GuestState) => {
   const at = shiftStart(guest.event, 1);
   return phase(guest) === 'after' ? t('The event has ended.') : t('Opens {day}, {time}', { day: dateLabel(at, lang()), time: clockLabel(at) });
 };
-const NEEDS_EVENT = new Set<Tile>(['food', 'care']);
+const NEEDS_EVENT = new Set<Tile>(['food']);
 
 function useGuest(): GuestState | null {
   return useStore().guest;
@@ -110,7 +110,7 @@ export function Home() {
   const urgent = live.find((o) => o.status === 'stuck') ?? live.find((o) => o.status === 'unpaid') ?? live.find((o) => o.kind === 'food' && o.status === 'paid') ?? live[0];
   const e = guest?.event;
   const tiles = e ? TILES.filter(([, , show]) => e[show]) : [];
-  const known = !!guest?.me || !!queued('registration');
+  const known = !!guest?.me || !!queued(profileJob().key);
   const heading = t('What do you need?');
   const content = (
     <>
@@ -123,9 +123,6 @@ export function Home() {
         </a>
       )}
       {guest?.care.map((c) => <CareCard key={c.id} care={c} />)}
-      {guest && !guest.me?.registered && !queued('registration') && (
-        <a class="card row" href="#/welcome"><span class="grow"><b>{t('Get your pass')}</b><br /><small>{t('A few quick questions, about a minute')}</small></span><Chevron /></a>
-      )}
       {tiles.length > 0 && <h2>{heading}</h2>}
       {tiles.length > 0 && <nav class="tiles" aria-label={heading}>
         {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}<span>{t(label)}{guest && NEEDS_EVENT.has(tile) && phase(guest) !== 'open' && <><br /><small>{opensAt(guest)}</small></>}</span></a>)}
@@ -266,8 +263,9 @@ export function Food() {
 export function Care() {
   const guest = useGuest();
   useClock(30_000);
-  const closed = !!guest && phase(guest) !== 'open';
-  const [topic, setTopic] = useState<Topic>('prayer');
+  const before = !!guest && phase(guest) === 'before';
+  const over = !!guest && phase(guest) === 'after';
+  const [topic, setTopic] = useState<Topic>('private');
   const [time, setTime] = useState('');
   const [later, setLater] = useState(false);
   const [note, setNote] = useState('');
@@ -287,7 +285,7 @@ export function Care() {
       <main class="full blue">
         <span class="big-icon">{icons.care}</span>
         <h1>{failed ? t('That didn’t go through') : waiting ? t('Sending…') : asked ? t('We’ve asked {name}', { name: asked.name }) : t('We’re finding you a pastor')}</h1>
-        <p>{failed ? t(failed.message) : waiting ? store.offline ? t('There’s no internet. It sends by itself when you’re connected. If you need someone now, speak to any volunteer.') : '' : t('Stay near {place}. This screen tells you who is coming. Only the pastors can see your request.', { place })}</p>
+        <p>{failed ? t(failed.message) : waiting ? store.offline ? t('There’s no internet. It sends by itself when you’re connected. If you need someone now, speak to any volunteer.') : '' : place ? t('Stay near {place}. This screen tells you who is coming. Only the pastors can see your request.', { place }) : t('A pastor will call you to agree on a time and place.')}</p>
         <a class="btn main wide" href="#/">{t('Back to home')}</a>
       </main>
     );
@@ -297,36 +295,44 @@ export function Care() {
       <Head title={t('Talk to a pastor')} color="blue"><p>{t(waitingFor.length === 1 ? 'You already have a request open.' : 'You already have requests open.')}</p></Head>
       <main class="body">
         {waitingFor.map((c) => <CareCard key={c.id} care={c} />)}
-        {!closed && waitingFor.length < 3 && <Button kind="light" class="wide" onClick={() => setAnother(true)}>{t('Ask for something else')}</Button>}
+        {!over && waitingFor.length < 3 && <Button kind="light" class="wide" onClick={() => setAnother(true)}>{t('Ask for something else')}</Button>}
       </main>
     </>
   );
-  if (closed) return (
+  if (over) return (
     <>
       <Head title={t('Talk to a pastor')} color="blue" />
-      <main class="body"><Empty icon="care" title={opensAt(guest)} text={t(phase(guest) === 'before' ? 'You can already ask while registering: tick “I would like to talk to a pastor”.' : 'Thank you for praying with us.')}>{phase(guest) === 'before' && <a class="btn main" href={guest.me?.registered ? '#/register' : '#/welcome'}>{t(guest.me?.registered ? 'Open my registration' : 'Register')}</a>}</Empty></main>
+      <main class="body"><Empty icon="care" title={t('The event has ended.')} text={t('Thank you for praying with us.')} /></main>
     </>
   );
   return (
     <>
       <Head title={t('Talk to a pastor')} color="blue"><p>{t('It’s free, and only the pastors see this.')}</p></Head>
       <main class="body">
-        <h3>{t('What is it about?')}</h3>
-        <Chips label={t('What is it about?')} value={topic} options={TOPICS.map(([value, label]) => ({ value, label: t(label) }))} onPick={setTopic} />
-        {pastors.length > 0 && guest && <>
-          <h3>{t('Who would you like to talk to?')}</h3>
-          <Pastors guest={guest} pastors={pastors} value={pastor} onPick={setPastor} />
-        </>}
-        <h3>{t('When')}</h3>
-        <Chips label={t('When')} value={later ? 1 : 0} options={[{ value: 0, label: t('Now') }, { value: 1, label: t('Choose a time') }]} onPick={(v) => setLater(v === 1)} />
-        {later && guest && <MomentPick days={daysLeft(guest.event, now())} value={time} onValue={setTime} />}
-        <label class="field"><span>{t('Anything you want to add? (optional)')}</span><textarea maxLength={400} value={note} onInput={(e) => setNote(e.currentTarget.value)} /></label>
+        {before && <p class="card yellow">{t('We haven’t started yet. A pastor will call you to agree on a time and place.')}</p>}
+        <details>
+          <summary>{t('Add details (optional)')}</summary>
+          <div class="stack">
+            <h3>{t('What is it about?')}</h3>
+            <Chips label={t('What is it about?')} value={topic} options={TOPICS.map(([value, label]) => ({ value, label: t(label) }))} onPick={setTopic} />
+            {pastors.length > 0 && guest && <>
+              <h3>{t('Who would you like to talk to?')}</h3>
+              <Pastors guest={guest} pastors={pastors} value={pastor} onPick={setPastor} />
+            </>}
+            {!before && <>
+              <h3>{t('When')}</h3>
+              <Chips label={t('When')} value={later ? 1 : 0} options={[{ value: 0, label: t('Now') }, { value: 1, label: t('Choose a time') }]} onPick={(v) => setLater(v === 1)} />
+              {later && guest && <MomentPick days={daysLeft(guest.event, now())} value={time} onValue={setTime} />}
+            </>}
+            <label class="field"><span>{t('Anything you want to add? (optional)')}</span><textarea maxLength={400} value={note} onInput={(e) => setNote(e.currentTarget.value)} /></label>
+          </div>
+        </details>
       </main>
-      <div class="bar"><Button disabled={later && !/T\d/.test(time)} onClick={() => setOpen(true)}>{t('Ask for a pastor')}</Button></div>
-      {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={() => {
+      <div class="bar"><Button disabled={!guest || (later && !/T\d/.test(time))} onClick={() => setOpen(true)}>{t('Ask for a pastor')}</Button></div>
+      {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} {...(before ? {} : { place: where, onPlace: setWhere })} onClose={() => setOpen(false)} onGo={() => {
         const id = uuid();
         const wanted = later && time ? momentOf(time) : null;
-        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, topic, wanted, note, placeId: where, pastorId: pastor || null } });
+        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, topic, wanted, note, placeId: before ? null : where, pastorId: pastor || null } });
         setSent(id);
       }} />}
     </>
@@ -371,7 +377,7 @@ export function Pass() {
   return (
     <>
       <Head title={t('My pass')} color="blue">
-        {me || queued('registration') ? <div class="pass"><Ticket /></div> : <p class="card out">{t('Register or book something to get your pass.')}</p>}
+        {me || queued(profileJob().key) ? <div class="pass"><Ticket /></div> : <p class="card out">{t('Book or order something to get your pass.')}</p>}
       </Head>
       <main class="body">
         <SavePass kind="main" />
@@ -382,7 +388,6 @@ export function Pass() {
             <span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}. {guest && o.kind !== 'food' ? `${staysLabel(guest.event, o, lang())}. ` : ''}{statusOf(o)}</small></span><Chevron />
           </a>
         ))}</div></section>)}
-        {me && <a class="btn light wide" href="#/register">{t(me.registered ? 'Change my details' : 'Finish registering')}</a>}
         {guest && !orders.length && <Empty icon="orders" title={t('Nothing booked yet.')} text={t('Tents, rooms and food you order show up here.')} />}
         {!guest && <Skeleton />}
       </main>

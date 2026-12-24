@@ -14,19 +14,11 @@ const settled = <T extends Order>(order: T, confirmed: number): Partial<T> => {
 };
 
 type Body = {
-  stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; txid: string | null; reason: string; arrived: boolean; at?: string; open: boolean;
+  stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; txid: string | null; reason: string; open: boolean;
   status: StaffState['care'][number]['status']; meetAt: string | null; meetPlace: string; units: StaffState['units'];
   total: number; types: { name: string; price: number; rooms: number | null }[];
   text: string; placeId: string | null; until: string | null;
 };
-type Guest = StaffState['guests'][number];
-function here(guest: Guest, arrived: boolean, at = new Date().toISOString()): Guest {
-  if (arrived === guest.arrived) return guest;
-  const open = guest.visits.find(([, left]) => !left);
-  if (arrived) return { ...guest, arrived, visits: [...guest.visits, [at, null]] };
-  const closed = guest.visits.filter((v) => v !== open);
-  return { ...guest, arrived, visits: !open || Date.parse(at) - Date.parse(open[0]) < 5 * 60_000 ? closed : [...closed, [open[0], at]] };
-}
 type Rule = (state: StaffState, id: string, body: Body, method: Change['method']) => Partial<StaffState>;
 
 function payment(state: StaffState, id: string, change: Partial<StaffPayment>, order: (o: StaffOrder, p: StaffPayment) => Partial<StaffOrder>): Partial<StaffState> {
@@ -63,12 +55,11 @@ const RULES: [RegExp, Rule][] = [
   [/^payments\/([^/]+)\/undo$/, (s, id) => payment(s, id, { status: 'checking', amount: null, checkedBy: '', checkedAt: null }, (o, p) => (p.status === 'confirmed' ? { confirmed: o.confirmed - (p.amount ?? 0), status: 'checking' } : {}))],
   [/^stays\/([^/]+)$/, (s, id, { stage }) => ({
     orders: edit(s.orders, id, { stage }),
-    guests: s.guests.map((g) => (g.stays.some((stay) => stay.orderId === id) ? { ...(stage === 'in' ? here(g, true) : g), stays: g.stays.map((stay) => (stay.orderId === id ? { ...stay, stage } : stay)) } : g)),
+    guests: s.guests.map((g) => (g.stays.some((stay) => stay.orderId === id) ? { ...g, stays: g.stays.map((stay) => (stay.orderId === id ? { ...stay, stage } : stay)) } : g)),
   })],
-  [/^guests\/([^/]+)\/arrived$/, (s, id, { arrived, at }) => ({ guests: edit(s.guests, id, (g) => here(g, arrived, at)) })],
   [/^guests\/([^/]+)$/, (s, id, body, method) => ({
     ...(method === 'DELETE' ? { orders: s.orders.filter((o) => o.guestId !== id) } : {}),
-    guests: method === 'DELETE' ? without(s.guests, id) : put(s.guests, { ...(s.guests.find((g) => g.id === id) ?? { id, code: '', addedBy: s.me.name, createdAt: new Date().toISOString(), stays: [], visits: body.arrived ? [[body.at ?? new Date().toISOString(), null]] : [] }), ...(body as object), registered: true } as StaffState['guests'][number]),
+    guests: method === 'DELETE' ? without(s.guests, id) : put(s.guests, { ...(s.guests.find((g) => g.id === id) ?? { id, code: '', addedBy: s.me.name, createdAt: new Date().toISOString(), stays: [] }), ...(body as object) } as StaffState['guests'][number]),
   })],
   [/^care\/([^/]+)\/assign$/, (s, id, { staffId }) => ({ careTickets: edit(s.careTickets, id, { staffId, status: 'assigned', helper: s.team.find((m) => m.id === staffId)?.name ?? '' }) })],
   [/^care\/([^/]+)$/, (s, id, { status, meetAt, meetPlace }) => ({

@@ -26,7 +26,8 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 
 - Guests: no sign-up, no password. A phone secret plus a pass (QR + 5-letter code). Recovery is phone number + code.
 - Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
-- Food and the pastor page open only from event start to end. Before that, a pastor can be asked for only while registering (a request with no place; the pastor calls). Tents, umbrellas and rooms can be booked any time.
+- The app is for booking, not attendance. It knows a person only once they book, order or ask for a pastor, and asks only name and phone. No registration, no headcount; only booked tents, umbrellas and rooms are checked in.
+- Food opens only from event start to end. A pastor can be asked for any time before the end; before the start the request has no place and the pastor calls. Tents, umbrellas and rooms can be booked any time.
 - Say Umbrella / Umutaka (plural Imitaka), codes U01 to U10. Never show "igitaka" (it means soil); it survives only as the internal kind.
 - Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
 - Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.

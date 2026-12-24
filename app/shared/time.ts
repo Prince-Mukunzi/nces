@@ -59,10 +59,6 @@ export function shiftLabel(event: Shifts, shift: number, lang: Lang = 'en'): str
 
 const shiftDay = (event: Shifts, shift: number) => Math.floor(((shift - 1) * event.shiftHours) / 24);
 
-export function comesTo(event: Shifts, guest: { days: number[]; shifts: number[] }, shift: number): boolean {
-  return guest.shifts.length ? guest.shifts.includes(shift) : guest.days.includes(shiftDay(event, shift));
-}
-
 export function slotsEnd(event: Times, kind: StayKind, slots: Slots): number {
   const day = Math.floor((slots[1] - 1) / 2);
   if (kind === 'room') return dayAt(event, day + 1, event.dayStarts);

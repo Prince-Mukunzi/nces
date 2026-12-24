@@ -58,7 +58,7 @@ Close that terminal when you are done.
 ## 5. Check it
 
 - `https://your-address/api/health` says `{"ok":true}`.
-- Open the app on a phone, register, order something, and see it on the team screens.
+- Open the app on a phone, book a tent, order something, and see it on the team screens.
 - Turn on airplane mode and open the app again. It should still open.
 - In **Firewall**, add a rate limit rule for paths starting with `/api/`, for example 1,200 requests a minute per IP address. Keep it generous: everyone on the church Wi-Fi, and many phones on mobile data, share one address. Set it to log first, then to block.
 

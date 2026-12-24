@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
-import { dayName } from '../../shared/time.ts';
-import type { EventInfo, Me, WalletKind } from '../../shared/types.ts';
+import { staysLabel } from '../../shared/time.ts';
+import type { EventInfo, Me, Order, WalletKind } from '../../shared/types.ts';
+import { titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { qrSquares } from './qr.ts';
 import { send, store, useStore } from './store.ts';
@@ -8,11 +9,8 @@ import { Button, isApple } from './ui.tsx';
 
 export const qrText = (me: Pick<Me, 'code'>) => `NTORA:${me.code}`;
 
-function facts(event: EventInfo, me: Me): [string, string][] {
-  if (!me.registered) return [];
-  const days = me.days.length === event.days && event.days > 1 ? t('{from} to {to}', { from: dayName(event, 0, lang()), to: dayName(event, event.days - 1, lang()) }) : me.days.map((d) => dayName(event, d, lang())).join(', ');
-  return [...(days ? [[t('Days'), days] satisfies [string, string]] : []), [t('People'), String(me.people)]];
-}
+const booked = (event: EventInfo, orders: Order[]): [string, string][] =>
+  orders.filter((o) => o.kind !== 'food' && o.status === 'paid' && o.stage !== 'out').map((o) => [titleOf(o), staysLabel(event, o, lang())]);
 
 export function Qr({ text, label, onReady }: { text: string; label: string; onReady?: () => void }) {
   const [squares, setSquares] = useState<boolean[][]>([]);
@@ -25,13 +23,14 @@ export function Qr({ text, label, onReady }: { text: string; label: string; onRe
 export function Ticket() {
   const guest = useStore().guest;
   const me = guest?.me;
+  const stays = guest && me ? booked(guest.event, guest.orders) : [];
   if (!guest || !me) return <span class="pass-top"><b>{t('Your pass is on its way')}</b><span>{t('It appears when you have internet.')}</span></span>;
   return (
     <>
       <span class="pass-top"><b>{me.name}</b><span>{t('Show this when you arrive')}</span></span>
       <span class="pass-qr"><Qr text={qrText(me)} label={t('Your code')} /></span>
       <span class="pass-code"><span>{t('Or say this code')}</span><span class="cells" role="img" aria-label={[...me.code].join(' ')}>{[...me.code].map((letter, i) => <i key={i}>{letter}</i>)}</span></span>
-      {me.registered && <span class="pass-facts">{facts(guest.event, me).map(([label, value]) => <span key={label}><span>{label}</span><b>{value}</b></span>)}</span>}
+      {stays.length > 0 && <span class="pass-facts">{stays.map(([label, value], i) => <span key={i}><span>{label}</span><b>{value}</b></span>)}</span>}
     </>
   );
 }
@@ -68,7 +67,7 @@ export function SavePass({ kind = 'light' }: { kind?: 'main' | 'light' }) {
   };
   const pdf = () => attempt(async () => {
     const [{ passPdf }, squares] = await Promise.all([import('./pdf.ts'), qrSquares(qrText(me))]);
-    const sheet = passPdf({ event: guest.event.name, church: guest.event.church, name: me.name, hint: t('Show this when you arrive'), codeLabel: t('Or say this code'), code: me.code, facts: facts(guest.event, me), squares });
+    const sheet = passPdf({ event: guest.event.name, church: guest.event.church, name: me.name, hint: t('Show this when you arrive'), codeLabel: t('Or say this code'), code: me.code, facts: booked(guest.event, guest.orders), squares });
     await keep(new File([sheet], `pass-${me.code}.pdf`, { type: 'application/pdf' }));
   });
   const wallet = (which: WalletKind) => attempt(async () => {

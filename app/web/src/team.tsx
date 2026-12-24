@@ -23,7 +23,7 @@ addWords(rwTeam);
 const loadAdmin = () => import('./admin.tsx');
 const Admin = lazy(loadAdmin);
 const Guide = lazy(() => import('./help.tsx').then((m) => ({ default: m.Guide })));
-const ADMIN = new Set(['story', 'orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'activity', 'clear']);
+const ADMIN = new Set(['orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'activity', 'clear']);
 
 // The first visit loads these files before the service worker is in charge, so ask for them again once it is.
 async function keepForOffline() {
