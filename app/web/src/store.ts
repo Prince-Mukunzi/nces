@@ -31,7 +31,7 @@ function save(key: string, value: unknown): boolean {
   }
 }
 
-const server = { guest: load<GuestState>('guest-state-2'), staff: load<StaffState>('staff-state-3') };
+const server = { guest: load<GuestState>('guest-state-2'), staff: load<StaffState>('staff-state-4') };
 
 export const store = {
   guest: server.guest,
@@ -162,7 +162,7 @@ function loseAccess(message: string) {
   store.staffError = message;
   server.staff = null;
   lastStaff = '';
-  save('staff-state-3', null);
+  save('staff-state-4', null);
   compose();
   changed();
 }
@@ -183,7 +183,7 @@ export async function refreshStaff() {
   lastStaff = text;
   store.staffError = '';
   server.staff = reply.data as StaffState;
-  save('staff-state-3', server.staff);
+  save('staff-state-4', server.staff);
   compose();
   changed();
 }

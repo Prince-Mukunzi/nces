@@ -1,13 +1,12 @@
 import { useState } from 'preact/hooks';
-import { shiftLabel, shiftNow } from '../../shared/time.ts';
+import { shiftLabel } from '../../shared/time.ts';
 import type { EventInfo, Role, StaffState, TeamMember } from '../../shared/types.ts';
-import { dayOfShift, hoursOf } from './charts.tsx';
 import { act, change, say } from './desk.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { DataView, Filters, Tag } from './list.tsx';
+import { DataView, Tag } from './list.tsx';
 import { PageHead } from './shell.tsx';
-import { now, uuid } from './store.ts';
+import { uuid } from './store.ts';
 import { Button, Chips, Field, Phone, Sheet, Switch } from './ui.tsx';
 
 const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Delivers food and checks bookings in'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, but never sees what people tell pastors']];
@@ -18,13 +17,10 @@ const flipShift = (list: number[], n: number) => flip(list, n).sort((a, b) => a 
 
 type Draft = Pick<TeamMember, 'id' | 'name' | 'phone' | 'roles' | 'shifts' | 'active'>;
 const body = ({ name, phone, roles, shifts, active }: Draft) => ({ name, phone, roles, shifts, active });
-const saveShifts = (m: TeamMember, shifts: number[]) => void change('PUT', `/team/${m.id}`, body({ ...m, shifts }), { label: `${t('Shifts')}: ${m.name}` });
 
 type Invite = { person: Draft; link: string; pin: string };
-type Show = 'people' | 'shifts';
 
 export function People({ staff }: { staff: StaffState }) {
-  const [show, setShow] = useState<Show>('people');
   const [person, setPerson] = useState<Draft | null>(null);
   const [invite, setInvite] = useState<Invite | null>(null);
   const makeLink = async (p: Draft) => {
@@ -45,16 +41,15 @@ export function People({ staff }: { staff: StaffState }) {
   return (
     <>
       <PageHead title={t('Team')} about={t('Who serves, and when')}><Button onClick={add}><Icon name="addPerson" />{t('Give someone access')}</Button></PageHead>
-      <Filters label={t('Team')} value={show} onPick={setShow} options={[{ value: 'people', label: t('People'), count: staff.team.length }, { value: 'shifts', label: t('Shifts'), count: staff.event.shifts }]} />
       {without > 0 && <p class="card yellow">{without === 1 ? t('1 person has no shift, so they count as always on duty.') : t('{n} people have no shift, so they count as always on duty.', { n: without })}</p>}
-      {show === 'shifts' ? <Roster staff={staff} /> : <DataView name="team" rows={staff.team} id={(m) => m.id} onOpen={setPerson} empty={{ icon: 'people', title: t('Nobody here yet'), children: <Button onClick={add}>{t('Give someone access')}</Button> }} columns={[
+      <DataView name="team" rows={staff.team} id={(m) => m.id} onOpen={setPerson} empty={{ icon: 'people', title: t('Nobody here yet'), children: <Button onClick={add}>{t('Give someone access')}</Button> }} columns={[
         { label: t('Name'), spot: 'main', cell: (m) => <b>{m.name}</b>, sort: (m) => m.name },
         { label: t('What can they do?'), spot: 'sub', cell: (m) => m.roles.map((r) => roleOf(r)).join(', '), sort: (m) => m.roles.join() },
         { label: t('Shifts'), spot: 'sub', cell: (m) => (m.shifts.length ? `${t('Shifts')} ${m.shifts.join(', ')}` : t('No shift yet')), sort: (m) => m.shifts.join() },
         { label: t('Phone'), cell: (m) => <Phone number={m.phone} /> },
         { label: t('Link'), spot: 'sub', cell: (m) => (m.joined ? <Tag tone="good">{t('Joined')}</Tag> : <Tag>{t('Hasn’t opened the link')}</Tag>), sort: (m) => Number(m.joined) },
         { label: t('Access'), spot: 'side', cell: (m) => <Switch on={m.active} label={`${t('Access')}: ${m.name}`} text={t(m.active ? 'On' : 'Off')} onFlip={(active) => void change('PUT', `/team/${m.id}`, body({ ...m, active }), { label: `${t('Access')}: ${m.name}` })} />, sort: (m) => Number(!m.active) },
-      ]} />}
+      ]} />
       {person && <Sheet title={person.id ? person.name : t('Give someone access')} onClose={() => setPerson(null)}><form class="form" onSubmit={save}>
         <Field label={t('Name')} value={person.name} onValue={(name) => setPerson({ ...person, name })} /><Field label={t('Phone')} type="tel" inputMode="tel" value={person.phone} onValue={(phone) => setPerson({ ...person, phone })} />
         <h3>{t('What can they do?')}</h3><div class="stack">{ROLES.map(([role, label, about]) => <label class="check" key={role}><input type="checkbox" checked={person.roles.includes(role)} onChange={() => setPerson({ ...person, roles: flip(person.roles, role) })} /><span>{t(label)}<br /><small>{t(about)}</small></span></label>)}</div>
@@ -62,30 +57,6 @@ export function People({ staff }: { staff: StaffState }) {
         <Button type="submit" disabled={!person.name.trim()}>{t(person.id ? 'Save' : 'Give access')}</Button>
         {person.id && <Button kind="light" onClick={() => makeLink(person)}>{t('Make a new link and PIN')}</Button>}{person.id && <Button kind="text" onClick={() => remove(person)}>{t('Remove')}</Button>}</form></Sheet>}
       {invite && <InviteSheet invite={invite} staff={staff} onClose={() => setInvite(null)} />}
-    </>
-  );
-}
-
-function Roster({ staff }: { staff: StaffState }) {
-  const [open, setOpen] = useState<number | null>(null);
-  const { event } = staff;
-  const current = shiftNow(event, now());
-  const team = staff.team.filter((m) => m.active);
-  const on = (n: number) => team.filter((m) => m.shifts.includes(n));
-  return (
-    <>
-      <p class="muted">{t('Tap a shift to choose who works in it.')}</p>
-      <div class="grid">{Array.from({ length: event.shifts }, (_, i) => i + 1).map((n) => {
-        const missing = (['usher', 'money', 'care'] as const).filter((role) => !on(n).some((m) => m.roles.includes(role)));
-        return <button type="button" class="card out roster" key={n} onClick={() => setOpen(n)}>
-          <span class="row between wrap"><b>{n}. {dayOfShift(event, n)}</b>{n === current && <Tag tone="warm">{t('Now')}</Tag>}</span><span>{hoursOf(event, n)}</span>
-          {ROLES.map(([role, label]) => { const names = on(n).filter((m) => m.roles.includes(role)).map((m) => m.name); return names.length > 0 && <span key={role}><small>{t(label)}</small><br /><b>{names.join(', ')}</b></span>; })}
-          {missing.length > 0 && <span class="missing"><Icon name="alert" size={20} />{t('Nobody yet')}: {missing.map((r) => roleOf(r)).join(', ')}</span>}
-        </button>;
-      })}</div>
-      {open !== null && <Sheet title={`${dayOfShift(event, open)}, ${hoursOf(event, open)}`} onClose={() => setOpen(null)}>
-        <div class="stack">{team.map((m) => <label class="check" key={m.id}><input type="checkbox" checked={m.shifts.includes(open)} onChange={() => saveShifts(m, flipShift(m.shifts, open))} /><span>{m.name}<br /><small>{m.roles.map((r) => roleOf(r)).join(', ')}</small></span></label>)}</div>
-        <Button onClick={() => setOpen(null)}>{t('Done')}</Button></Sheet>}
     </>
   );
 }

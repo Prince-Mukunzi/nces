@@ -1,31 +1,24 @@
 import { useState } from 'preact/hooks';
 import { clockLabel, daysLeft, localTime, momentOf, shiftStart } from '../../shared/time.ts';
-import type { CareStats, CareTicket, StaffCare, StaffState } from '../../shared/types.ts';
+import type { CareTicket, StaffCare, StaffState } from '../../shared/types.ts';
 import { change } from './desk.ts';
 import { TOPIC_NAMES } from './guest.tsx';
 import { t } from './i18n.ts';
-import { Filters, Tag } from './list.tsx';
+import { Tag } from './list.tsx';
 import { PageHead } from './shell.tsx';
 import { now, useClock } from './store.ts';
 import { Where } from './team.tsx';
 import { Button, Empty, Field, MomentPick, Phone, Select, Sheet, when } from './ui.tsx';
 
-type Show = 'open' | 'insights';
-
 export function CarePage({ staff }: { staff: StaffState }) {
   useClock(30_000);
-  const [show, setShow] = useState<Show>('open');
   const pastor = staff.me.roles.includes('care');
   const admin = staff.me.roles.includes('admin');
-  const open = admin ? staff.careTickets.length : staff.care.filter((c) => c.status === 'new' || c.status === 'assigned').length;
   return (
     <>
-      <PageHead title={t('Pastoral care')} about={t(pastor ? 'What people write here stays with the pastors.' : 'Names, topics and notes stay with the pastors.')} />
-      <Filters label={t('Pastoral care')} value={show} onPick={setShow} options={[{ value: 'open', label: t('Open requests'), count: open }, { value: 'insights', label: t('Insights') }]} />
-      {show === 'insights' ? staff.careStats && <Insights stats={staff.careStats} /> : <>
-        {pastor && <Queue staff={staff} />}
-        {admin && <Tickets staff={staff} titled={pastor} />}
-      </>}
+      <PageHead title={t(pastor ? 'Requests' : 'Pastor requests')} about={t(pastor ? 'What people write here stays with the pastors.' : 'Names, topics and notes stay with the pastors.')} />
+      {pastor && <Queue staff={staff} />}
+      {admin && <Tickets staff={staff} titled={pastor} />}
     </>
   );
 }
@@ -92,24 +85,5 @@ function Tickets({ staff, titled }: { staff: StaffState; titled: boolean }) {
     <section class="stack">{titled && <h2>{t('All open requests')}</h2>}
       {staff.careTickets.length ? <div class="grid">{staff.careTickets.map(card)}</div> : <Empty icon="care" title={t('No open requests')} text={t('New requests appear here by themselves.')} />}
     </section>
-  );
-}
-
-function Insights({ stats }: { stats: CareStats }) {
-  if (!stats.asked) return <Empty icon="care" title={t('Nobody has asked for a pastor yet')} text={t('Insights fill in as requests come.')} />;
-  const steps = [[stats.asked, 'Asked'], [stats.waiting, 'Waiting for a pastor'], [stats.assigned, 'Meeting arranged'], [stats.met, 'Met'], [stats.cancelled, 'Cancelled by the guest']] as const;
-  const most = Math.max(1, ...stats.topics.map((x) => x.n));
-  return (
-    <>
-      <div class="counts">{steps.map(([n, label]) => <div key={label}><b>{n}</b><span>{t(label)}</span></div>)}
-        <div><b>{stats.minutes === null ? '–' : t('{n} min', { n: Math.max(1, stats.minutes) })}</b><span>{t('Usual wait for an answer')}</span></div></div>
-      <div class="panels">
-        <section class="panel"><h2>{t('What people ask about')}</h2>
-          {stats.topics.length ? <ul class="bars">{stats.topics.map(({ topic, n }) => <li key={topic}><span>{t(TOPIC_NAMES[topic])}</span><b>{n}</b><i style={`width:${(n / most) * 100}%`} /></li>)}</ul>
-            : <p class="muted">{t('Topics show once 5 people have asked, so nobody can be recognised.')}</p>}</section>
-        <section class="panel"><h2>{t('Pastors')}</h2>
-          {stats.pastors.length ? <ul class="who">{stats.pastors.map((p) => <li key={p.name}><span class="grow"><b>{p.name}</b></span><span>{t('{n} met, {m} to meet', { n: p.met, m: p.open })}</span></li>)}</ul> : <p class="muted">{t('Nobody has the pastor role yet.')}</p>}</section>
-      </div>
-    </>
   );
 }
