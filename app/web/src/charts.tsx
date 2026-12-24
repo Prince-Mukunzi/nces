@@ -13,5 +13,3 @@ export function partOf(event: EventInfo, shift: number): Part {
 }
 export const dayOf = (event: EventInfo, shift: number) => Math.floor(((shift - 1) * event.shiftHours) / 24);
 export const dayOfShift = (event: EventInfo, shift: number) => dateLabel(shiftStart(event, dayOf(event, shift) * (24 / event.shiftHours) + 1), lang());
-export const hoursOf = (event: EventInfo, shift: number) => `${clockLabel(shiftStart(event, shift))}–${clockLabel(shiftStart(event, shift + 1))}`;
-export const num = (n: number) => n.toLocaleString('en-US');

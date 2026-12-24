@@ -7,10 +7,9 @@ import { act, change, say } from './desk.ts';
 import { titleOf } from './guest.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { PageHead } from './shell.tsx';
+import { SearchBox, Tag } from './list.tsx';
 import { store, uuid } from './store.ts';
-import { Button, Empty, Field, go, KindGlyph, Phone, rwf, Sheet, when } from './ui.tsx';
+import { Button, Empty, Field, KindGlyph, Phone, rwf, Sheet, when } from './ui.tsx';
 
 const REASONS = ['We can’t find this payment', 'The amount is too low', 'The screenshot isn’t clear', 'This is for a different order'];
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -34,7 +33,7 @@ function Proof({ id }: { id: string }) {
 const paymentTag = (p: StaffPayment) => (p.status === 'confirmed' ? <Tag tone="good">{t('Approved')}</Tag> : p.status === 'rejected' ? <Tag tone="off">{t('Rejected')}</Tag> : <Tag tone="warm">{t('To check')}</Tag>);
 const methodOf = (p: StaffPayment) => (p.method === 'cash' ? t('Cash') : 'MoMo');
 
-function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
+export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
   const due = Math.max(0, payment.total - payment.confirmed);
   const claimed = readAmount(payment.message);
   const [amount, setAmount] = useState(String(due || payment.total));
@@ -65,7 +64,7 @@ function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffSt
   );
 }
 
-function PaymentSheet({ payment, onClose }: { payment: StaffPayment; onClose: () => void }) {
+export function PaymentSheet({ payment, onClose }: { payment: StaffPayment; onClose: () => void }) {
   const [sure, setSure] = useState(false);
   const undo = async () => { if (await change('POST', `/payments/${payment.id}/undo`, {}, { label: `${orderRef(payment.number)}: ${t('Undo')}`, done: t('Moved back to the ones to check.') })) onClose(); };
   return (
@@ -90,8 +89,8 @@ const record = (order: StaffOrder, body: { method: 'cash' | 'momo'; amount: numb
   return change('POST', `/orders/${order.id}/payment`, { id, ...body }, { also: id, label: `${orderRef(order.number)}: ${rwf(body.amount)}`, done: t('{amount} added to {order}', { amount: rwf(body.amount), order: orderRef(order.number) }) });
 };
 
-const backOf = (o: StaffOrder) => toGiveBack(o.status, o.total, o.confirmed);
-const partPaid = (o: StaffOrder) => o.status === 'unpaid' && o.confirmed > 0;
+export const backOf = (o: StaffOrder) => toGiveBack(o.status, o.total, o.confirmed);
+export const partPaid = (o: StaffOrder) => o.status === 'unpaid' && o.confirmed > 0;
 
 function GiveBack({ order }: { order: StaffOrder }) {
   const [method, setMethod] = useState<'' | 'cash' | 'momo'>('');
@@ -119,7 +118,7 @@ function Returned({ refund, order }: { refund: StaffRefund; order: StaffOrder })
   );
 }
 
-function AttachReceipt({ receipt, staff, onClose }: { receipt: StaffReceipt; staff: StaffState; onClose: () => void }) {
+export function AttachReceipt({ receipt, staff, onClose }: { receipt: StaffReceipt; staff: StaffState; onClose: () => void }) {
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
   const fits = (o: StaffOrder) => Number(o.total - o.confirmed === receipt.amount);
@@ -168,76 +167,24 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
   );
 }
 
-type Tab = 'check' | 'part' | 'back' | 'confirmed' | 'rejected' | 'loose';
-
-export function Payments({ staff, open }: { staff: StaffState; open: string }) {
-  const [tab, setTab] = useState<Tab>('check');
-  const [find, setFind] = useState('');
+export function PasteSheet({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState('');
-  const [pasting, setPasting] = useState(false);
-  const [receipt, setReceipt] = useState<StaffReceipt | null>(null);
-  const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
-  const handled = (status: 'confirmed' | 'rejected') => staff.payments.filter((p) => p.status === status);
-  const needle = find.trim().toLowerCase();
-  const matching = tab === 'confirmed' || tab === 'rejected' ? handled(tab).filter((p) => !needle || `${orderRef(p.number)} ${p.guest} ${p.phone} ${p.txid ?? ''} ${p.what}`.toLowerCase().includes(needle)) : [];
-  const chosen = staff.payments.find((p) => p.id === open && p.status !== 'checking');
-
-  const part = staff.orders.filter(partPaid);
-  const back = staff.orders.filter((o) => backOf(o) > 0);
-  const returned = staff.refunds.reduce((sum, f) => sum + f.amount, 0);
-
   const paste = async () => {
     if (store.offline) {
-      if (await change('POST', '/receipts', { text }, { also: uuid(), label: t('Pasted MoMo messages') })) { setText(''); setPasting(false); }
+      if (await change('POST', '/receipts', { text }, { also: uuid(), label: t('Pasted MoMo messages') })) onClose();
       return;
     }
     const reply = await act('POST', '/receipts', { text }) as { found: number; added: number; matched: number } | null;
     if (!reply) return;
     if (!reply.found) return say(t('No received payments found in that text.'), { bad: true });
-    setText('');
-    setPasting(false);
+    onClose();
     say(t('{n} read, {m} orders approved.', { n: reply.found, m: reply.matched }));
   };
   return (
-    <>
-      <PageHead title={t('Payments')} about={t('{amount} approved so far', { amount: rwf(handled('confirmed').reduce((sum, p) => sum + (p.amount ?? 0), 0) - returned) })}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
-      <Filters label={t('Payments')} value={tab} onPick={setTab} options={[
-        { value: 'check', label: t('To check'), count: waiting.length }, { value: 'part', label: t('Part paid'), count: part.length }, { value: 'back', label: t('To give back'), count: back.length }, { value: 'confirmed', label: t('Approved'), count: handled('confirmed').length },
-        { value: 'rejected', label: t('Rejected'), count: handled('rejected').length }, { value: 'loose', label: t('Without an order'), count: staff.receipts.length },
-      ]} />
-      {tab === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
-          : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
-        : tab === 'part' || tab === 'back' ? <>
-          <p class="muted">{t(tab === 'part' ? 'Their place stays held until you hear from them. Call, or open the order and cancel it.' : 'Extra money, or money for a cancelled booking. Open the order once you have given it back.')}</p>
-          <DataView name="owed" rows={tab === 'part' ? part : back} id={(o) => o.id} onOpen={(o) => go(`#/team/orders/${o.id}`)}
-            empty={{ icon: 'payments', title: t(tab === 'part' ? 'Nobody has paid only part' : 'No money to give back') }} columns={[
-              { label: t('Guest'), spot: 'main', cell: (o) => <span class="row"><KindGlyph kind={o.kind} /><b>{o.guest}</b></span>, sort: (o) => o.guest },
-              { label: t('Order'), spot: 'sub', cell: (o) => `${orderRef(o.number)}, ${titleOf(o)}`, sort: (o) => o.number },
-              { label: t('Phone'), cell: (o) => <Phone number={o.phone} /> },
-              { label: t('Amount'), spot: 'side', num: true, cell: (o) => <b>{tab === 'part' ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(backOf(o))}</b>, sort: (o) => (tab === 'part' ? o.confirmed : backOf(o)) },
-            ]} /></>
-        : tab === 'loose' ? <>
-          <p class="muted">{t('Money that came to the church phone but matches no order. It may be a contribution.')}</p>
-          <DataView name="receipts" rows={staff.receipts} id={(r) => r.txid} onOpen={setReceipt} empty={{ icon: 'payments', title: t('No money without an order'), text: t('Paste the messages from the church phone to check for more.') }} columns={[
-            { label: t('Amount'), spot: 'main', cell: (r) => <b>{rwf(r.amount)}</b>, sort: (r) => r.amount }, { label: t('From'), spot: 'sub', cell: (r) => r.sender, sort: (r) => r.sender },
-            { label: t('Transaction ID'), spot: 'sub', cell: (r) => r.txid }, { label: t('Added'), cell: (r) => when(r.createdAt), sort: (r) => r.createdAt },
-            { label: '', spot: 'act', cell: (r) => <Button kind="light" class="small" onClick={() => setReceipt(r)}><Icon name="link" size={20} />{t('Attach to an order')}</Button> },
-          ]} /></>
-        : <><SearchBox label={t('Find by name, order number or transaction ID')} value={find} onValue={setFind} />
-          <DataView name="payments" rows={matching} id={(p) => p.id} narrowed={!!needle} onOpen={(p) => go(`#/team/payments/${p.id}`)}
-            empty={{ icon: 'payments', title: t(tab === 'confirmed' ? 'No approved payments yet' : 'No rejected payments') }} columns={[
-              { label: t('Guest'), spot: 'main', cell: (p) => <span class="row"><KindGlyph kind={p.kind} /><b>{p.guest}</b></span>, sort: (p) => p.guest }, { label: t('Order'), spot: 'sub', cell: (p) => `${orderRef(p.number)}, ${p.what}`, sort: (p) => p.number },
-              { label: t('Paid by'), cell: (p) => <>{methodOf(p)}{p.txid && <><br /><small>{p.txid}</small></>}</>, sort: methodOf },
-              { label: t(tab === 'confirmed' ? 'Approved' : 'Rejected'), cell: (p) => <>{when(p.checkedAt ?? p.createdAt)}{p.checkedBy && <><br /><small>{p.checkedBy}</small></>}</>, sort: (p) => p.checkedAt ?? p.createdAt },
-              { label: t('Amount'), spot: 'side', num: true, cell: (p) => <b>{rwf(p.amount ?? p.total)}</b>, sort: (p) => p.amount ?? p.total },
-            ]} /></>}
-      {chosen && <PaymentSheet key={chosen.id} payment={chosen} onClose={() => go('#/team/payments')} />}
-      {receipt && <AttachReceipt receipt={receipt} staff={staff} onClose={() => setReceipt(null)} />}
-      {pasting && <Sheet title={t('Paste MoMo messages')} onClose={() => setPasting(false)}>
-        <p>{t('Copy the “You have received” messages from the church phone and paste them here, as many as you like. Orders with the same transaction ID are approved at once.')}</p>
-        <label class="field"><span class="sr">{t('Messages')}</span><textarea rows={8} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
-        <Button disabled={!text.trim()} onClick={paste}>{t('Check them')}</Button>
-      </Sheet>}
-    </>
+    <Sheet title={t('Paste MoMo messages')} onClose={onClose}>
+      <p>{t('Copy the “You have received” messages from the church phone and paste them here, as many as you like. Orders with the same transaction ID are approved at once.')}</p>
+      <label class="field"><span class="sr">{t('Messages')}</span><textarea rows={8} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+      <Button disabled={!text.trim()} onClick={paste}>{t('Check them')}</Button>
+    </Sheet>
   );
 }

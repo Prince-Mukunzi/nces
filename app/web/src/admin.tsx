@@ -1,15 +1,15 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
-import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
-import { ActivityPage } from './activity.tsx';
+import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffReceipt, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
 import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { OrderMoney } from './money.tsx';
+import { AttachReceipt, backOf, OrderMoney, partPaid, PasteSheet, PaymentCard, PaymentSheet } from './money.tsx';
+import { received } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
@@ -18,7 +18,7 @@ import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, 
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care'], ['desk', 'Enquiries and lost and found']];
+const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
@@ -28,46 +28,55 @@ export default function Admin({ section, item, staff }: { section: string; item:
   if (section === 'signs') return <Signs staff={staff} />;
   if (section === 'people') return <People staff={staff} />;
   if (section === 'reports') return <Reports key={item} item={item} />;
-  if (section === 'activity') return <ActivityPage />;
   return <EventPage staff={staff} />;
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
-type Show = 'all' | 'stuck' | 'unpaid' | 'checking' | 'paid' | 'ended';
-const SHOWS: [Show, string][] = [['all', 'All'], ['stuck', 'Needs help'], ['checking', 'To check'], ['unpaid', 'Waiting for payment'], ['paid', 'Paid'], ['ended', 'Cancelled or expired']];
-const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : o.status === show);
-
-type What = 'all' | 'food' | 'stays';
-const isOf = (o: StaffOrder, what: What) => what === 'all' || (o.kind === 'food') === (what === 'food');
+type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'ended' | 'loose';
+const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['ended', 'Cancelled or expired'], ['loose', 'Without an order']];
+const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : o.status === show);
+const amountOf = (o: StaffOrder) => (backOf(o) > 0 ? t('{amount} to give back', { amount: rwf(backOf(o)) }) : partPaid(o) ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(o.total));
 
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
-  const [what, setWhat] = useState<What>('all');
-  const [show, setShow] = useState<Show>('all');
+  const [picked, setPicked] = useState<Show | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const [receipt, setReceipt] = useState<StaffReceipt | null>(null);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
-  const mine = staff.orders.filter((o) => isOf(o, what));
-  const list = mine.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
+  const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
+  const count = (show: Show) => (show === 'check' ? waiting.length : show === 'loose' ? staff.receipts.length : staff.orders.filter((o) => fits(o, show)).length);
+  const show = picked ?? (waiting.length ? 'check' : 'all');
+  const list = staff.orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
   const order = staff.orders.find((o) => o.id === item);
-  const whats = [['all', 'Everything', 'orders'], ['food', 'Food', 'food'], ['stays', 'Tents and rooms', 'tent']] as const;
+  const payment = staff.payments.find((p) => p.id === item);
+  const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Orders')} about={t('Food, tents, umbrellas and rooms')} />
-      <div class="kinds" role="group" aria-label={t('Type')}>{whats.map(([value, label, icon]) => <button type="button" key={value} class={value} aria-pressed={what === value} onClick={() => { setWhat(value); setShow('all'); }}>
-        <Glyph name={icon} tone={value === 'food' ? 'yellow' : value === 'stays' ? 'blue' : ''} /><span><b>{staff.orders.filter((o) => isOf(o, value) && fits(o, 'all')).length}</b><br />{t(label)}</span></button>)}</div>
-      <div class="tools"><SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
-        <Filters label={t('Status')} value={show} onPick={setShow} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: mine.filter((o) => fits(o, value)).length })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} /></div>
-      <DataView key={what} name="orders" rows={list} id={(o) => o.id} narrowed={!!needle || show !== 'all'} urgent={(o) => o.status === 'stuck'} onOpen={(o) => go(`#/team/orders/${o.id}`)}
-        empty={{ icon: what === 'stays' ? 'tent' : what === 'food' ? 'food' : 'orders', title: t(what === 'food' ? 'No food orders yet' : what === 'stays' ? 'No bookings yet' : 'No orders yet'), text: t('Food orders and bookings appear here as soon as guests make them.') }} columns={[
-          { label: t(what === 'stays' ? 'Booked' : 'Order'), spot: 'main', cell: (o) => <span class="row"><KindGlyph kind={o.kind} /><span><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span></span>, sort: (o) => o.number },
-          { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest },
-          { label: t(what === 'food' ? 'Bring it to' : what === 'stays' ? 'For when' : 'Where or when'), spot: 'sub', cell: (o) => (o.kind === 'food' ? o.place : staysLabel(staff.event, o, lang())), sort: (o) => o.place },
-          ...(what === 'food' ? [{ label: t('Volunteer'), cell: (o: StaffOrder) => o.usher || t('Nobody yet'), sort: (o: StaffOrder) => o.usher }] : []),
-          { label: t('Asked'), cell: (o) => when(o.createdAt), sort: (o) => o.createdAt },
-          { label: t('Amount'), num: true, cell: (o) => <b>{rwf(o.total)}</b>, sort: (o) => o.total },
-          { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
-        ]} />
-      {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={() => go('#/team/orders')} />}
+      <PageHead title={t('Orders')} about={t('{amount} approved so far', { amount: rwf(received(staff)) })}><Button kind="light" onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
+      <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
+      {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
+          : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
+        : show === 'loose' ? <>
+          <p class="muted">{t('Money that came to the church phone but matches no order. It may be a contribution.')}</p>
+          <DataView name="receipts" rows={staff.receipts} id={(r) => r.txid} onOpen={setReceipt} empty={{ icon: 'payments', title: t('No money without an order') }} columns={[
+            { label: t('Amount'), spot: 'main', cell: (r) => <b>{rwf(r.amount)}</b>, sort: (r) => r.amount }, { label: t('From'), spot: 'sub', cell: (r) => r.sender, sort: (r) => r.sender },
+            { label: t('Transaction ID'), spot: 'sub', cell: (r) => r.txid }, { label: t('Added'), cell: (r) => when(r.createdAt), sort: (r) => r.createdAt },
+          ]} /></>
+        : <>
+          <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
+          <DataView name="orders" rows={list} id={(o) => o.id} narrowed={!!needle || show !== 'all'} urgent={(o) => o.status === 'stuck'} onOpen={(o) => go(`#/team/orders/${o.id}`)}
+            empty={{ icon: 'orders', title: t('No orders yet'), text: t('Food orders and bookings appear here as soon as guests make them.') }} columns={[
+              { label: t('Order'), spot: 'main', cell: (o) => <span class="row"><KindGlyph kind={o.kind} /><span><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span></span>, sort: (o) => o.number },
+              { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest },
+              { label: t('Where or when'), spot: 'sub', cell: (o) => (o.kind === 'food' ? o.place : staysLabel(staff.event, o, lang())), sort: (o) => o.place },
+              { label: t('Amount'), num: true, cell: (o) => <b>{amountOf(o)}</b>, sort: (o) => o.total },
+              { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
+            ]} /></>}
+      {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={close} />}
+      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} staff={staff} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
+      {receipt && <AttachReceipt receipt={receipt} staff={staff} onClose={() => setReceipt(null)} />}
+      {pasting && <PasteSheet onClose={() => setPasting(false)} />}
     </>
   );
 }
@@ -174,11 +183,11 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
       if (!match) return say(t('End the first code with a number, like T21.'), { bad: true });
       const [, prefix = '', first = '1'] = match;
       const list = Array.from({ length: many }, (_, i) => ({ ...body(unit), id: uuid(), name: prefix + String(Number(first) + i).padStart(first.length, '0') }));
-      if (!await change('POST', '/units', { units: list }, { also: list[0]?.id ?? '', label: `${t('Locations')}: ${list[0]?.name} – ${list[many - 1]?.name}`, done: t('Saved') })) return;
+      if (!await change('POST', '/units', { units: list }, { also: list[0]?.id ?? '', label: `${t('Places')}: ${list[0]?.name} – ${list[many - 1]?.name}`, done: t('Saved') })) return;
     } else if (!await put(unit.id || uuid(), body(unit), t('Saved'))) return;
     setUnit(null);
   };
-  const put = (id: string, unitBody: ReturnType<typeof body>, done?: string) => change('PUT', `/units/${id}`, unitBody, { label: `${t('Locations')}: ${unitBody.name}`, ...(done ? { done } : {}) });
+  const put = (id: string, unitBody: ReturnType<typeof body>, done?: string) => change('PUT', `/units/${id}`, unitBody, { label: `${t('Places')}: ${unitBody.name}`, ...(done ? { done } : {}) });
   const remove = async (u: Draft) => { if (await change('DELETE', `/units/${u.id}`, {}, { label: `${t('Remove')}: ${u.name}`, done: t('{name} removed', { name: u.name }), undo: () => void put(u.id, body(u)) })) setUnit(null); };
   const upload = async (file: File | undefined) => {
     const image = file && await shrink(file, 1600, 900_000);
@@ -188,8 +197,8 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
   const set = (change: Partial<Draft>) => unit && setUnit({ ...unit, ...change });
   return (
     <>
-      <PageHead title={t('Locations')} about={t('Tents, umbrellas, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
-      <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} /><Filters label={t('Locations')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} /></div>
+      <PageHead title={t('Places')} about={t('Tents, umbrellas, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
+      <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} /><Filters label={t('Places')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} /></div>
       {kind === 'room' && <RoomDesk staff={staff} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
       <DataView name="locations" rows={units.filter((u) => `${u.name} ${u.label} ${u.direction}`.toLowerCase().includes(find.trim().toLowerCase()))} id={(u) => u.id} narrowed={!!find.trim() && units.length > 0} onOpen={(u) => setUnit({ ...u, many: '1' })}
         empty={{ icon: kind, title: t(kind === 'room' ? 'No rooms yet' : 'Nothing here yet.'), text: t(kind === 'room' ? 'Guests already book by room type. Add the room numbers when the hotel gives them, then give each booking its room.' : 'Add the first one, or many at once.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
@@ -231,7 +240,7 @@ function Signs({ staff }: { staff: StaffState }) {
     <>
       <style>{'@media print { @page { size: A5 portrait; margin: 8mm; } }'}</style>
       <div class="stack noprint"><PageHead title={t('Print QR signs')} about={t('One A5 page for each code. Scanning it opens the food menu with the place filled in.')}><Button disabled={!units.length} onClick={() => print()}><Icon name="print" />{t('Print')} ({units.length})</Button></PageHead>{/^(localhost|127\.)/.test(location.hostname) && <p class="card yellow">{t('These signs open {site}. Print them only from the final address.', { site: location.origin })}</p>}
-        <Filters label={t('Locations')} value={kind} options={[{ value: 'all' as const, label: t('All') }, ...KINDS.map(([value, label]) => ({ value, label: t(label) }))]} onPick={setKind} />{!units.length && <Empty icon="signs" title={t('No open places of this kind')} text={t('Add them under Locations first.')} />}</div>
+        <Filters label={t('Places')} value={kind} options={[{ value: 'all' as const, label: t('All') }, ...KINDS.map(([value, label]) => ({ value, label: t(label) }))]} onPick={setKind} />{!units.length && <Empty icon="signs" title={t('No open places of this kind')} text={t('Add them under Places first.')} />}</div>
       <div class="signs">{units.map((u) => <section class="sign" key={u.id}><img src="/logo.png" alt="" width="90" /><b class="huge">{u.name}</b>{codes[u.id] && <img class="qr" src={codes[u.id]} alt={`QR ${u.name}`} />}<p><b>Saba amafunguro hano</b><br />Scan to order food here</p><small>{u.label}</small></section>)}</div>
     </>
   );
@@ -279,7 +288,7 @@ function ReportTable({ table, name }: { table: Report; name: string }) {
     {chosen && <Sheet title={String(shown(chosen.cells[main]) || table.title)} onClose={() => setChosen(null)}><dl class="facts">{table.columns.map((label, n) => n !== main && chosen.cells[n] !== '' && <Fragment key={label}><dt>{label}</dt><dd>{shown(chosen.cells[n])}</dd></Fragment>)}</dl></Sheet>}</>;
 }
 
-const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'deliver', care: 'care', desk: 'log' };
+const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'deliver', care: 'care' };
 
 function Reports({ item }: { item: string }) {
   const [tables, setTables] = useState<Report[] | null>(null);
@@ -325,7 +334,8 @@ function EventPage({ staff }: { staff: StaffState }) {
   const save = async (event: Event) => { event.preventDefault(); const { mapVersion: _m, ...body } = e; await change('PUT', '/event', body, { label: t('Event'), done: t('Saved') }); };
   return (
     <form class="form" onSubmit={save}>
-      <PageHead title={t('Event')} about={t('Name, dates, MoMo code and what guests can use')} />
+      <PageHead title={t('Settings')} about={t('Name, dates, MoMo code and what guests can use')} />
+      <div class="row wrap"><a class="btn light" href="#/team/signs"><Icon name="signs" />{t('Print QR signs')}</a><a class="btn light" href="#/team/clear"><Icon name="remove" />{t('Clear test data')}</a></div>
       <div class="grid">{text('Name', 'name')}{text('Theme', 'motto')}{text('Church and service', 'church', 'A comma starts a second line on the home screen.')}<Field label={t('First day')} type="date" value={e.firstDay} onValue={(firstDay) => set({ firstDay })} />{number('Days', 'days')}{number('Nights for rooms', 'nights')}</div>
       <h2>{t('Times')}</h2><div class="grid">{clock('Day starts', 'dayStarts')}{clock('Afternoon starts', 'midday')}{clock('Day ends', 'dayEnds')}{number('Minutes to pay', 'holdMinutes')}</div>
       <h2>{t('Shifts')}</h2><p class="muted">{t('Shifts are for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
