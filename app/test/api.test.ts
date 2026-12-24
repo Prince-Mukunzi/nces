@@ -395,3 +395,53 @@ test('people who never checked out stop counting once their own shifts end', () 
   expect(crowd.here).toBe(10);
   expect(crowd.shifts.slice(0, 3)).toEqual([{ expected: 10, came: 10 }, { expected: 5, came: 10 }, { expected: 0, came: 0 }]);
 });
+
+test('fake proofs cannot hold every tent', async () => {
+  const token = await guest();
+  for (let i = 0; i < 10; i++) {
+    const wanted = await tentOrder(token, [0, 2], 10000, i);
+    if (i < 6) {
+      expect((await call(token, 'POST', '/orders', wanted)).status).toBe(200);
+      await call(token, 'POST', '/proofs', { id: uuid(), orderId: wanted.id, message: paid(`9000000${i}`, 10000) });
+    } else expect((await call(token, 'POST', '/orders', wanted)).body['code']).toBe('too_many');
+  }
+  const big = await guest();
+  const units = (await state(big)).units.filter((u) => u.kind === 'tent').slice(6, 17);
+  const stays = units.map((u) => ({ unitId: u.id, slots: [0, 2] }));
+  expect((await call(big, 'POST', '/orders', { id: uuid(), kind: 'tent', stays: stays.slice(0, 8), total: 80000 })).status).toBe(200);
+  expect((await call(big, 'POST', '/orders', { id: uuid(), kind: 'tent', stays: stays.slice(8), total: 30000 })).body['code']).toBe('too_many');
+});
+
+test('extra and cancelled money can be given back, once, and never more than is held', async () => {
+  const [buyer, desk] = [await guest(), await member('money')];
+  const wanted = await tentOrder(buyer);
+  await call(buyer, 'POST', '/orders', wanted);
+  await call(desk.token, 'POST', `/staff/orders/${wanted.id}/payment`, { id: uuid(), method: 'cash', amount: 60000 });
+  const give = (amount: number, id = uuid()) => call(desk.token, 'POST', `/staff/orders/${wanted.id}/refund`, { id, method: 'cash', amount });
+  const held = async () => (await staffState(desk.token)).orders[0]?.confirmed;
+
+  expect((await give(60000)).body['code']).toBe('too_much');
+  const id = uuid();
+  expect((await give(50000, id)).status).toBe(200);
+  expect((await give(50000, id)).status).toBe(200);
+  expect(await held()).toBe(10000);
+
+  await call(desk.token, 'POST', `/staff/orders/${wanted.id}/cancel`, {});
+  expect((await give(10000)).status).toBe(200);
+  expect(await held()).toBe(0);
+  const report = await call(desk.token, 'GET', '/staff/reports/payments');
+  expect(JSON.stringify(report.body)).toContain('["Approved less given back","",0]');
+
+  expect((await call(desk.token, 'DELETE', `/staff/refunds/${id}`)).status).toBe(200);
+  expect(await held()).toBe(50000);
+});
+
+test('a phone whose bookings moved away is told so', async () => {
+  const [oldPhone, newPhone, id] = ['a'.repeat(30), 'b'.repeat(30), uuid()];
+  const me = { id, name: 'Grace Uwase', phone: '0781111111' };
+  await call(oldPhone, 'PUT', '/me', me);
+  const code = (await state(oldPhone)).me?.code;
+  expect((await call(newPhone, 'POST', '/recover', { phone: me.phone, code })).status).toBe(200);
+  expect((await state(oldPhone)).me).toBeNull();
+  expect((await call(oldPhone, 'PUT', '/me', me)).body['code']).toBe('moved');
+});
