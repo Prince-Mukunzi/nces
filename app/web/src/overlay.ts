@@ -48,6 +48,15 @@ const RULES: [RegExp, Rule][] = [
   }],
   [/^orders\/([^/]+)$/, (s, id) => ({ orders: without(s.orders, id), payments: s.payments.filter((p) => p.orderId !== id) })],
   [/^orders\/([^/]+)\/payment$/, (s, id, { amount, txid }) => ({ orders: edit(s.orders, id, (o) => settled(o, o.confirmed + amount)), receipts: s.receipts.filter((r) => r.txid !== txid) })],
+  [/^orders\/([^/]+)\/refund$/, (s, orderId, body) => {
+    const { id, method: by, amount } = body as unknown as { id: string; method: 'cash' | 'momo'; amount: number };
+    if (s.refunds.some((f) => f.id === id)) return {};
+    return { orders: edit(s.orders, orderId, (o) => ({ confirmed: o.confirmed - amount })), refunds: [{ id, orderId, method: by, amount, by: s.me.name, createdAt: new Date().toISOString() }, ...s.refunds] };
+  }],
+  [/^refunds\/([^/]+)$/, (s, id) => {
+    const gone = s.refunds.find((f) => f.id === id);
+    return gone ? { refunds: without(s.refunds, id), orders: edit(s.orders, gone.orderId, (o) => ({ confirmed: o.confirmed + gone.amount })) } : {};
+  }],
   [/^payments\/([^/]+)\/confirm$/, (s, id, { amount }) => approve(s, id, amount)],
   [/^payments\/([^/]+)\/match$/, (s, id, { txid }) => ({ ...approve(s, id, s.receipts.find((r) => r.txid === txid)?.amount ?? 0), receipts: s.receipts.filter((r) => r.txid !== txid) })],
   [/^payments\/([^/]+)\/reject$/, (s, id, { reason }) => payment(s, id, { status: 'rejected', reason }, (o) => (o.status === 'checking' ? { status: 'unpaid', rejected: reason } : {}))],

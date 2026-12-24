@@ -41,7 +41,8 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
     select o.id, o.number, o.guest_id as "guestId", g.name as guest, g.phone, g.code, o.kind, o.total, o.status, o.stage, coalesce(b.places, at.name) as place, coalesce(b.direction, at.direction) as direction,
       o.photo is not null as "hasPhoto", o.paid_at as "paidAt",
       o.expires_at as "expiresAt", o.created_at as "createdAt", o.usher_id as "usherId", st.name as usher,
-      (select coalesce(sum(p.amount), 0)::int from payments p where p.order_id = o.id and p.status = 'confirmed') as confirmed,
+      ((select coalesce(sum(p.amount), 0) from payments p where p.order_id = o.id and p.status = 'confirmed')
+        - (select coalesce(sum(f.amount), 0) from refunds f where f.order_id = o.id))::int as confirmed,
       (select p.reason from payments p where p.order_id = o.id order by p.created_at desc limit 1) as rejected,
       (select coalesce(json_agg(json_build_object('dishId', l.dish_id, 'name', l.name, 'price', l.price, 'qty', l.qty) order by l.name), '[]')
         from order_lines l where l.order_id = o.id) as lines,

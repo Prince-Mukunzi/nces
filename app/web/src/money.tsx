@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
+import { toGiveBack } from '../../shared/money.ts';
 import { readAmount, readTxid } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
-import type { StaffOrder, StaffPayment, StaffReceipt, StaffState } from '../../shared/types.ts';
+import type { StaffOrder, StaffPayment, StaffReceipt, StaffRefund, StaffState } from '../../shared/types.ts';
 import { act, change, say } from './desk.ts';
 import { titleOf } from './guest.tsx';
 import { t } from './i18n.ts';
@@ -89,6 +90,35 @@ const record = (order: StaffOrder, body: { method: 'cash' | 'momo'; amount: numb
   return change('POST', `/orders/${order.id}/payment`, { id, ...body }, { also: id, label: `${orderRef(order.number)}: ${rwf(body.amount)}`, done: t('{amount} added to {order}', { amount: rwf(body.amount), order: orderRef(order.number) }) });
 };
 
+const backOf = (o: StaffOrder) => toGiveBack(o.status, o.total, o.confirmed);
+const partPaid = (o: StaffOrder) => o.status === 'unpaid' && o.confirmed > 0;
+
+function GiveBack({ order }: { order: StaffOrder }) {
+  const [method, setMethod] = useState<'' | 'cash' | 'momo'>('');
+  const amount = backOf(order);
+  const save = async (by: 'cash' | 'momo') => {
+    const id = uuid();
+    if (await change('POST', `/orders/${order.id}/refund`, { id, method: by, amount }, { also: id, label: `${orderRef(order.number)}: ${rwf(amount)}`, done: t('Saved') })) setMethod('');
+  };
+  return (
+    <div class="card yellow stack">
+      <b>{t('{amount} to give back', { amount: rwf(amount) })}</b>
+      {method ? <><p>{t('Tap yes only after the guest has the money.')}</p><Button onClick={() => void save(method)}>{t('Yes, I gave {amount} back', { amount: rwf(amount) })}</Button><Button kind="text" onClick={() => setMethod('')}>{t('Back')}</Button></>
+        : <div class="two"><Button kind="light" onClick={() => setMethod('cash')}>{t('Given back in cash')}</Button><Button kind="light" onClick={() => setMethod('momo')}>{t('Sent back by MoMo')}</Button></div>}
+    </div>
+  );
+}
+
+function Returned({ refund, order }: { refund: StaffRefund; order: StaffOrder }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div class="card row between wrap">
+      <span><b>{t('{amount} given back', { amount: rwf(refund.amount) })}</b><br /><small>{refund.method === 'cash' ? t('Cash') : 'MoMo'}, {when(refund.createdAt)}{refund.by && `, ${refund.by}`}</small></span>
+      <Button kind="text" class="small" onClick={() => (sure ? void change('DELETE', `/refunds/${refund.id}`, {}, { label: `${orderRef(order.number)}: ${t('Undo')}`, done: t('Removed') }) : setSure(true))}>{t(sure ? 'Yes, remove it' : 'Recorded by mistake')}</Button>
+    </div>
+  );
+}
+
 function AttachReceipt({ receipt, staff, onClose }: { receipt: StaffReceipt; staff: StaffState; onClose: () => void }) {
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
@@ -121,6 +151,9 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
       <h3>{t('Payments')}</h3>
       {payments.map((p) => <a class="room" key={p.id} href={`#/team/payments/${p.id}`}><Icon name={p.method === 'cash' ? 'cash' : 'payments'} /><span class="grow"><b>{rwf(p.amount ?? p.total)}</b><br /><small>{p.txid ?? methodOf(p)}</small></span>{paymentTag(p)}</a>)}
       {!payments.length && <p class="muted">{t('No payment yet.')}</p>}
+      {partPaid(order) && <p class="card yellow"><b>{t('Paid {paid} of {total}', { paid: rwf(order.confirmed), total: rwf(order.total) })}</b></p>}
+      {staff.refunds.filter((f) => f.orderId === order.id).map((f) => <Returned key={f.id} refund={f} order={order} />)}
+      {backOf(order) > 0 && (staff.me.roles.includes('money') || staff.me.roles.includes('admin')) && <GiveBack order={order} />}
       {owes(order) && <Button onClick={() => void record(order, { method: 'cash', amount: due })}><Icon name="cash" />{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
       {owes(order) && !adding && <Button kind="light" onClick={() => setAdding(true)}><Icon name="link" />{t('Attach a MoMo payment')}</Button>}
       {owes(order) && adding && <div class="card stack">
@@ -135,7 +168,7 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
   );
 }
 
-type Tab = 'check' | 'confirmed' | 'rejected' | 'loose';
+type Tab = 'check' | 'part' | 'back' | 'confirmed' | 'rejected' | 'loose';
 
 export function Payments({ staff, open }: { staff: StaffState; open: string }) {
   const [tab, setTab] = useState<Tab>('check');
@@ -148,6 +181,10 @@ export function Payments({ staff, open }: { staff: StaffState; open: string }) {
   const needle = find.trim().toLowerCase();
   const matching = tab === 'confirmed' || tab === 'rejected' ? handled(tab).filter((p) => !needle || `${orderRef(p.number)} ${p.guest} ${p.phone} ${p.txid ?? ''} ${p.what}`.toLowerCase().includes(needle)) : [];
   const chosen = staff.payments.find((p) => p.id === open && p.status !== 'checking');
+
+  const part = staff.orders.filter(partPaid);
+  const back = staff.orders.filter((o) => backOf(o) > 0);
+  const returned = staff.refunds.reduce((sum, f) => sum + f.amount, 0);
 
   const paste = async () => {
     if (store.offline) {
@@ -163,13 +200,22 @@ export function Payments({ staff, open }: { staff: StaffState; open: string }) {
   };
   return (
     <>
-      <PageHead title={t('Payments')} about={t('{amount} approved so far', { amount: rwf(handled('confirmed').reduce((sum, p) => sum + (p.amount ?? 0), 0)) })}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
+      <PageHead title={t('Payments')} about={t('{amount} approved so far', { amount: rwf(handled('confirmed').reduce((sum, p) => sum + (p.amount ?? 0), 0) - returned) })}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
       <Filters label={t('Payments')} value={tab} onPick={setTab} options={[
-        { value: 'check', label: t('To check'), count: waiting.length }, { value: 'confirmed', label: t('Approved'), count: handled('confirmed').length },
+        { value: 'check', label: t('To check'), count: waiting.length }, { value: 'part', label: t('Part paid'), count: part.length }, { value: 'back', label: t('To give back'), count: back.length }, { value: 'confirmed', label: t('Approved'), count: handled('confirmed').length },
         { value: 'rejected', label: t('Rejected'), count: handled('rejected').length }, { value: 'loose', label: t('Without an order'), count: staff.receipts.length },
       ]} />
       {tab === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
+        : tab === 'part' || tab === 'back' ? <>
+          <p class="muted">{t(tab === 'part' ? 'Their place stays held until you hear from them. Call, or open the order and cancel it.' : 'Extra money, or money for a cancelled booking. Open the order once you have given it back.')}</p>
+          <DataView name="owed" rows={tab === 'part' ? part : back} id={(o) => o.id} onOpen={(o) => go(`#/team/orders/${o.id}`)}
+            empty={{ icon: 'payments', title: t(tab === 'part' ? 'Nobody has paid only part' : 'No money to give back') }} columns={[
+              { label: t('Guest'), spot: 'main', cell: (o) => <span class="row"><KindGlyph kind={o.kind} /><b>{o.guest}</b></span>, sort: (o) => o.guest },
+              { label: t('Order'), spot: 'sub', cell: (o) => `${orderRef(o.number)}, ${titleOf(o)}`, sort: (o) => o.number },
+              { label: t('Phone'), cell: (o) => <Phone number={o.phone} /> },
+              { label: t('Amount'), spot: 'side', num: true, cell: (o) => <b>{tab === 'part' ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(backOf(o))}</b>, sort: (o) => (tab === 'part' ? o.confirmed : backOf(o)) },
+            ]} /></>
         : tab === 'loose' ? <>
           <p class="muted">{t('Money that came to the church phone but matches no order. It may be a contribution.')}</p>
           <DataView name="receipts" rows={staff.receipts} id={(r) => r.txid} onOpen={setReceipt} empty={{ icon: 'payments', title: t('No money without an order'), text: t('Paste the messages from the church phone to check for more.') }} columns={[

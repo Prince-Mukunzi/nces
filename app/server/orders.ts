@@ -1,4 +1,5 @@
 import { roomsLeft } from '../shared/rooms.ts';
+import { toGiveBack } from '../shared/money.ts';
 import { choices, phaseOf, stayPrice } from '../shared/time.ts';
 import type { EventInfo, OrderKind, OrderStatus, Slots, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
@@ -7,6 +8,7 @@ import { readEvent, readRoomTypes } from './read.ts';
 
 const MAX_OPEN_ORDERS = 6;
 const MAX_PROOFS = 12;
+const MAX_UNPAID_PLACES = 10;
 
 type Row = { id: string; guest_id: string; kind: OrderKind; total: number; status: OrderStatus };
 
@@ -71,6 +73,21 @@ async function roomsFit(db: Db, orderId: string) {
   if (asked.some(({ type, slots }) => roomsLeft(types, event.rooms, type, slots) < 0)) throw new Fail(409, 'taken', 'There aren’t enough rooms of that type left. Pick again.');
 }
 
+/** What one person, or one phone number, holds without a payment the desk has approved. */
+async function unapproved(db: Db, guestId: string) {
+  const held = await one<{ orders: number; places: number }>(db, `select count(*)::int as orders,
+      coalesce(sum((select count(*) from stays s where s.order_id = o.id and s.live)), 0)::int as places
+    from orders o where o.status in ('unpaid', 'checking')
+      and o.guest_id in (select b.id from guests a join guests b on b.id = a.id or (a.phone <> '' and b.phone = a.phone) where a.id = $1)`, [guestId]);
+  return held ?? { orders: 0, places: 0 };
+}
+
+async function mayHold(db: Db, order: Row) {
+  const held = await unapproved(db, order.guest_id);
+  const more = await one<{ n: number }>(db, 'select count(*)::int as n from stays where order_id = $1', [order.id]);
+  return held.orders < MAX_OPEN_ORDERS && held.places + (more?.n ?? 0) <= MAX_UNPAID_PLACES;
+}
+
 const holds = (status: OrderStatus) => status === 'unpaid' || status === 'checking' || status === 'paid';
 
 export async function expireHolds(db: Db) {
@@ -97,9 +114,11 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
 
   await db.query('select 1 from guests where id = $1 for update', [guestId]);
   await expireHolds(db);
-  const open = await one<{ n: number }>(db, `select count(*)::int as n from orders where status = 'unpaid'
-    and guest_id in (select b.id from guests a join guests b on b.id = a.id or (a.phone <> '' and b.phone = a.phone) where a.id = $1)`, [guestId]);
-  if ((open?.n ?? 0) >= MAX_OPEN_ORDERS) throw new Fail(409, 'too_many', 'Pay for or cancel what you already have first.');
+  const held = await unapproved(db, guestId);
+  if (held.orders >= MAX_OPEN_ORDERS) throw new Fail(409, 'too_many', 'Pay for or cancel what you already have first.');
+  if (input.kind !== 'food' && held.places + input.stays.length > MAX_UNPAID_PLACES) {
+    throw new Fail(409, 'too_many', 'You can hold 10 places until your payments are approved.');
+  }
 
   const event = await readEvent(db);
   const shown = { food: event.showFood, tent: event.showTent, igitaka: event.showTent, room: event.showRoom }[input.kind];
@@ -210,7 +229,7 @@ export async function submitProof(db: Db, guestId: string, proof: Proof) {
   await db.query(`insert into payments (id, order_id, method, txid, message, image, status) values ($1, $2, 'momo', $3, $4, $5, 'checking')`,
     [proof.id, proof.orderId, proof.txid, proof.message, proof.image]);
 
-  const held = holds(order.status) || (order.status === 'expired' && await retake(db, order));
+  const held = holds(order.status) || (order.status === 'expired' && await mayHold(db, order) && await retake(db, order));
   await setStatus(db, order.id, held ? 'checking' : 'stuck');
   await matchReceipt(db, proof.txid);
 }
@@ -227,7 +246,8 @@ export async function matchReceipt(db: Db, txid: string): Promise<boolean> {
 
 async function settle(db: Db, order: Row) {
   const sum = await one<{ paid: number; waiting: number }>(db, `
-    select coalesce(sum(amount) filter (where status = 'confirmed'), 0)::int as paid, count(*) filter (where status = 'checking')::int as waiting
+    select (coalesce(sum(amount) filter (where status = 'confirmed'), 0) - (select coalesce(sum(amount), 0) from refunds where order_id = $1))::int as paid,
+      count(*) filter (where status = 'checking')::int as waiting
     from payments where order_id = $1`, [order.id]);
   const paid = sum?.paid ?? 0;
   if (order.status === 'stuck' || order.status === 'cancelled' || order.status === 'expired') return;
@@ -295,6 +315,7 @@ export async function undoPayment(db: Db, paymentId: string) {
   if (payment.status === 'checking') return;
   if (payment.status === 'confirmed') {
     if (!holds(order.status)) throw new Fail(409, 'closed', 'That order is no longer active.');
+    if (await one(db, 'select 1 from refunds where order_id = $1', [order.id])) throw new Fail(409, 'late', 'Money was already given back for this order.');
     if (await one(db, `select 1 from orders where id = $1 and stage <> 'new'`, [order.id])) throw new Fail(409, 'late', 'This order is already being used, so its payment stays.');
     await db.query('update receipts set payment_id = null where payment_id = $1', [paymentId]);
     if (payment.method === 'cash') {
@@ -307,4 +328,16 @@ export async function undoPayment(db: Db, paymentId: string) {
   await db.query(`update payments set status = 'checking', reason = '', checked_by = null, checked_at = null where id = $1`, [paymentId]);
   if (order.status === 'paid') return;
   await setStatus(db, order.id, holds(order.status) || await reopened(db, order) ? 'checking' : 'stuck');
+}
+
+export type Refund = { id: string; method: 'cash' | 'momo'; amount: number };
+
+export async function giveBack(db: Db, orderId: string, refund: Refund, staffId: string) {
+  const order = await lockOrder(db, orderId);
+  if (!order) throw new Fail(404, 'missing', 'That order was not found.');
+  if (await one(db, 'select 1 from refunds where id = $1', [refund.id])) return;
+  const net = await one<{ n: number }>(db, `select (coalesce((select sum(amount) from payments where order_id = $1 and status = 'confirmed'), 0)
+    - coalesce((select sum(amount) from refunds where order_id = $1), 0))::int as n`, [orderId]);
+  if (refund.amount > toGiveBack(order.status, order.total, net?.n ?? 0)) throw new Fail(409, 'too_much', 'That is more than there is to give back.');
+  await db.query('insert into refunds (id, order_id, method, amount, staff_id) values ($1, $2, $3, $4, $5)', [refund.id, orderId, refund.method, refund.amount, staffId]);
 }

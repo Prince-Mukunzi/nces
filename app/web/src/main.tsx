@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { lazy, Suspense } from 'preact/compat';
 import './style.css';
-import { Care, Food, Home, Pass, Recover, SiteMap } from './guest.tsx';
+import { Care, Food, Home, Pass, Recover, SignedOut, SiteMap } from './guest.tsx';
 import { Stay } from './stay.tsx';
 import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
@@ -20,7 +20,7 @@ const Team = lazy(() => import('./team.tsx').catch(() => {
 }));
 
 function Guest({ page, arg }: { page: string; arg: string }) {
-  const { own, profile } = useStore();
+  const { own, profile, signedOut } = useStore();
   return (
     <div class="page">
       <Offline />
@@ -30,7 +30,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
           <Button kind="light" class="small" onClick={() => { stopHelping(); go('#/team/guests'); }}>{t('Done')}</Button>
         </div>
       )}
-      {page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
+      {signedOut && !own && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
         : page === 'welcome' ? <Welcome /> : page === 'register' ? <Register /> : page === 'map' ? <SiteMap />
         : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'help' ? <Suspense fallback={<Skeleton />}><HelpPage /></Suspense> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>

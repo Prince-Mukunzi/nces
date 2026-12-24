@@ -6,7 +6,7 @@ import type { Care as CareRequest, GuestState, Message, Order, Pastor, StayKind,
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
-import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, store, useClock, useStore, uuid, type NewJob } from './store.ts';
+import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, setSignedOut, startAgain, store, useClock, useStore, uuid, type NewJob } from './store.ts';
 import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, KindGlyph, LangSwitch, Logo, MomentPick, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
@@ -45,6 +45,20 @@ function useGuest(): GuestState | null {
 export function HelpCall() {
   const number = useGuest()?.event.helpPhone;
   return number ? <a class="btn text" href={`tel:${number.replace(/\s/g, '')}`}><Icon name="call" size={18} />{t('Call for help: {number}', { number })}</a> : null;
+}
+
+export function SignedOut() {
+  return (
+    <>
+      <Head title={t('You’re signed out on this phone')} color="blue" />
+      <main class="body">
+        <p>{t('Your bookings are no longer on this phone. If you moved to another phone, carry on there.')}</p>
+        <a class="btn main wide" href="#/recover">{t('Find my bookings')}</a>
+        <Button kind="light" class="wide" onClick={() => { startAgain(); go('#/'); }}>{t('Start as someone new')}</Button>
+        <HelpCall />
+      </main>
+    </>
+  );
 }
 
 export function Brand() {
@@ -386,6 +400,7 @@ export function Recover() {
     setBusy(true);
     const reply = await send('POST', '/recover', store.profile.token, { phone, code });
     if (reply.ok) {
+      setSignedOut(false);
       await refresh();
       if (store.guest?.me) saveProfile(store.guest.me.name, store.guest.me.phone);
       return go('#/pass');

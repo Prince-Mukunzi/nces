@@ -172,6 +172,8 @@ export type Story = {
   talks: number;
 };
 
+export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string };
+
 export type StaffState = {
   me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean };
   crowd: Crowd;
@@ -184,6 +186,7 @@ export type StaffState = {
   orders: StaffOrder[];
   payments: StaffPayment[];
   receipts: StaffReceipt[];
+  refunds: StaffRefund[];
   care: StaffCare[];
   careWaiting: number;
   careTickets: CareTicket[];
