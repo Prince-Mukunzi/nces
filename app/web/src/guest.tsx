@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, placesOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
-import type { Care as CareRequest, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
+import type { Care as CareRequest, Dish, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
@@ -31,8 +31,9 @@ export const active = (o: Order) => o.status === 'unpaid' || o.status === 'check
 const cleared = (guest: GuestState, here: string | null) => (m: Message) => (!m.until || Date.parse(m.until) > now())
   && (!m.place || m.place === here || guest.orders.some((o) => active(o) && (o.kind === 'food' ? o.place === m.place : o.stays.some((s) => s.unit === m.place))));
 
-export const phase = (guest: GuestState) => phaseOf(guest.event, now());
-export const opensAt = (guest: GuestState) => {
+type HasEvent = Pick<GuestState, 'event'>;
+export const phase = (guest: HasEvent) => phaseOf(guest.event, now());
+export const opensAt = (guest: HasEvent) => {
   const at = shiftStart(guest.event, 1);
   return phase(guest) === 'after' ? t('The event has ended.') : t('Opens {day}, {time}', { day: dateLabel(at, lang()), time: clockLabel(at) });
 };
@@ -153,10 +154,9 @@ function CareCard({ care }: { care: CareRequest }) {
 
 const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']];
 
-export function PlacePick({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
-  const { guest, here } = useStore();
-  const units = (guest?.units ?? []).filter((u) => u.open);
-  const mine = new Set((guest?.orders ?? []).filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).flatMap((o) => o.stays.map((s) => s.unitId)));
+export function PlacePick({ title, all, orders, here, value, onPick }: { title: string; all: Unit[]; orders: Order[]; here: string | null; value: string | null; onPick: (id: string) => void }) {
+  const units = all.filter((u) => u.open);
+  const mine = new Set(orders.filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).flatMap((o) => o.stays.map((s) => s.unitId)));
   const quick = units.filter((u) => u.name === here || mine.has(u.id));
   const label = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
   useEffect(() => {
@@ -165,8 +165,8 @@ export function PlacePick({ value, onPick }: { value: string | null; onPick: (id
   }, [quick.length]);
   return (
     <div class="stack">
-      <h3>{t('Where are you?')}</h3>
-      {quick.length > 0 && <Chips label={t('Where are you?')} options={quick.map((u) => ({ value: u.id, label: label(u) }))} value={value} onPick={onPick} />}
+      <h3>{title}</h3>
+      {quick.length > 0 && <Chips label={title} options={quick.map((u) => ({ value: u.id, label: label(u) }))} value={value} onPick={onPick} />}
       {quick.length > 0 && <span class="muted">{t('Another place')}</span>}
       <Select label={t('Another place')} hint={t('Choose the code on the sign')} value={quick.some((u) => u.id === value) ? null : value} onPick={onPick} groups={[
         { title: t('Shared places'), options: units.filter((u) => u.kind === 'hall' || u.kind === 'desk').map((u) => ({ value: u.id, label: label(u) })) },
@@ -179,7 +179,7 @@ export function PlacePick({ value, onPick }: { value: string | null; onPick: (id
 export function WhoSheet({ title, action, place, onPlace, onClose, onGo, children }: {
   children?: ComponentChildren; title: string; action: string; place?: string | null; onPlace?: (p: string) => void; onClose: () => void; onGo: () => void;
 }) {
-  const { profile, own } = useStore();
+  const { guest, here, profile } = useStore();
   const [name, setName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
   const [edit, setEdit] = useState(!profile.name);
@@ -188,7 +188,7 @@ export function WhoSheet({ title, action, place, onPlace, onClose, onGo, childre
     event.preventDefault();
     if (onPlace && !place) return setError(t('Choose where you are.'));
     if (name.trim().length < 2) return setError(t('Write your name.'));
-    if (!cleanPhone(phone) && !(own && !phone.trim())) return setError(t('Check the phone number. It should look like 078 123 4567.'));
+    if (!cleanPhone(phone)) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     saveProfile(name.trim(), phone.trim());
     buzz();
     onGo();
@@ -197,7 +197,7 @@ export function WhoSheet({ title, action, place, onPlace, onClose, onGo, childre
     <Sheet title={title} onClose={onClose}>
       <form class="form" onSubmit={submit} noValidate>
         {children}
-        {onPlace && <PlacePick value={place ?? null} onPick={onPlace} />}
+        {onPlace && <PlacePick title={t('Where are you?')} all={guest?.units ?? []} orders={guest?.orders ?? []} here={here} value={place ?? null} onPick={onPlace} />}
         {edit ? <>
           <Field label={t('Your name')} name="name" autoComplete="name" value={name} onValue={setName} />
           <Field label={t('Phone')} name="tel" type="tel" inputMode="tel" autoComplete="tel" placeholder="078 123 4567" value={phone} onValue={setPhone} hint={t('We ask once. No password.')} />
@@ -215,6 +215,37 @@ export function submitOrder(id: string, body: Record<string, unknown>) {
   go(`#/order/${id}`);
 }
 
+type Cart = Record<string, number>;
+const left = (d: Dish) => (d.open ? d.stock ?? 50 : 0);
+export function basketOf(dishes: Dish[], cart: Cart) {
+  const picked = dishes.map((d) => ({ dish: d, qty: Math.min(cart[d.id] ?? 0, left(d)) })).filter((l) => l.qty > 0);
+  return {
+    lines: picked.map((l) => ({ dishId: l.dish.id, qty: l.qty })),
+    total: picked.reduce((sum, l) => sum + l.qty * l.dish.price, 0),
+    count: picked.reduce((sum, l) => sum + l.qty, 0),
+  };
+}
+
+export function Dishes({ dishes, cart, serving, onChange }: { dishes: Dish[]; cart: Cart; serving: boolean; onChange: (id: string, by: number) => void }) {
+  const change = (id: string, by: number) => { buzz(); onChange(id, by); };
+  return (
+    <>
+      {dishes.map((d) => {
+        const qty = Math.min(cart[d.id] ?? 0, left(d));
+        return (
+          <div class="item" key={d.id}>
+            {dishIcon(d.name)}
+            <span class="grow"><b>{t(d.name)}</b>{d.detail && <><br /><small>{t(d.detail)}</small></>}<br />{rwf(d.price)}{d.open && d.stock !== null && d.stock > 0 && d.stock <= 10 && <small>, {t('{n} left', { n: d.stock })}</small>}</span>
+            {left(d) === 0 ? <small>{t('Sold out')}</small> : !serving ? null : qty === 0
+              ? <button type="button" class="round add" aria-label={`${t('Add')}: ${t(d.name)}`} onClick={() => change(d.id, 1)}>+</button>
+              : <span class="count"><button type="button" class="round" aria-label={`${t('One less')}: ${t(d.name)}`} onClick={() => change(d.id, -1)}>−</button><b aria-live="polite">{qty}</b><button type="button" class="round" aria-label={`${t('One more')}: ${t(d.name)}`} disabled={qty >= left(d)} onClick={() => change(d.id, 1)}>+</button></span>}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function Food() {
   const guest = useGuest();
   const { cart, here } = useStore();
@@ -223,15 +254,12 @@ export function Food() {
   const [open, setOpen] = useState(false);
   const [where, setWhere] = useState<string | null>(null);
   const dishes = guest?.dishes ?? [];
-  const left = (d: (typeof dishes)[number]) => (d.open ? d.stock ?? 50 : 0);
-  const lines = dishes.map((d) => ({ dish: d, qty: Math.min(cart[d.id] ?? 0, left(d)) })).filter((l) => l.qty > 0);
-  const total = lines.reduce((sum, l) => sum + l.qty * l.dish.price, 0);
-  const count = lines.reduce((sum, l) => sum + l.qty, 0);
-  const change = (id: string, by: number) => { buzz(); setCart({ ...store.cart, [id]: Math.max(0, (store.cart[id] ?? 0) + by) }); };
+  const { lines, total, count } = basketOf(dishes, cart);
+  const change = (id: string, by: number) => setCart({ ...store.cart, [id]: Math.max(0, (store.cart[id] ?? 0) + by) });
   const order = () => {
     const chosen = guest?.units.find((u) => u.id === where);
     if (chosen) setHere(chosen.name);
-    submitOrder(uuid(), { kind: 'food', placeId: where, total, lines: lines.map((l) => ({ dishId: l.dish.id, qty: l.qty })) });
+    submitOrder(uuid(), { kind: 'food', placeId: where, total, lines });
     setCart({});
   };
   return (
@@ -239,18 +267,7 @@ export function Food() {
       <Head title={t('Order food')} color="blue"><p>{here ? `${t('A volunteer brings it to you')}, ${here}` : t('We deliver to your tent, umbrella or room. Have its code ready, like T07.')}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
         {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
-        {dishes.map((d) => {
-          const qty = Math.min(cart[d.id] ?? 0, left(d));
-          return (
-            <div class="item" key={d.id}>
-              {dishIcon(d.name)}
-              <span class="grow"><b>{t(d.name)}</b>{d.detail && <><br /><small>{t(d.detail)}</small></>}<br />{rwf(d.price)}{d.open && d.stock !== null && d.stock > 0 && d.stock <= 10 && <small>, {t('{n} left', { n: d.stock })}</small>}</span>
-              {left(d) === 0 ? <small>{t('Sold out')}</small> : !serving ? null : qty === 0
-                ? <button type="button" class="round add" aria-label={`${t('Add')}: ${t(d.name)}`} onClick={() => change(d.id, 1)}>+</button>
-                : <span class="count"><button type="button" class="round" aria-label={`${t('One less')}: ${t(d.name)}`} onClick={() => change(d.id, -1)}>−</button><b aria-live="polite">{qty}</b><button type="button" class="round" aria-label={`${t('One more')}: ${t(d.name)}`} disabled={qty >= left(d)} onClick={() => change(d.id, 1)}>+</button></span>}
-            </div>
-          );
-        })}
+        <Dishes dishes={dishes} cart={cart} serving={serving} onChange={change} />
         {!guest && <Skeleton />}
         {guest && !dishes.length && <Empty icon="menu" title={t('The menu isn’t ready yet.')} text={t('Look again a little later.')} />}
       </main>

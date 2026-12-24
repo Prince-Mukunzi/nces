@@ -274,6 +274,8 @@ test('the team can add people without phones and order for them', async () => {
     expect((await call(helper, 'POST', '/orders', await tentOrder(helper, [0, 2], 10000, index))).status).toBe(200);
   }
   expect((await staffState(admin.token)).orders).toHaveLength(8);
+  expect((await staffState(usher.token)).orders).toHaveLength(8);
+  expect((await staffState(other.token)).orders).toHaveLength(0);
   expect((await call(admin.token, 'DELETE', `/staff/guests/${first}`)).body['code']).toBe('in_use');
   expect((await call(`${'q'.repeat(32)}.${first}`, 'GET', '/state')).status).toBe(401);
   expect((await call(`${(await member('care')).token}.${first}`, 'GET', '/state')).status).toBe(401);

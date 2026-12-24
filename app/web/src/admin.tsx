@@ -53,7 +53,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Orders')} about={t('{amount} approved so far', { amount: rwf(received(staff)) })}><Button kind="light" onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
+      <PageHead title={t('Payments')} about={<>{t('Money for places and food.')} <b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b></>}><Button kind="light" onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste MoMo messages')}</Button></PageHead>
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
       {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />

@@ -2,7 +2,7 @@
 
 ## English
 
-**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone you will use. You have two buttons: **Food** and **Bookings**. Open **Food** and tap **Turn on sound**.
+**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone you will use. You have two buttons: **Deliver food** and **Guests**. Open **Deliver food** and tap **Turn on sound**.
 
 **Deliver food**
 1. A new order rings. The oldest is at the top. It is marked **Late** after 15 minutes.
@@ -13,9 +13,9 @@
 
 Took one by mistake? Tap **I can't take it** before you collect the food.
 
-**Check a booking in.** Only tents, umbrellas and rooms are checked in. Open **Bookings**. Tap **Scan a pass**, or search their name. Then tap **Check in**, and **Leaving** when they go.
+**Check a booking in.** Only tents, umbrellas and rooms are checked in. Open **Guests**. Tap **Scan a pass**, or search their name. Then tap **Check in**, and **Leaving** when they go.
 
-**Someone has no phone.** Open **Bookings**, tap **Book for someone**, write their name and tap **Continue**. A yellow bar shows who you are helping. Tap **Done** when you finish, or the next order goes to the wrong person.
+**Someone has no phone.** Open **Guests**, tap **Book for someone**, and write their name. Tap what they need, choose it, and tap the yellow button. If they pay with MoMo, they dial the code on the screen; paste their message and tap **Send to the desk**. Tap **Next person** when you finish.
 
 **You don't see orders?** New ones show only during your shift.
 
@@ -29,7 +29,7 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni uzakoresha. Ubona utubuto tubiri: **Ibiryo** na **Ibyafashwe**. Fungura **Ibiryo**, ukande **Fungura ijwi**.
+**Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni uzakoresha. Ubona utubuto tubiri: **Gutanga ibiryo** na **Abashyitsi**. Fungura **Gutanga ibiryo**, ukande **Fungura ijwi**.
 
 **Gushyikiriza amafunguro**
 1. Komande nshya iravuga. Imaze igihe kinini iba iri hejuru. Yandikwaho **Byatinze** nyuma y'iminota 15.
@@ -40,9 +40,9 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 Wayifashe wibeshye? Kanda **Sinshobora kuyijyana** utarafata amafunguro.
 
-**Kwakira uwafashe umwanya.** Amahema, imitaka n'ibyumba ni byo byonyine bakirirwaho. Fungura **Ibyafashwe**. Kanda **Sikana ikarita**, cyangwa ushake izina. Hanyuma kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
+**Kwakira uwafashe umwanya.** Amahema, imitaka n'ibyumba ni byo byonyine bakirirwaho. Fungura **Abashyitsi**. Kanda **Sikana ikarita**, cyangwa ushake izina. Hanyuma kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
 
-**Udafite telefoni.** Fungura **Ibyafashwe**, ukande **Fatira undi muntu**, wandike izina rye, ukande **Komeza**. Umurongo w'umuhondo ukwereka uwo ufasha. Nurangiza kanda **Byarangiye**, naho ubundi komande ikurikira yajya ku wundi muntu.
+**Udafite telefoni.** Fungura **Abashyitsi**, ukande **Fatira undi muntu**, wandike izina rye. Kanda icyo akeneye, ugihitemo, hanyuma ukande akabuto k'umuhondo. Niba yishyura kuri MoMo, akanda kode iri kuri ekara; shyiramo ubutumwa yabonye ukande **Ohereza ku biro**. Nurangiza kanda **Undi ukurikira**.
 
 **Nta komande ubona?** Inshya zigaragara mu cyiciro cyawe gusa.
 

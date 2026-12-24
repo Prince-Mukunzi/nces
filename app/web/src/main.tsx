@@ -5,8 +5,8 @@ import { Care, Food, Home, Pass, Recover, SignedOut, SiteMap } from './guest.tsx
 import { Stay } from './stay.tsx';
 import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
-import { setHere, start, stopHelping, useStore } from './store.ts';
-import { Button, go, Offline, Skeleton } from './ui.tsx';
+import { setHere, start, useStore } from './store.ts';
+import { Offline, Skeleton } from './ui.tsx';
 
 const HelpPage = lazy(() => import('./help.tsx').then((m) => ({ default: m.HelpPage })));
 const Team = lazy(() => import('./team.tsx').catch(() => {
@@ -18,17 +18,11 @@ const Team = lazy(() => import('./team.tsx').catch(() => {
 }));
 
 function Guest({ page, arg }: { page: string; arg: string }) {
-  const { own, profile, signedOut } = useStore();
+  const { signedOut } = useStore();
   return (
     <div class="page">
       <Offline />
-      {own && (
-        <div class="row between card yellow" style="border-radius:0">
-          <b>{t('Helping {name}', { name: profile.name || t('someone else') })}</b>
-          <Button kind="light" class="small" onClick={() => { stopHelping(); go('#/team/guests'); }}>{t('Done')}</Button>
-        </div>
-      )}
-      {signedOut && !own && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
+      {signedOut && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
         : page === 'map' ? <SiteMap />
         : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'help' ? <Suspense fallback={<Skeleton />}><HelpPage /></Suspense> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>

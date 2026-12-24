@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isWholeMessage, readTxid } from '../../shared/momo.ts';
 import { orderRef, staysLabel } from '../../shared/time.ts';
-import type { Order } from '../../shared/types.ts';
+import type { EventInfo, Order } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
@@ -85,7 +85,7 @@ function Pay({ order }: { order: Order }) {
   if (!event) return null;
   const due = order.total - order.confirmed;
   const minutes = order.expiresAt ? Math.max(0, Math.ceil((new Date(order.expiresAt).getTime() - now()) / 60_000)) : null;
-  const dial = event.payDial.replace('{code}', event.payCode).replace('{amount}', String(due));
+  const dial = dialOf(event, due);
   const filled = event.payDial.includes('{amount}');
   const copy = async (what: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied(''); }
@@ -131,7 +131,9 @@ function Pay({ order }: { order: Order }) {
   );
 }
 
-function Proof({ order }: { order: Order }) {
+export const dialOf = (event: EventInfo, due: number) => event.payDial.replace('{code}', event.payCode).replace('{amount}', String(due));
+
+export function Proof({ order, token = store.profile.token, action = t('Send my proof'), onSent }: { order: Pick<Order, 'id'>; token?: string; action?: string; onSent?: () => void }) {
   const key = `proof:${order.id}`;
   const { offline } = useStore();
   const waiting = queued(key);
@@ -145,9 +147,10 @@ function Proof({ order }: { order: Order }) {
   const submit = () => {
     if (!txid) return setError(t('We can’t see a transaction ID. It’s the long number after TxId.'));
     if (!image && !whole) return setError(t('Paste the whole MoMo message, or add the screenshot too.'));
-    const saved = enqueue({ key, method: 'POST', path: '/proofs', token: store.profile.token, body: { id: uuid(), orderId: order.id, message: text.slice(0, 1500), image: whole ? null : image } });
+    const saved = enqueue({ key, method: 'POST', path: '/proofs', token, body: { id: uuid(), orderId: order.id, message: text.slice(0, 1500), image: whole ? null : image } });
     setError(saved ? '' : t('This phone is full, so keep this screen open until it sends.'));
     buzz();
+    onSent?.();
   };
   const picture = async (file: File | undefined) => {
     if (!file) return;
@@ -166,7 +169,7 @@ function Proof({ order }: { order: Order }) {
       <label class="btn light wide file">{image ? <img src={image} alt="" /> : <Icon name="picture" />}{t(image ? 'Screenshot added' : 'Add the screenshot')}
         <input type="file" accept="image/*" onChange={(e) => { void picture(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label></details>}
       {(error || failed) && <p class="error" role="alert">{error || t(failed?.message ?? '')}</p>}
-      <Button class="wide" disabled={!text.trim()} onClick={submit}>{t('Send my proof')}</Button>
+      <Button class="wide" disabled={!text.trim()} onClick={submit}>{action}</Button>
     </div>
   );
 }

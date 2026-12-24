@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { orderRef, shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts';
 import type { Stage, StaffOrder, StaffState } from '../../shared/types.ts';
+import { Book } from './book.tsx';
 import { CarePage } from './care.tsx';
 import { change, hush, toast } from './desk.ts';
 import { titleOf } from './guest.tsx';
@@ -55,7 +56,7 @@ export default function Team({ section, item, invite }: { section: string; item:
     <Shell staff={staff} current={current}>
       {stillUp(staff).map((m) => <Told key={m.id} message={m} />)}
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
-        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'care' ? <CarePage staff={staff} />
+        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'care' ? <CarePage staff={staff} /> : current === 'book' ? <Book staff={staff} who={item} />
         : current === 'help' ? <><PageHead title={t('Help')} about={t('Answers for every part of the app. Tap a question to open it.')} /><Suspense fallback={<Skeleton />}><Guide roles={staff.me.roles} /></Suspense></> : <Guests staff={staff} open={item} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
@@ -158,9 +159,9 @@ function Deliver({ staff }: { staff: StaffState }) {
   };
   return (
     <>
-      <PageHead title={t('Food')} about={staff.me.onDuty ? shift ? `${t('Shift')} ${shift}, ${shiftLabel(staff.event, shift, lang())}` : next ? `${t('Your next shift')}: ${shiftLabel(staff.event, next, lang())}` : t('The event hasn’t started yet.') : t('You’re off duty. New orders show during your shift.')}>
+      <PageHead title={t('Deliver food')} about={staff.me.onDuty ? shift ? `${t('Shift')} ${shift}, ${shiftLabel(staff.event, shift, lang())}` : next ? `${t('Your next shift')}: ${shiftLabel(staff.event, next, lang())}` : t('The event hasn’t started yet.') : t('You’re off duty. New orders show during your shift.')}>
         {!sound && <Button kind="light" class="small" onClick={() => { setSound(true); ring(); }}><Icon name="sound" />{t('Turn on sound')}</Button>}</PageHead>
-      <Filters label={t('Food')} value={show} onPick={setShow} options={[{ value: 'todo', label: t('To do'), count: food.length }, { value: 'done', label: t('Delivered'), count: done.length }]} />
+      <Filters label={t('Deliver food')} value={show} onPick={setShow} options={[{ value: 'todo', label: t('To do'), count: food.length }, { value: 'done', label: t('Delivered'), count: done.length }]} />
       {show === 'done' ? <DataView name="delivered" rows={done} id={(o) => o.id} empty={{ icon: 'deliver', title: t('Nothing delivered yet') }} columns={[
           { label: t('Place'), spot: 'main', cell: (o) => <b>{o.place}</b>, sort: (o) => o.place }, { label: t('Order'), spot: 'sub', cell: (o) => `${orderRef(o.number)}, ${titleOf(o)}`, sort: (o) => o.number },
           { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest }, { label: t('Volunteer'), spot: 'side', cell: (o) => o.usher, sort: (o) => o.usher },

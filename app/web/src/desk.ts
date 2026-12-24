@@ -29,12 +29,15 @@ export async function act(method: string, path: string, body?: unknown): Promise
   return reply.data;
 }
 
-type Options = { label: string; done?: string; undo?: () => void; also?: string };
+type Options = { label: string; done?: string; undo?: () => void; also?: string; as?: string };
 
-export async function change(method: 'POST' | 'PUT' | 'DELETE', path: string, body: object, { label, done, undo, also = '' }: Options): Promise<boolean> {
+/** The desk may use a guest's own requests with the staff secret and that guest's id. */
+export const helperToken = (guestId: string) => `${store.staffToken}.${guestId}`;
+
+export async function change(method: 'POST' | 'PUT' | 'DELETE', path: string, body: object, { label, done, undo, also = '', as }: Options): Promise<boolean> {
   const key = `staff:${path}:${also}`;
   buzz();
-  const stored = enqueue({ key, method, path: `/staff${path}`, token: '', body: { ...body }, staff: true, label });
+  const stored = enqueue({ key, method, body: { ...body }, label, ...(as ? { path, token: helperToken(as) } : { path: `/staff${path}`, token: '', staff: true }) });
   const result = await outcome(key);
   if (result === 'failed') {
     say(t(problem(key)?.message ?? ''), { bad: true });
