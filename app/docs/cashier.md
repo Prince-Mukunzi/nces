@@ -29,9 +29,9 @@
 
 **An order says Needs help.** The guest paid late and the place was taken. Only an admin can move it to another tent or room.
 
-**Walk-ins.** Open **Guests**, **Add a person**, then **Order or book for them**. Tap **Done** in the yellow bar when you finish. **Print their pass** gives them a paper one.
+**Walk-ins.** Open **Bookings**, **Book for someone**. Tap **Done** in the yellow bar when you finish. **Print their pass** gives them a paper one.
 
-**A guest lost their code.** Find them by name in **Guests**. Ask for something only they would know, such as the phone number they used, before you read the code out. The code opens their bookings.
+**A guest lost their code.** Find them by name in **Bookings**. Ask for something only they would know, such as the phone number they used, before you read the code out. The code opens their bookings.
 
 **Desk log.** Write down lost things and questions. Turn on **Returned** when someone collects an item.
 
@@ -68,9 +68,9 @@
 
 **Komande yanditseho Ikeneye ubufasha.** Uwishyuye yatinze, umwanya ufatwa n'undi. Umuyobozi ni we wenyine uyimurira ahandi.
 
-**Uje adafite telefoni.** Fungura **Abitabiriye**, **Ongeraho umuntu**, hanyuma **Mutumirize cyangwa umufatire umwanya**. Nurangiza kanda **Byarangiye**. **Capisha pasi ye** imuha iyo ku rupapuro.
+**Uje adafite telefoni.** Fungura **Ibyafashwe**, **Fatira undi muntu**. Nurangiza kanda **Byarangiye**. **Capisha pasi ye** imuha iyo ku rupapuro.
 
-**Uwataye kode.** Mushake ku izina muri **Abitabiriye**. Banza umubaze ikintu azi wenyine, nka nimero yakoresheje, mbere yo kumubwira kode. Iyo kode ifungura ibyo yafashe byose.
+**Uwataye kode.** Mushake ku izina muri **Ibyafashwe**. Banza umubaze ikintu azi wenyine, nka nimero yakoresheje, mbere yo kumubwira kode. Iyo kode ifungura ibyo yafashe byose.
 
 **Igitabo cy'ibiro.** Andika ibyatakaye n'ibibazo. Fungura **Byasubijwe** igihe nyirabyo abifashe.
 

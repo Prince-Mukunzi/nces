@@ -1,7 +1,4 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
-import { crowdOf } from '../shared/crowd.ts';
-import { shiftStart } from '../shared/time.ts';
-import type { EventInfo, Visit } from '../shared/types.ts';
 import { tx } from '../server/db.ts';
 import { expireHolds } from '../server/orders.ts';
 import { JPEG, app, call, guest, member, paid, pool, reset, sms, staffState, state, uuid } from './helpers.ts';
@@ -228,16 +225,14 @@ test('the whole MoMo message is enough proof, a bare number needs the screenshot
   expect((await order(token))?.status).toBe('checking');
 });
 
-test('registration is saved and every report runs', async () => {
+test('every report runs', async () => {
   const [admin, care] = [await member('admin'), await member('care')];
   const token = await guest();
-  expect((await call(token, 'PUT', '/registration', { church: 'Ntora', gender: 'female', ageGroup: 'youth', party: 'family', people: 4, emergency: '', shifts: [3, 1, 3], days: [1, 0, 1] })).status).toBe(200);
-  expect((await state(token)).me).toMatchObject({ registered: true, people: 4, shifts: [1, 3] });
   const tent = await tentOrder(token);
   await call(token, 'POST', '/orders', tent);
   await call(admin.token, 'POST', `/staff/orders/${tent.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
   await call(admin.token, 'PUT', `/staff/log/${uuid()}`, { kind: 'lost', item: 'Keys', detail: '', foundAt: 'T02', owner: '', returned: false });
-  for (const name of ['attendance', 'bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk']) {
+  for (const name of ['bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk']) {
     const reply = await call(admin.token, 'GET', `/staff/reports/${name}`);
     expect([name, reply.status]).toEqual([name, 200]);
   }
@@ -260,7 +255,7 @@ test('booked places cannot be removed and bookings follow a guest to a new phone
   expect((await state(token)).me).toBeNull();
 });
 
-const person = { name: 'No Phone', phone: '', church: 'Ntora', gender: 'male', ageGroup: 'adult', party: 'individual', people: 1, emergency: '', shifts: [], days: [0], arrived: true };
+const person = { name: 'No Phone', phone: '' };
 
 test('the team can add people without phones and order for them', async () => {
   const [usher, other, admin] = [await member('usher'), await member('usher'), await member('admin')];
@@ -269,7 +264,7 @@ test('the team can add people without phones and order for them', async () => {
   const first = ids[0] ?? '';
   expect((await call(usher.token, 'PUT', `/staff/guests/${first}`, person)).status).toBe(200);
   expect((await staffState(admin.token)).guests).toHaveLength(8);
-  expect((await staffState(admin.token)).guests[0]).toMatchObject({ phone: '', arrived: true, registered: true, addedBy: 'Staff usher' });
+  expect((await staffState(admin.token)).guests[0]).toMatchObject({ phone: '', addedBy: 'Staff usher' });
   expect((await call(other.token, 'PUT', `/staff/guests/${first}`, person)).status).toBe(403);
   expect((await call(usher.token, 'PUT', `/staff/guests/${uuid()}`, { ...person, phone: '07812' })).body['code']).toBe('phone');
 
@@ -286,7 +281,8 @@ test('the team can add people without phones and order for them', async () => {
 
 test('a volunteer helping someone does not see their phone number', async () => {
   const [usher, money] = [await member('usher'), await member('money')];
-  await guest('Private Person');
+  const token = await guest('Private Person');
+  await call(token, 'POST', '/orders', await tentOrder(token));
   const id = (await staffState(money.token)).guests[0]?.id ?? '';
   expect((await state(`${usher.token}.${id}`)).me?.phone).toBe('');
   expect((await state(`${money.token}.${id}`)).me?.phone).toMatch(/^\+250/);
@@ -344,56 +340,25 @@ test('putting a dish back on the menu does not undo stock sold meanwhile', async
   expect(await beef()).toMatchObject({ stock: 3, open: false });
 });
 
-test('visits count once, remember who left, and undo a wrong tap', async () => {
-  const [usher, pastor] = [await member('usher'), await member('care')];
-  const token = await guest('Coming Going');
-  await call(token, 'PUT', '/registration', { church: 'Ntora', gender: 'female', ageGroup: 'adult', party: 'family', people: 5, children: 3, emergency: '', shifts: [], days: [0] });
-  const id = (await staffState(usher.token)).guests[0]?.id;
-  const tap = (arrived: boolean, minutesAgo: number) => call(usher.token, 'POST', `/staff/guests/${id}/arrived`, { arrived, at: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
-  await tap(true, 120);
-  await tap(true, 100);
-  expect((await staffState(usher.token)).guests[0]).toMatchObject({ arrived: true, children: 3 });
-  expect((await staffState(usher.token)).guests[0]?.visits).toHaveLength(1);
-  await tap(false, 30);
-  expect((await staffState(usher.token)).guests[0]).toMatchObject({ arrived: false });
-  expect((await staffState(usher.token)).guests[0]?.visits[0]?.[1]).not.toBeNull();
-  await tap(true, 2);
-  await tap(false, 1);
-  expect((await staffState(usher.token)).guests[0]?.visits).toHaveLength(1);
-
-  const seen = await staffState(pastor.token);
-  expect(seen.guests).toEqual([]);
-  expect(seen.crowd).toMatchObject({ total: 5, here: 0 });
-  expect(seen.crowd.shifts[0]?.expected).toBe(5);
-  expect(seen.crew.map((c) => c.name).sort()).toEqual(['Staff care', 'Staff usher']);
+test('the team sees only people who booked, and checks their booking in', async () => {
+  const [usher, admin] = [await member('usher'), await member('admin')];
+  await guest('Only Looking');
+  const token = await guest('Booked Guest');
+  const body = await tentOrder(token);
+  await call(token, 'POST', '/orders', body);
+  await call(admin.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
+  const seen = async () => (await staffState(usher.token)).guests;
+  expect((await seen()).map((g) => g.name)).toEqual(['Booked Guest']);
+  expect((await call(usher.token, 'POST', `/staff/stays/${body.id}`, { stage: 'in' })).status).toBe(200);
+  expect((await seen())[0]?.stays[0]).toMatchObject({ stage: 'in' });
 });
 
-test('the story counts registrations first, then the people who came', async () => {
-  const [admin, usher] = [await member('admin'), await member('usher')];
-  const join = async (name: string, party: string, people: number, children: number, church: string) => {
-    const token = await guest(name);
-    await call(token, 'PUT', '/registration', { church, gender: 'female', ageGroup: 'adult', party, people, children, emergency: '', shifts: [], days: [] });
-    return (await state(token)).me?.code;
-  };
-  const codes = [await join('Family One', 'family', 6, 4, 'ADEPR Ntora Church'), await join('Family Two', 'family', 3, 9, 'adepr  ntora church'), await join('Alone', 'individual', 1, 0, 'Visitor')];
-  expect((await call(usher.token, 'GET', '/staff/story')).status).toBe(403);
-  const before = (await call(admin.token, 'GET', '/staff/story')).body;
-  expect(before).toMatchObject({ basis: 'registered', people: 10, parties: 3, alone: 1, families: { count: 2, people: 9 }, children: 7, visitors: 1, hours: 0, churches: [{ name: 'ADEPR Ntora Church', people: 9 }] });
-
-  await pool.query(`update event set first_day = (now() at time zone 'Africa/Kigali')::date - 1`);
-  await pool.query(`insert into visits (guest_id, came_at) select id, now() from guests where code = $1`, [codes[0]]);
-  const after = (await call(admin.token, 'GET', '/staff/story')).body;
-  expect(after).toMatchObject({ basis: 'came', people: 6, families: { count: 1, people: 6 }, children: 4, visitors: 0, hours: 36 });
-});
-
-test('people who never checked out stop counting once their own shifts end', () => {
-  const event = { firstDay: '2026-12-30', dayStarts: '05:00', days: 2, shifts: 8, shiftHours: 6 } as EventInfo;
-  const at = (hours: number) => new Date(shiftStart(event, 1) + hours * 3_600_000);
-  const one = (people: number, shifts: number[], visits: Visit[]) => ({ people, shifts, days: [], visits, registered: true });
-  const guests = [one(5, [1], [[at(1).toISOString(), null]]), one(3, [1, 2], [[at(1).toISOString(), null]]), one(2, [1, 2], [[at(1).toISOString(), at(5).toISOString()]]), one(7, [4], [[at(7).toISOString(), null]])];
-  const crowd = crowdOf(event, guests, at(8).getTime());
-  expect(crowd.here).toBe(10);
-  expect(crowd.shifts.slice(0, 3)).toEqual([{ expected: 10, came: 10 }, { expected: 5, came: 10 }, { expected: 0, came: 0 }]);
+test('a phone still on the old version can send its queued registration and arrival', async () => {
+  const usher = await member('usher');
+  const token = await guest('Old Phone');
+  expect((await call(token, 'PUT', '/registration', { church: 'Ntora', people: 4 })).status).toBe(200);
+  expect((await call(usher.token, 'POST', `/staff/guests/${uuid()}/arrived`, { arrived: true })).status).toBe(200);
+  expect((await state(token)).me).toEqual({ name: 'Old Phone', phone: expect.any(String), code: expect.any(String) });
 });
 
 test('fake proofs cannot hold every tent', async () => {

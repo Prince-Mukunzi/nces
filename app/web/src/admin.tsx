@@ -14,12 +14,11 @@ import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
 import { send, store, uuid } from './store.ts';
-import { Story } from './story.tsx';
 import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, TimePick, when } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const REPORTS: [string, string][] = [['attendance', 'Registration and attendance'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care'], ['desk', 'Enquiries and lost and found']];
+const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care'], ['desk', 'Enquiries and lost and found']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
@@ -30,8 +29,7 @@ export default function Admin({ section, item, staff }: { section: string; item:
   if (section === 'people') return <People staff={staff} />;
   if (section === 'reports') return <Reports key={item} item={item} />;
   if (section === 'activity') return <ActivityPage />;
-  if (section === 'event') return <EventPage staff={staff} />;
-  return <Story staff={staff} />;
+  return <EventPage staff={staff} />;
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
@@ -281,7 +279,7 @@ function ReportTable({ table, name }: { table: Report; name: string }) {
     {chosen && <Sheet title={String(shown(chosen.cells[main]) || table.title)} onClose={() => setChosen(null)}><dl class="facts">{table.columns.map((label, n) => n !== main && chosen.cells[n] !== '' && <Fragment key={label}><dt>{label}</dt><dd>{shown(chosen.cells[n])}</dd></Fragment>)}</dl></Sheet>}</>;
 }
 
-const REPORT_ICONS: Record<string, IconName> = { attendance: 'guests', bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'deliver', care: 'care', desk: 'log' };
+const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'deliver', care: 'care', desk: 'log' };
 
 function Reports({ item }: { item: string }) {
   const [tables, setTables] = useState<Report[] | null>(null);
@@ -330,9 +328,9 @@ function EventPage({ staff }: { staff: StaffState }) {
       <PageHead title={t('Event')} about={t('Name, dates, MoMo code and what guests can use')} />
       <div class="grid">{text('Name', 'name')}{text('Theme', 'motto')}{text('Church and service', 'church', 'A comma starts a second line on the home screen.')}<Field label={t('First day')} type="date" value={e.firstDay} onValue={(firstDay) => set({ firstDay })} />{number('Days', 'days')}{number('Nights for rooms', 'nights')}</div>
       <h2>{t('Times')}</h2><div class="grid">{clock('Day starts', 'dayStarts')}{clock('Afternoon starts', 'midday')}{clock('Day ends', 'dayEnds')}{number('Minutes to pay', 'holdMinutes')}</div>
-      <h2>{t('Shifts')}</h2><p class="muted">{t('The same shifts are used for prayer and for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
+      <h2>{t('Shifts')}</h2><p class="muted">{t('Shifts are for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
       {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
-      {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && (staff.team.some((m) => m.shifts.length) || staff.guests.some((g) => g.shifts.length)) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
+      {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && staff.team.some((m) => m.shifts.length) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent or umbrella', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>

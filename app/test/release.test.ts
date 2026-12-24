@@ -10,7 +10,7 @@ const look = (token: string, tag?: string, path = '/api/state', on = app) =>
 const tagOf = (reply: Awaited<ReturnType<typeof look>>) => String(reply.headers['etag']);
 const place = async (token: string) => (await state(token)).units.find((u) => u.name === 'T07')?.id;
 const tent = async (token: string) => ({ id: uuid(), kind: 'tent', stays: [{ unitId: (await state(token)).units.find((u) => u.kind === 'tent')?.id, slots: [0, 2] }], total: 10000 });
-const details = { church: '', gender: '', ageGroup: '', party: 'individual', people: 1, children: 0, shifts: [], days: [] };
+const book = async (token: string) => call(token, 'POST', '/orders', await tent(token));
 
 test('a phone that is up to date gets an empty answer, and a full one after any change', async () => {
   const [admin, token] = [await member('admin'), await guest()];
@@ -59,6 +59,7 @@ test('an unpaid booking is let go when anyone looks, without a background timer'
 test('only pastors get what a guest wrote to them', async () => {
   const token = await guest('Private Person');
   await call(token, 'POST', '/care', { id: uuid(), topic: 'family', wanted: null, note: 'secret note', placeId: await place(token) });
+  await book(token);
   const [money, pastor] = [await member('money'), await member('care')];
   const id = (await staffState(money.token)).guests[0]?.id ?? '';
   for (const role of ['usher', 'money', 'admin'] as const) {
@@ -70,9 +71,9 @@ test('only pastors get what a guest wrote to them', async () => {
   expect((await staffState(pastor.token)).care[0]).toMatchObject({ note: 'secret note', topic: 'family' });
 });
 
-test('a volunteer cannot change the phone number of someone who registered alone', async () => {
+test('a volunteer cannot change the phone number of someone who booked alone', async () => {
   const [usher, money] = [await member('usher'), await member('money')];
-  await guest('Private Person');
+  await book(await guest('Private Person'));
   const before = (await staffState(money.token)).guests[0];
   const helping = (who: string) => `${who}.${before?.id}`;
   const body = { id: uuid(), name: 'Private Person', phone: '0789999999' };
@@ -81,14 +82,12 @@ test('a volunteer cannot change the phone number of someone who registered alone
   expect((await call(helping(money.token), 'PUT', '/me', body)).status).toBe(200);
 });
 
-test('details hidden from a volunteer survive when they save', async () => {
+test('a phone hidden from a volunteer survives when they save', async () => {
   const [usher, money] = [await member('usher'), await member('money')];
   const id = uuid();
-  const added = { ...details, name: 'No Phone', phone: '0781111111', emergency: 'Mama 0782222222', arrived: false };
-  await call(usher.token, 'PUT', `/staff/guests/${id}`, added);
-  await call(usher.token, 'PUT', `/staff/guests/${id}`, { ...added, name: 'New Name', phone: '', emergency: '' });
-  await call(`${usher.token}.${id}`, 'PUT', '/registration', { ...details, emergency: '' });
-  expect((await staffState(money.token)).guests[0]).toMatchObject({ name: 'New Name', phone: '+250781111111', emergency: 'Mama 0782222222' });
+  await call(usher.token, 'PUT', `/staff/guests/${id}`, { name: 'No Phone', phone: '0781111111' });
+  await call(usher.token, 'PUT', `/staff/guests/${id}`, { name: 'New Name', phone: '' });
+  expect((await staffState(money.token)).guests[0]).toMatchObject({ name: 'New Name', phone: '+250781111111' });
 });
 
 test('guessing a guest’s code is stopped, even across copies of the app', async () => {

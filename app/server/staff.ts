@@ -2,19 +2,17 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { cleanPhone, readReceipts } from '../shared/momo.ts';
-import { crowdOf } from '../shared/crowd.ts';
 import { bookingLabel, shiftNow, shiftStart } from '../shared/time.ts';
 import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffReceipt, StaffRefund, StaffState, TeamMember } from '../shared/types.ts';
 import { Fail, hash, hashPin, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
 import { one, rows, tx, type Db } from './db.ts';
 import { limit } from './limit.ts';
 import { answer, remember, REVISION, same, seen, type Live, type Revision } from './live.ts';
-import { addGuest, phoneOrNone, registrationInput, saveRegistration, setHere } from './guests.ts';
+import { addGuest, phoneOrNone } from './guests.ts';
 import { cancelOrder, confirmPayment, deleteOrder, expireHolds, giveBack, matchReceipt, moveStay, recordPayment, rejectPayment, undoPayment } from './orders.ts';
 import { CARE_COLUMNS, readCareStats, readEvent, readOrders } from './read.ts';
 import { CLEARABLE, clearData, readActivity } from './records.ts';
 import { report, REPORTS } from './report.ts';
-import { story } from './story.ts';
 
 const id = z.uuid();
 const name = z.string().trim().min(1).max(60);
@@ -38,11 +36,6 @@ const eventInput = z.object({
 
 const FEW_REQUESTS = 5;
 const DAY = 86_400_000;
-const momentInput = z.iso.datetime().optional().transform((at) => {
-  const told = at ? new Date(at).getTime() : Date.now();
-  return new Date(told > Date.now() || told < Date.now() - 7 * DAY ? Date.now() : told);
-});
-
 // A request for one pastor by name stays with them, unless they have left the team.
 const MAY_TAKE = '(w.id is null or w.id = $1 or not w.active or w.gone)';
 
@@ -104,9 +97,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   const volunteerGuests = remember<GuestRow[]>();
 
   const readGuests = (phones: boolean) =>
-    rows<GuestRow>(pool, `select id, name, case when $1 then phone else '' end as phone, case when $1 then emergency else '' end as emergency, code, church, gender, age_group as "ageGroup", party, people, children, shifts, days,
-        (select coalesce(json_agg(json_build_array(v.came_at, v.left_at) order by v.came_at), '[]') from visits v where v.guest_id = guests.id) as visits,
-        exists (select 1 from visits v where v.guest_id = guests.id and v.left_at is null) as arrived, registered_at is not null as registered, created_at as "createdAt", coalesce((select s.name from staff s where s.id = added_by), '') as "addedBy" from guests order by name, id`, [phones]);
+    rows<GuestRow>(pool, `select id, name, case when $1 then phone else '' end as phone, code, created_at as "createdAt", coalesce((select s.name from staff s where s.id = added_by), '') as "addedBy"
+      from guests where added_by is not null or exists (select 1 from orders o where o.guest_id = guests.id) order by name, id`, [phones]);
 
   async function readOffice() {
     const [payments, receipts, refunds] = await Promise.all([
@@ -177,7 +169,6 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       log: desk.map(({ staffId, ...entry }) => ({ ...entry, mine: staffId === me.id })),
       careStats: stats && !can('care') && stats.asked < FEW_REQUESTS ? { ...stats, topics: [] } : stats,
       inviteText: invite?.text ?? '',
-      crowd: crowdOf(event, guests, Date.now()),
       guests: !can('admin', 'money', 'usher') ? [] : guests.map((g) => ({ ...g, stays: stays.get(g.id) ?? [] })),
       payments: payments.map((p) => ({ ...p, what: whatOf(byId.get(p.orderId), p.kind) })),
       careWaiting: waiting?.n ?? 0,
@@ -195,7 +186,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.put<Params>('/api/staff/guests/:id', async (request) => {
     const me = await staff(request, 'usher', 'money', 'admin');
     const guest = id.parse(request.params.id);
-    const body = registrationInput.extend({ name: name.min(2), phone: z.string().max(25), arrived: z.boolean(), at: momentInput }).parse(request.body);
+    const body = z.object({ name: name.min(2), phone: z.string().max(25) }).parse(request.body);
     const phone = phoneOrNone(body.phone);
     const office = me.roles.includes('admin') || me.roles.includes('money');
     const before = await one<{ added_by: string | null }>(pool, 'select added_by from guests where id = $1', [guest]);
@@ -203,8 +194,6 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     await tx(pool, async (db) => {
       if (!before) await addGuest(db, { id: guest, name: body.name, phone, addedBy: me.id });
       await db.query(`update guests set name = $2, phone = case when $3 = '' and not $4::boolean then phone else $3 end where id = $1`, [guest, body.name, phone, office]);
-      await setHere(db, guest, body.arrived, body.at);
-      await saveRegistration(db, guest, body, office);
       await log(db, me, before ? 'guest_changed' : 'guest_added', { guest });
     });
     return { ok: true };
@@ -228,13 +217,9 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
+  // Phones still on the old version may have a queued arrival; accept it so it does not show as an error.
   app.post<Params>('/api/staff/guests/:id/arrived', async (request) => {
-    const me = await staff(request, 'usher', 'money', 'admin');
-    const { arrived, at } = z.object({ arrived: z.boolean(), at: momentInput }).parse(request.body);
-    await tx(pool, async (db) => {
-      await setHere(db, id.parse(request.params.id), arrived, at);
-      await log(db, me, 'arrived', { guest: request.params.id, arrived });
-    });
+    await staff(request, 'usher', 'money', 'admin');
     return { ok: true };
   });
 
@@ -243,9 +228,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const { stage } = z.object({ stage: z.enum(['new', 'in', 'out']) }).parse(request.body);
     const orderId = id.parse(request.params.id);
     await tx(pool, async (db) => {
-      const order = await one<{ guest_id: string }>(db, `update orders set stage = $2, updated_at = now() where id = $1 and kind <> 'food' and status = 'paid' returning guest_id`, [orderId, stage]);
+      const order = await one(db, `update orders set stage = $2, updated_at = now() where id = $1 and kind <> 'food' and status = 'paid' returning id`, [orderId, stage]);
       if (!order) throw new Fail(409, 'missing', 'That booking is not paid or no longer active.');
-      if (stage === 'in') await setHere(db, order.guest_id, true, new Date());
       await log(db, me, 'stay', { order: orderId, stage });
     });
     return { ok: true };
@@ -341,11 +325,6 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       await log(db, me, 'cleared', { what });
       return cleared;
     });
-  });
-
-  app.get('/api/staff/story', async (request) => {
-    await staff(request, 'admin');
-    return story(pool, Date.now());
   });
 
   app.get<{ Params: { name: string } }>('/api/staff/reports/:name', async (request) => {

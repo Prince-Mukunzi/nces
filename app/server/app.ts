@@ -6,11 +6,11 @@ import Fastify, { type FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
 import { cleanPhone, isWholeMessage, readTxid } from '../shared/momo.ts';
-import { phaseOf } from '../shared/time.ts';
+import { bookingLabel, phaseOf, type Lang } from '../shared/time.ts';
 import type { GuestState, Me, Message, StaffOrder } from '../shared/types.ts';
 import { Fail, helperOf, limiter, newCode, readJpeg, secretOf } from './auth.ts';
 import { codeOf, one, tx, type Db } from './db.ts';
-import { phoneOrNone, registrationInput, saveRegistration } from './guests.ts';
+import { phoneOrNone } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
 import { cancelOrder, createOrder, duringEvent, submitProof } from './orders.ts';
@@ -105,8 +105,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
 
   type Found = Revision & { me: Me & { id: string } | null };
   const findMe = (secret: string | null, helping: string | null) => one<Found>(pool, `select ${REVISION}, to_json(g) as me from revision r left join lateral (
-      select id, name, phone, code, church, gender, age_group as "ageGroup", party, people, emergency, shifts, days,
-        arrived_at is not null as arrived, children, registered_at is not null as registered from guests where token_hash = $1 or id = $2) g on true`, [secret, helping]);
+      select id, name, phone, code from guests where token_hash = $1 or id = $2) g on true`, [secret, helping]);
 
   app.get('/api/state', async (request, reply) => {
     const secret = secretOf(request);
@@ -121,7 +120,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const guest = found.me;
     const version = guest ? `guest:${found.everything}:${guest.id}:${helping?.seesPhones ?? 'self'}` : `anyone:${found.shared}`;
     if (seen(request, version)) return same(reply);
-    if (guest && helping && !helping.seesPhones) Object.assign(guest, { phone: '', emergency: '' });
+    if (guest && helping && !helping.seesPhones) Object.assign(guest, { phone: '' });
     const [shared, orders, care] = await Promise.all([
       live.shared(found),
       guest ? readOrders(pool, 'o.guest_id = $1', [guest.id]) : [],
@@ -135,10 +134,11 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     return answer(request, reply, version, state);
   });
 
-  const holderOf = async (guest: string): Promise<Holder> => {
-    const holder = await one<Holder>(pool, 'select name, code, days from guests where id = $1', [guest]);
+  const holderOf = async (guest: string, lang: Lang): Promise<Holder> => {
+    const holder = await one<Omit<Holder, 'booked'>>(pool, 'select name, code from guests where id = $1', [guest]);
     if (!holder) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
-    return holder;
+    const [event, orders] = await Promise.all([readEvent(pool), readOrders(pool, `o.guest_id = $1 and o.status = 'paid' and o.kind <> 'food' and o.stage <> 'out'`, [guest])]);
+    return { ...holder, booked: orders.map((o) => bookingLabel(event, o, lang)).join('. ') };
   };
 
   app.post('/api/wallet/:kind', async (request) => {
@@ -146,7 +146,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const { kind } = z.object({ kind: z.enum(['apple', 'google']) }).parse(request.params);
     const { lang } = z.object({ lang: z.enum(['en', 'rw']) }).parse(request.body);
     if (kind === 'apple' && wallets.apple) return { url: `/api/wallet/apple/${makeTicket(wallets.apple.key, guest, lang)}/pass.pkpass` };
-    if (kind === 'google' && wallets.google) return { url: googleLink(wallets.google, await readEvent(pool), await holderOf(guest), lang, options.publicUrl) };
+    if (kind === 'google' && wallets.google) return { url: googleLink(wallets.google, await readEvent(pool), await holderOf(guest, lang), lang, options.publicUrl) };
     throw new Fail(404, 'no_wallet', 'That did not go through. Try again.');
   });
 
@@ -154,7 +154,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const { ticket: given } = z.object({ ticket: z.string().max(300) }).parse(request.params);
     const ticket = wallets.apple && readTicket(wallets.apple.key, given);
     if (!ticket || !wallets.apple) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
-    const pass = await applePass(wallets.apple, await readEvent(pool), await holderOf(ticket.guestId), ticket.lang);
+    const pass = await applePass(wallets.apple, await readEvent(pool), await holderOf(ticket.guestId, ticket.lang), ticket.lang);
     return reply.type('application/vnd.apple.pkpass').header('content-disposition', 'attachment; filename="pass.pkpass"').send(pass);
   });
 
@@ -188,12 +188,8 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     throw new Fail(409, 'retry', 'That did not go through. Try again.');
   });
 
-  app.put('/api/registration', async (request) => {
-    const body = registrationInput.parse(request.body);
-    const helping = await helped(pool, request);
-    await saveRegistration(pool, helping?.guestId ?? await ownId(pool, request), body, helping?.seesPhones);
-    return { ok: true };
-  });
+  // Phones still on the old version may have a queued registration; accept it so it does not show as an error.
+  app.put('/api/registration', async () => ({ ok: true }));
 
   app.get('/api/map', async (_request, reply) => {
     const found = await one<{ map: Buffer | null }>(pool, 'select map from event');
@@ -253,7 +249,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const body = careInput.parse(request.body);
     await tx(pool, async (db) => {
       const guest = await guestId(db, request);
-      // Without a place it was asked while registering, which is open before the event too.
+      // Without a place it was asked before the event: the pastor calls.
       const event = await readEvent(db);
       if (body.placeId || phaseOf(event, Date.now()) === 'after') duringEvent(event);
       const open = await one<{ n: number }>(db, `select count(*)::int as n from care where guest_id = $1 and status in ('new', 'assigned') and id <> $2`, [guest, body.id]);

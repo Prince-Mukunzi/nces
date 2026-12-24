@@ -1,8 +1,7 @@
 import { useState } from 'preact/hooks';
-import { crowdOf, headcount } from '../../shared/crowd.ts';
-import { comesTo, overlaps, shiftNow, shiftStart } from '../../shared/time.ts';
-import type { EventInfo, Message, Role, StaffGuest, StaffState, Unit } from '../../shared/types.ts';
-import { dayOfShift, hoursOf, num, partOf, Ring, ShiftChart } from './charts.tsx';
+import { overlaps, shiftNow, shiftStart } from '../../shared/time.ts';
+import type { EventInfo, Message, Role, StaffState, Unit } from '../../shared/types.ts';
+import { dayOfShift, hoursOf, partOf } from './charts.tsx';
 import { change } from './desk.ts';
 import { t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
@@ -19,29 +18,18 @@ const inTime = (ms: number) => (ms >= 2 * DAY ? t('in {n} days', { n: Math.floor
 const has = (staff: StaffState, ...roles: Role[]) => roles.some((role) => staff.me.roles.includes(role));
 const plural = (n: number, one: string, many: string) => (n === 1 ? t(one) : t(many, { n }));
 
-export function shape(guests: StaffGuest[]): string {
-  const of = (party: StaffGuest['party']) => guests.filter((g) => g.party === party).length;
-  const parts = [[of('family'), '1 family', '{n} families'], [of('group'), '1 small group', '{n} small groups'], [of('individual'), '1 person on their own', '{n} people on their own']] as const;
-  return parts.filter(([n]) => n > 0).map(([n, one, many]) => plural(n, one, many)).join(', ');
-}
-
-function Hero({ staff, crowd, shift, mine }: { staff: StaffState; crowd: ReturnType<typeof crowdOf>; shift: number | null; mine: boolean }) {
+function Hero({ staff, shift, mine }: { staff: StaffState; shift: number | null; mine: boolean }) {
   const { event, me } = staff;
   const time = now();
-  const guests = staff.guests.filter((g) => g.registered);
   const own = mine && me.shifts.length > 0;
   const next = own ? me.shifts.find((n) => shiftStart(event, n + 1) > time) ?? null : shift ?? (time < shiftStart(event, 1) ? 1 : null);
   const onNow = next !== null && next === shift;
   const crew = next === null ? [] : staff.crew.filter((c) => c.name !== me.name && c.shifts.includes(next));
 
   if (next === null) {
-    const done = time >= shiftStart(event, event.shifts + 1);
-    return <section class="now"><div class="now-text"><span class="eyebrow">{t(done ? 'The event has ended.' : 'Your shifts are done')}</span><h2>{t('Thank you for serving')}</h2>
-      {has(staff, 'admin') && done && <a class="btn light" href="#/team/story"><Icon name="story" />{t('See our story')}</a>}</div>
-      <Ring value={1} max={1} big={num(headcount(staff.guests.filter((g) => g.visits.length > 0)) || crowd.total)} small={t('people')} /></section>;
+    return <section class="now"><div class="now-text"><span class="eyebrow">{t(time >= shiftStart(event, event.shifts + 1) ? 'The event has ended.' : 'Your shifts are done')}</span><h2>{t('Thank you for serving')}</h2></div></section>;
   }
   const part = partOf(event, next);
-  const expected = crowd.shifts[next - 1]?.expected ?? 0;
   const from = shiftStart(event, next);
   const gone = Math.min(1, Math.max(0, (time - from) / (event.shiftHours * HOUR)));
   const before = !own && time < shiftStart(event, 1);
@@ -52,12 +40,9 @@ function Hero({ staff, crowd, shift, mine }: { staff: StaffState; crowd: ReturnT
         <h2><Icon name={part.icon} size={34} />{before && !mine ? dayOfShift(event, 1) : `${dayOfShift(event, next)}, ${part.name}`}</h2>
         <p>{hoursOf(event, next)}</p>
         {onNow && <i class="now-bar" role="img" aria-label={t('{n}% of this shift is done', { n: Math.round(gone * 100) })}><u style={`width:${gone * 100}%`} /></i>}
-        {before && guests.length > 0 && <p><b>{shape(guests)}</b></p>}
         {own && <p>{crew.length ? `${t('With you')}: ${crew.map((c) => c.name).join(', ')}` : t('Nobody else is on this shift yet.')}</p>}
         {mine && !own && <p>{t('You can help in any shift.')}</p>}
       </div>
-      {onNow ? <Ring value={crowd.here} max={expected} big={num(crowd.here)} small={expected ? t('here of {n} expected', { n: num(expected) }) : t('people here')} />
-        : <Ring value={0} max={1} big={num(before ? crowd.total : expected)} small={t(before ? 'signed up' : 'people expected')} />}
     </section>
   );
 }
@@ -65,12 +50,12 @@ function Hero({ staff, crowd, shift, mine }: { staff: StaffState; crowd: ReturnT
 function TakeOrder({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
-  const found = staff.guests.filter((g) => !needle || `${g.name} ${g.code} ${g.phone}`.toLowerCase().includes(needle)).sort((a, b) => Number(b.arrived) - Number(a.arrived));
+  const found = staff.guests.filter((g) => !needle || `${g.name} ${g.code} ${g.phone}`.toLowerCase().includes(needle));
   return (
     <Sheet title={t('Who is it for?')} onClose={onClose}>
       <SearchBox label={t('Find by name or code')} value={find} onValue={setFind} />
       <div class="stack">{found.slice(0, 8).map((g) => <button type="button" class="room" key={g.id} onClick={() => { helpGuest(g); go('#/'); }}><span class="grow"><b>{g.name}</b><br /><small>{g.code}</small></span><Icon name="next" /></button>)}</div>
-      {!found.length && <p>{t(needle ? 'Nothing matches.' : 'Nobody has registered yet')}</p>}
+      {!found.length && <p>{t(needle ? 'Nothing matches.' : 'Nobody has booked yet')}</p>}
       <a class="btn light" href="#/team/guests/add"><Icon name="addPerson" />{t('Someone new')}</a>
     </Sheet>
   );
@@ -120,19 +105,6 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
 }
 const codeOnly = (kind: Unit['kind']) => kind !== 'hall' && kind !== 'desk';
 
-function Inside({ staff, here }: { staff: StaffState; here: number }) {
-  const list = staff.guests;
-  const came = headcount(list.filter((g) => g.visits.length > 0));
-  const left = headcount(list.filter((g) => g.visits.length > 0 && !g.arrived));
-  const children = list.filter((g) => g.arrived).reduce((n, g) => n + (g.party === 'individual' ? Number(g.ageGroup === 'child') : g.children), 0);
-  const seesGuests = has(staff, 'usher', 'money', 'admin');
-  const content = <>
-    <span class="inside-n"><Icon name="guests" size={34} /><b>{num(here)}</b></span>
-    <span class="grow"><b>{t(here === 1 ? 'person in the compound now' : 'people in the compound now')}</b>
-      {seesGuests && <><br /><small>{[t('{n} came', { n: num(came) }), t('{n} left', { n: num(left) }), ...(children ? [plural(children, '1 child here', '{n} children here')] : [])].join(', ')}</small></>}</span></>;
-  return seesGuests ? <a class="inside" href="#/team/guests/here">{content}<Icon name="next" /></a> : <div class="inside">{content}</div>;
-}
-
 type Action = { icon: IconName; label: string; to: string | (() => void); show: boolean };
 
 function Actions({ staff }: { staff: StaffState }) {
@@ -140,9 +112,8 @@ function Actions({ staff }: { staff: StaffState }) {
   const door = has(staff, 'usher', 'money', 'admin');
   const scan = canScan();
   const actions: Action[] = [
-    { icon: scan ? 'signs' : 'search', label: t(scan ? 'Scan a pass' : 'Check someone in'), to: scan ? '#/team/guests/scan' : '#/team/guests', show: door },
-    { icon: 'orders', label: t('Take an order'), to: () => setOpen('order'), show: door },
-    { icon: 'addPerson', label: t('Add a person'), to: '#/team/guests/add', show: door },
+    { icon: scan ? 'signs' : 'search', label: t(scan ? 'Scan a pass' : 'Find a booking'), to: scan ? '#/team/guests/scan' : '#/team/guests', show: door },
+    { icon: 'addPerson', label: t('Book or order for someone'), to: () => setOpen('order'), show: door },
     { icon: 'deliver', label: t('Deliver food'), to: '#/team/deliver', show: has(staff, 'usher') },
     { icon: 'payments', label: t('Check payments'), to: '#/team/payments', show: has(staff, 'money', 'admin') },
     { icon: 'care', label: t('See who needs a pastor'), to: '#/team/care', show: has(staff, 'care', 'admin') },
@@ -185,51 +156,6 @@ function Waiting({ staff }: { staff: StaffState }) {
       {due.map(([n, one, many, to, icon]) => <a key={one} class="task" href={`#/team/${to}`}><Icon name={icon} /><span class="grow">{plural(n, one, many)}</span><Icon name="next" /></a>)}
       {firstEmpty && <a class="task" href="#/team/people"><Icon name="people" /><span class="grow">{empty.length === 1 ? t('No volunteer on {day}, {part}', { day: dayOfShift(event, firstEmpty), part: partOf(event, firstEmpty).name }) : t('{n} shifts have no volunteer', { n: empty.length })}</span><Icon name="next" /></a>}
     </div></section>
-  );
-}
-
-function Coming({ staff, crowd, shift }: { staff: StaffState; crowd: ReturnType<typeof crowdOf>; shift: number | null }) {
-  const { event, me } = staff;
-  const mine = me.shifts;
-  const busiest = crowd.shifts.reduce((best, s, i) => (s.expected > (crowd.shifts[best - 1]?.expected ?? 0) ? i + 1 : best), 1);
-  const [picked, setPicked] = useState<number | null>(null);
-  const chosen = picked ?? shift ?? mine.find((n) => shiftStart(event, n + 1) > now()) ?? busiest;
-  const one = crowd.shifts[chosen - 1] ?? { expected: 0, came: 0 };
-  const started = shiftStart(event, chosen) <= now();
-  const guests = staff.guests.filter((g) => g.registered && comesTo(event, g, chosen));
-  const unsure = headcount(staff.guests.filter((g) => g.registered && !g.days.length && !g.shifts.length));
-  const crew = staff.crew.filter((c) => c.shifts.includes(chosen));
-  const anytime = staff.crew.filter((c) => !c.shifts.length && c.roles.includes('usher')).length;
-  const part = partOf(event, chosen);
-  const anyone = crowd.shifts.some((s) => s.expected || s.came);
-  return (
-    <section class="panel coming">
-      <div class="row between wrap"><h2>{t('When people are coming')}</h2>{crowd.shifts.some((s) => s.came > 0) && <span class="key"><span><i />{t('Expected')}</span><span><i class="in" />{t('Came')}</span></span>}</div>
-      {anyone ? <><ShiftChart event={event} shifts={crowd.shifts} current={shift} mine={mine} selected={chosen} onPick={setPicked} />
-        <div class="chosen" aria-live="polite">
-          <Glyph name={part.icon} /><div class="grow"><b>{dayOfShift(event, chosen)}, {part.name}</b><small>{hoursOf(event, chosen)}</small></div>
-          <p><b>{plural(one.expected, '1 person expected', '{n} people expected')}</b>{started && <>, {t('{n} came', { n: one.came })}</>}{guests.length > 0 && <><br /><small>{shape(guests)}</small></>}</p>
-          <p><b>{crew.length ? crew.map((c) => c.name).join(', ') : t(anytime ? 'Anyone can help' : 'Nobody is serving yet')}</b>{crew.length > 0 && <><br /><small>{t('Serving in this shift')}</small></>}</p>
-        </div></>
-        : <Empty icon="guests" title={t(staff.guests.some((g) => g.registered) ? 'Nobody has chosen a time yet' : 'Nobody has registered yet')} text={t('This chart fills in as people say when they’re coming.')} />}
-      {unsure > 0 && <p class="muted">{plural(unsure, '1 more person isn’t sure when they’ll come.', '{n} more people aren’t sure when they’ll come.')}</p>}
-    </section>
-  );
-}
-
-function Who({ staff }: { staff: StaffState }) {
-  const guests = staff.guests.filter((g) => g.registered);
-  const total = headcount(guests);
-  if (!total) return null;
-  const of = (party: StaffGuest['party']) => guests.filter((g) => g.party === party);
-  const children = guests.reduce((n, g) => n + (g.party === 'individual' ? Number(g.ageGroup === 'child') : g.children), 0);
-  const kinds = [{ key: 'a', icon: 'home', list: of('family'), one: '1 family', many: '{n} families' }, { key: 'b', icon: 'guests', list: of('group'), one: '1 small group', many: '{n} small groups' }, { key: 'c', icon: 'person', list: of('individual'), one: '1 person on their own', many: '{n} people on their own' }] as const;
-  return (
-    <section class="panel"><h2>{t('Who is coming')}</h2>
-      <div class="share" aria-hidden="true">{kinds.map(({ key, list }) => list.length > 0 && <i key={key} class={key} style={`flex-grow:${headcount(list)}`} />)}</div>
-      <ul class="who">{kinds.map(({ key, icon, list, one, many }) => list.length > 0 && <li key={key}><i class={key}><Icon name={icon} size={22} /></i><span class="grow"><b>{plural(list.length, one, many)}</b></span><span>{plural(headcount(list), '1 person', '{n} people')}</span></li>)}
-        {children > 0 && <li><i><Icon name="child" size={22} /></i><span class="grow"><b>{plural(children, '1 of them is a child', '{n} of them are children')}</b></span></li>}</ul>
-    </section>
   );
 }
 
@@ -276,25 +202,21 @@ export function Today({ staff }: { staff: StaffState }) {
   const { event, me } = staff;
   const admin = has(staff, 'admin');
   const office = has(staff, 'admin', 'money');
-  const crowd = has(staff, 'usher', 'money', 'admin') ? crowdOf(event, staff.guests, now()) : staff.crowd;
   const shift = shiftNow(event, now());
   const own = me.shifts.find((n) => shiftStart(event, n + 1) > now());
   const served = staff.orders.filter((o) => o.usherId === me.id && o.stage === 'delivered').length;
   return (
     <>
       <PageHead title={t(admin ? 'Today' : 'My shift')} about={admin && own ? `${t(own === shift ? 'You’re on shift now' : 'Your next shift')}: ${dayOfShift(event, own)}, ${hoursOf(event, own)}` : undefined} />
-      <Hero staff={staff} crowd={crowd} shift={shift} mine={!admin} />
-      <Inside staff={staff} here={crowd.here} />
+      <Hero staff={staff} shift={shift} mine={!admin} />
       {stillUp(staff).map((m) => <Told key={m.id} message={m} />)}
       <Waiting staff={staff} />
       <Actions staff={staff} />
       {served > 0 && <p class="calm"><Icon name="done" size={28} />{plural(served, 'You’ve delivered 1 order. Thank you!', 'You’ve delivered {n} orders. Thank you!')}</p>}
-      <div class="panels">
-        <Coming staff={staff} crowd={crowd} shift={shift} />
-        {office && <Who staff={staff} />}
-        {office && <FoodNow staff={staff} />}
-        {office && <Places staff={staff} />}
-      </div>
+      {office && <div class="panels">
+        <FoodNow staff={staff} />
+        <Places staff={staff} />
+      </div>}
     </>
   );
 }

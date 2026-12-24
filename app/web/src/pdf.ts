@@ -34,8 +34,8 @@ export function passPdf(pass: PassSheet): Blob {
   [...pass.code].forEach((letter, i) => ops.push(frame(left + i * 34.5, 292, 30, 30), write(letter, left + i * 34.5 + 8.5, 314, 19, true)));
 
   ops.push(box(INK, x, 334, w, 2));
-  pass.facts.forEach(([label, value], i) => ops.push(write(label, x + 14 + i * 150, 349, 8), write(value, x + 14 + i * 150, 361, 10, true, i ? 70 : 140)));
-  ops.push(write(`${pass.event}. ${pass.church}`, x + 14, 380, 8, false, w - 28));
+  pass.facts.slice(0, 3).forEach(([label, value], i) => ops.push(write(`${label}: ${value}`, x + 14, 349 + i * 12, 9, true, w - 28)));
+  ops.push(write(`${pass.event}. ${pass.church}`, x + 14, 384, 8, false, w - 28));
 
   const stream = ops.join('\n');
   const objects = [

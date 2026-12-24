@@ -126,33 +126,6 @@ export function MomentPick({ days, value, onValue }: { days: string[]; value: st
   );
 }
 
-const Person = ({ you }: { you: boolean }) => <svg class={you ? 'you' : ''} viewBox="0 0 28 36"><circle cx="14" cy="9" r="7" /><path d="M2 34v-5a9 9 0 0 1 9-9h6a9 9 0 0 1 9 9v5z" /></svg>;
-
-const MOST = 200;
-const SEATS = 8;
-export function People({ value, onValue }: { value: number; onValue: (n: number) => void }) {
-  const [typed, setTyped] = useState<string | null>(null);
-  const others = value - 1;
-  const shown = value > SEATS ? SEATS - 1 : value;
-  const step = (by: number) => { buzz(); setTyped(null); onValue(value + by); };
-  const type = (text: string) => {
-    const digits = text.replace(/\D/g, '').slice(0, 3);
-    setTyped(digits);
-    if (Number(digits) >= 2 && Number(digits) <= MOST) onValue(Number(digits));
-  };
-  return (
-    <div class="people">
-      <div class="crowd" aria-hidden="true">{Array.from({ length: shown }, (_, i) => <Person key={i} you={i === 0} />)}{value > SEATS && <b>+{value - shown}</b>}</div>
-      <p aria-live="polite">{others === 1 ? t('You and 1 other') : t('You and {n} others', { n: others })}</p>
-      <div class="stepper">
-        <button type="button" aria-label={t('One less')} disabled={value <= 2} onClick={() => step(-1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
-        <input aria-label={t('How many of you, counting yourself?')} inputMode="numeric" value={typed ?? value} onFocus={(e) => e.currentTarget.select()} onInput={(e) => type(e.currentTarget.value)} onBlur={() => setTyped(null)} />
-        <button type="button" aria-label={t('One more')} disabled={value >= MOST} onClick={() => step(1)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16" /></svg></button>
-      </div>
-    </div>
-  );
-}
-
 export function Count({ label, value, max, onValue }: { label: string; value: number; max: number; onValue: (n: number) => void }) {
   const step = (by: number) => { buzz(); onValue(value + by); };
   return (
