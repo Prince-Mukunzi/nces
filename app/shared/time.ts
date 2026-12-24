@@ -6,7 +6,7 @@ const HOUR = 3_600_000;
 export type Choice = { slots: Slots; day: number; full: boolean; label: string };
 
 type Times = Pick<EventInfo, 'firstDay' | 'days' | 'nights' | 'dayStarts' | 'midday' | 'dayEnds'>;
-type Shifts = Pick<EventInfo, 'firstDay' | 'dayStarts' | 'shiftHours' | 'shifts'>;
+type Shifts = Pick<EventInfo, 'firstDay' | 'dayStarts' | 'shiftHours' | 'shifts' | 'openEarly'>;
 
 const dayAt = (event: Pick<Times, 'firstDay'>, day: number, clock: string) =>
   new Date(`${event.firstDay}T${clock.slice(0, 5)}:00${KIGALI}`).getTime() + day * 24 * HOUR;
@@ -50,7 +50,7 @@ export function shiftNow(event: Shifts, now: number): number | null {
   return shift >= 1 && shift <= event.shifts ? shift : null;
 }
 export type Phase = 'before' | 'open' | 'after';
-export const phaseOf = (event: Shifts, now: number): Phase => (now < shiftStart(event, 1) ? 'before' : now < shiftStart(event, event.shifts + 1) ? 'open' : 'after');
+export const phaseOf = (event: Shifts, now: number): Phase => (now < shiftStart(event, 1) && !event.openEarly ? 'before' : now < shiftStart(event, event.shifts + 1) ? 'open' : 'after');
 
 export function shiftLabel(event: Shifts, shift: number, lang: Lang = 'en'): string {
   const from = shiftStart(event, shift);

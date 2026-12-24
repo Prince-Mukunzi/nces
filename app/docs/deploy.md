@@ -73,9 +73,9 @@ Close that terminal when you are done.
 
 The databases share nothing. Never connect one site to the other's.
 
-Push work to `test` first. When it is right there, push the same commits to `main`, which updates the real site. To practise food and pastor requests on the test site, set **Event, First day** to today.
+Push work to `test` first. When it is right there, push the same commits to `main`, which updates the real site.
 
-The test site has `VITE_TEST_SITE` set to `1` under Environment Variables, stored as a plain value, not a secret. It shows a strip on every page saying nothing there is real. Never set it on the real site.
+The test site has `VITE_TEST_SITE` set to `1` under Environment Variables, stored as a plain value, not a secret. It shows a strip on every page saying nothing there is real, and opens food and pastor requests before the event date. Never set it on the real site.
 
 The MoMo code on the test site is the church's real one. Check the steps, but don't enter a PIN.
 
