@@ -335,7 +335,7 @@ export async function tickNow() {
     if (store.jobs.length && !sending) void flush();
   }
   const waiting = onTeam() || store.guest?.orders.some((o) => (o.status === 'checking' || o.status === 'unpaid') || (o.kind === 'food' && o.status === 'paid' && o.stage !== 'delivered'));
-  const base = store.offline ? Math.min(60_000, 4000 * 2 ** Math.min(misses, 4)) : !(onTeam() ? store.staff : store.guest) ? 5000 : waiting ? 8000 : 25_000;
+  const base = store.offline ? Math.min(60_000, 4000 * 2 ** Math.min(misses, 4)) : !(onTeam() ? store.staff : store.guest) ? 5000 : waiting ? 12_000 : 25_000;
   clearTimeout(poll);
   poll = setTimeout(tickNow, base * (0.85 + Math.random() * 0.3));
 }
