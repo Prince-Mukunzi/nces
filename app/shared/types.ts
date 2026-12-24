@@ -22,6 +22,8 @@ export type EventInfo = {
   payCode: string;
   payName: string;
   payDial: string;
+  /** A payment provider sends the MoMo prompt. Without one, guests dial the code themselves. */
+  payInApp: boolean;
   helpPhone: string;
   holdMinutes: number;
   shiftHours: number;
@@ -69,6 +71,7 @@ export type Order = {
   lines: Line[];
   stays: Stay[];
   rejected: string;
+  asked: { status: 'waiting' | 'paid' | 'failed'; digits: string; at: string } | null;
   usher: string;
 };
 

@@ -309,6 +309,16 @@ export async function recordPayment(db: Db, orderId: string, received: Received,
   await settle(db, { ...order, status: 'checking' });
 }
 
+/** Money the provider says has arrived. It is always recorded, even when the order has ended meanwhile. */
+export async function payByRequest(db: Db, orderId: string, request: { id: string; amount: number }) {
+  const order = await lockOrder(db, orderId);
+  const done = await db.query(`update pay_requests set status = 'paid' where id = $1 and status <> 'paid'`, [request.id]);
+  if (!order || !done.rowCount) return;
+  await db.query(`insert into payments (id, order_id, method, status, amount, checked_at) values ($1, $2, 'momo', 'confirmed', $3, now()) on conflict (id) do nothing`, [request.id, orderId, request.amount]);
+  if (order.status === 'expired' && !await retake(db, order)) return setStatus(db, orderId, 'stuck');
+  await settle(db, { ...order, status: order.status === 'expired' ? 'checking' : order.status });
+}
+
 export async function undoPayment(db: Db, paymentId: string) {
   const payment = await one<{ order_id: string; method: string; status: string }>(db, 'select order_id, method, status from payments where id = $1', [paymentId]);
   const order = payment && await lockOrder(db, payment.order_id);

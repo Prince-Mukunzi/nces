@@ -1,8 +1,9 @@
-import { afterAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { buildApp } from '../server/app.ts';
 import { app, call, guest, JPEG, member, paid, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
+afterEach(() => { vi.unstubAllEnvs(); });
 afterAll(async () => { await app.close(); await pool.end(); });
 
 const look = (token: string, tag?: string, path = '/api/state', on = app) =>
@@ -106,6 +107,51 @@ test('a made-up forwarding header does not get around the limits', async () => {
   for (let i = 0; i < 61; i++) replies.push((await join(i)).statusCode);
   expect(replies.slice(0, 60).every((s) => s === 410)).toBe(true);
   expect(replies[60]).toBe(429);
+});
+
+test('a guest approves on their phone and the order turns paid by itself', async () => {
+  vi.stubEnv('VITE_TEST_SITE', '1');
+  const token = await guest();
+  const body = await tent(token);
+  await call(token, 'POST', '/orders', body);
+  const again = () => pool.query(`update pay_requests set looked_at = now() - interval '1 minute'`);
+  const ask = (phone: string, id = uuid()) => call(token, 'POST', `/orders/${body.id}/ask`, { id, phone });
+  expect((await call(await guest('Someone Else'), 'POST', `/orders/${body.id}/ask`, { id: uuid(), phone: '0781234567' })).status).toBe(404);
+
+  expect((await ask('0781234000')).status).toBe(200);
+  expect((await ask('0781234567')).body['code']).toBe('asked');
+  await again();
+  expect((await call(token, 'GET', `/orders/${body.id}/ask`)).body).toMatchObject({ status: 'unpaid', asked: { status: 'failed', digits: '000' } });
+
+  const id = uuid();
+  expect((await ask('0781234567', id)).status).toBe(200);
+  expect((await ask('0781234567', id)).status).toBe(200);
+  await again();
+  const looks = await Promise.all([1, 2, 3].map(() => call(token, 'GET', `/orders/${body.id}/ask`)));
+  expect(looks.every((r) => r.status === 200)).toBe(true);
+  expect((await state(token)).orders[0]).toMatchObject({ status: 'paid', confirmed: 10000 });
+  expect((await ask('0781234567')).body['code']).toBe('paid');
+});
+
+test('money approved after the hold ended is never lost', async () => {
+  vi.stubEnv('VITE_TEST_SITE', '1');
+  const [late, other] = [await guest(), await guest('Someone Else')];
+  const body = await tent(late);
+  await call(late, 'POST', '/orders', body);
+  await call(late, 'POST', `/orders/${body.id}/ask`, { id: uuid(), phone: '0781234567' });
+  await pool.query(`update orders set expires_at = now() - interval '1 minute'; update pay_requests set looked_at = now() - interval '1 minute'`);
+  await state(late);
+  expect((await book(other)).status).toBe(200);
+  expect((await call(late, 'GET', `/orders/${body.id}/ask`)).body['status']).toBe('stuck');
+  expect((await state(late)).orders[0]?.confirmed).toBe(10000);
+});
+
+test('without a payment provider nothing can be asked', async () => {
+  const token = await guest();
+  const body = await tent(token);
+  await call(token, 'POST', '/orders', body);
+  expect((await state(token)).event.payInApp).toBe(false);
+  expect((await call(token, 'POST', `/orders/${body.id}/ask`, { id: uuid(), phone: '0781234567' })).body['code']).toBe('no_provider');
 });
 
 test('an invite stops working after a week', async () => {

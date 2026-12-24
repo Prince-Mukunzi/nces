@@ -38,6 +38,12 @@ Real requests add the network. The full team list is still the heaviest reply: e
 
 Changes are queued on the phone (`store.ts`) with an ID made there, and sent in order. Sending twice is safe, because the server recognises the ID. `overlay.ts` shows queued changes before the server has them.
 
+## Payments
+
+`server/provider.ts` is the only place that knows a payment company. It has two jobs: `ask` puts a MoMo prompt on a phone, `look` says whether that request was paid. While a guest waits, their screen asks the server every few seconds, and the server asks the provider. Paid money is always recorded: if the place was lost meanwhile the order needs help, and money for a cancelled order shows under **To give back**.
+
+No provider is connected yet. The test site uses a practice one that moves no money: it approves by itself after 6 seconds, and numbers ending in 000 are refused. The real site keeps the older way (dial the code, tap **I've paid**, the desk approves) until a real provider is added there. A real one also needs its webhook, so a payment counts even when the guest closes the app.
+
 ## Security
 
 - **No passwords.** Each phone makes a random secret; the server stores only its SHA-256 hash. Staff join with a one-use link that lasts 7 days and a PIN, which is stored with scrypt and allows five tries.
