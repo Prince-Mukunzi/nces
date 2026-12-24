@@ -7,7 +7,7 @@ import { change, helperToken } from './desk.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Tag } from './list.tsx';
-import { Claim, dialOf } from './pay.tsx';
+import { AskToPay, Claim, dialOf } from './pay.tsx';
 import { problem, queued, store, uuid } from './store.ts';
 import { Button, Field, Phone, rwf, Sheet, when } from './ui.tsx';
 
@@ -123,27 +123,28 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
   const claim = owes(order) ? payments.find((p) => p.status === 'checking') : undefined;
   return (
     <section class="stack">
-      <h3>{t('Payments')}</h3>
+      {payments.length > 0 && <h3>{t('Payments')}</h3>}
       {payments.map((p) => <a class="room" key={p.id} href={`#/team/payments/${p.id}`}><Icon name={p.method === 'cash' ? 'cash' : 'payments'} /><span class="grow"><b>{rwf(p.amount ?? p.total)}</b><br /><small>{p.txid ?? methodOf(p)}</small></span>{paymentTag(p)}</a>)}
-      {!payments.length && <p class="muted">{t('No payment yet.')}</p>}
       {partPaid(order) && <p class="card yellow"><b>{t('Paid {paid} of {total}', { paid: rwf(order.confirmed), total: rwf(order.total) })}</b></p>}
       {staff.refunds.filter((f) => f.orderId === order.id).map((f) => <Returned key={f.id} refund={f} order={order} />)}
       {backOf(order) > 0 && (staff.me.roles.includes('money') || staff.me.roles.includes('admin')) && <GiveBack order={order} />}
+      {owes(order) && staff.event.payInApp && !claim && <AskToPay order={order} phone={order.phone} token={helperToken(order.guestId)} theirs />}
       {claim ? <Button onClick={() => void change('POST', `/payments/${claim.id}/confirm`, { amount: due }, { label: `${orderRef(order.number)}: ${t('Approved')}`, done: t('Approved') })}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>
-        : owes(order) && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
+        : owes(order) && !staff.event.payInApp && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
       {owes(order) && <Button kind="light" onClick={() => void record(order, 'cash', due)}><Icon name="cash" />{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
-      {owes(order) && <small>{t('For MoMo, first find the money on the church phone.')}</small>}
+      {owes(order) && (claim || !staff.event.payInApp) && <small>{t('For MoMo, first find the money on the church phone.')}</small>}
     </section>
   );
 }
 
 /** Volunteers never handle cash, so they only pass on that a MoMo payment was made. */
-export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status'>; guestId: string; staff: StaffState }) {
+export function VolunteerPay({ order, guestId, staff, onPaid }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status' | 'asked'>; guestId: string; staff: StaffState; onPaid?: () => void }) {
   const key = `proof:${order.id}`;
   const [asked] = useState(() => new Set<string>());
   const waiting = !!queued(key);
   if (waiting) asked.add(key);
   if (order.status === 'checking' || (asked.has(key) && !waiting && !problem(key))) return <p class="card">{t('The desk is checking this payment.')}</p>;
+  if (staff.event.payInApp) return <section class="stack"><AskToPay order={order} phone="" token={helperToken(guestId)} theirs onPaid={onPaid} /><p class="muted">{t('Paying cash? Send them to the information desk.')}</p></section>;
   return (
     <section class="stack">
       {staff.event.payCode && <p>{t('They dial this on their phone:')}<br /><b class="dial">{dialOf(staff.event, order.total - order.confirmed)}</b></p>}

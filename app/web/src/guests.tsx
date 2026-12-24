@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
 import type { StaffGuest, StaffState } from '../../shared/types.ts';
-import { change, say } from './desk.ts';
+import { book, change, say } from './desk.ts';
 import { statusOf, titleOf } from './guest.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -70,7 +70,7 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
       {rest.length > 0 && <section class="stack"><h3>{t('Food and bookings')}</h3>{rest.slice(0, 6).map((o) => office
         ? <a class="room" key={o.id} href={`#/team/orders/${o.id}`}><KindGlyph kind={o.kind} /><span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span><small>{statusOf(o)}</small></a>
         : <p key={o.id}>{titleOf(o)}, <small>{statusOf(o)}</small></p>)}</section>}
-      <a class={`btn ${guest.stays.length || unpaid.length ? 'light' : 'main'}`} href={`#/team/book/${guest.id}`}><Icon name="add" />{t('Book something for them')}</a>
+      <Button kind={guest.stays.length || unpaid.length ? 'light' : 'main'} onClick={() => { onClose(); book({ who: guest.id }); }}><Icon name="add" />{t('Book something for them')}</Button>
       <div class="two"><Button kind="light" disabled={!guest.code} onClick={() => setPrinting(true)}><Icon name="print" />{t('Print their pass')}</Button>
         {(office || guest.addedBy === me.name) && <Button kind="light" onClick={() => setEditing(true)}><Icon name="edit" />{t('Change')}</Button>}</div>
       {me.roles.includes('admin') && (sure ? <><p>{t(orders.length ? 'This deletes them with their orders, bookings, payments and requests. It can’t be undone.' : 'This can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, remove {name}', { name: guest.name })}</Button></> : <Button kind="text" onClick={() => setSure(true)}>{t('Remove from the list')}</Button>)}
@@ -79,7 +79,7 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
   );
 }
 
-function StayRow({ stay, guest }: { stay: StaffGuest['stays'][number]; guest: StaffGuest }) {
+export function StayRow({ stay, guest }: { stay: StaffGuest['stays'][number]; guest: StaffGuest }) {
   const move = (stage: typeof stay.stage, done: string, undo?: () => void) => void change('POST', `/stays/${stay.orderId}`, { stage }, { label: `${guest.name}: ${done}`, done, ...(undo ? { undo } : {}) });
   const next = stay.stage === 'new' ? 'in' : 'out';
   return <span class="row between stay"><small>{stay.label}</small>{stay.stage === 'out' ? <small>{t('Finished')}</small>
@@ -116,11 +116,11 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
     <>
       <PageHead title={t('Guests')} about={t('Everyone who booked or ordered. Find someone, check them in or book for them.')}>
         {canScan() && <Button kind="light" onClick={() => go('#/team/guests/scan')}><Icon name="signs" />{t('Scan a pass')}</Button>}
-        <Button onClick={() => go('#/team/book')}><Icon name="addPerson" />{t('Book for someone')}</Button></PageHead>
+        <Button onClick={() => book({})}><Icon name="addPerson" />{t('Book for someone')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find by name, phone, code or tent')} value={find} onValue={setFind} />
         <Filters label={t('Guests')} value={show} onPick={setShow} options={[{ value: 'all', label: t('Everyone'), count: staff.guests.length }, ...(paying.length || show === 'pay' ? [{ value: 'pay' as Show, label: t('To pay'), count: paying.length }] : []), { value: 'due', label: t('To check in'), count: due.length }, { value: 'in', label: t('Checked in'), count: inside.length }]} /></div>
       <DataView name="guests" rows={list} id={(g) => g.id} narrowed={!!needle || show !== 'all'} onOpen={(g) => go(`#/team/guests/${g.id}`)}
-        empty={{ icon: 'guests', title: t('Nobody has booked yet'), text: t('People appear here when they book or order. You can also book for someone.'), children: <Button onClick={() => go('#/team/book')}><Icon name="addPerson" />{t('Book for someone')}</Button> }} columns={[
+        empty={{ icon: 'guests', title: t('Nobody has booked yet'), text: t('People appear here when they book or order. You can also book for someone.'), children: <Button onClick={() => book({})}><Icon name="addPerson" />{t('Book for someone')}</Button> }} columns={[
           { label: t('Name'), spot: 'main', cell: (g) => <b>{g.name}</b>, sort: (g) => g.name },
           { label: t('Code'), spot: 'sub', cell: (g) => g.code, sort: (g) => g.code },
           ...(office ? [{ label: t('Phone'), cell: (g: StaffGuest) => <Phone number={g.phone} /> }] : []),

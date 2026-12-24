@@ -1,30 +1,29 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import type { StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
-import { change } from './desk.ts';
+import { book, change, type Want } from './desk.ts';
 import { basketOf, Dishes, opensAt, phase, PlacePick } from './guest.tsx';
 import { Badge } from './guests.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { OrderMoney, VolunteerPay } from './money.tsx';
-import { PageHead } from './shell.tsx';
-import { chosenLabel, PickedStays, stayBody, StayPicker, stillFree, sumOf } from './stay.tsx';
+import { chosenLabel, firstFree, PickedStays, stayBody, StayPicker, stillFree, sumOf } from './stay.tsx';
 import { problem, queued, useClock, uuid, type StayPick } from './store.ts';
-import { Button, Chips, Empty, Field, go, rwf } from './ui.tsx';
+import { Button, Chips, Empty, Field, rwf, Sheet } from './ui.tsx';
 
 type What = StayKind | 'food' | 'care';
 type Made = { id: string; what: What; total: number; about: string };
 const jobOf = (made: Made) => `staff:/${made.what === 'care' ? 'care' : 'orders'}:${made.id}`;
 
-export function Book({ staff, who }: { staff: StaffState; who: string }) {
+export function Book({ staff, want }: { staff: StaffState; want: Want }) {
   const [turn, setTurn] = useState(0);
-  return <Booking key={`${who}:${turn}`} staff={staff} who={who} onNext={() => { setTurn(turn + 1); go('#/team/book'); }} />;
+  return <Booking key={turn} staff={staff} want={turn ? {} : want} onNext={() => setTurn(turn + 1)} />;
 }
 
-function Booking({ staff, who, onNext }: { staff: StaffState; who: string; onNext: () => void }) {
+function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNext: () => void }) {
   const { event } = staff;
   useClock(30_000);
-  const [id, setId] = useState(() => who || uuid());
+  const [id, setId] = useState(() => want.who ?? uuid());
   const [name, setName] = useState('');
   const [typed, setTyped] = useState('');
   const kinds: { value: What; label: string }[] = [
@@ -34,8 +33,8 @@ function Booking({ staff, who, onNext }: { staff: StaffState; who: string; onNex
     ...(event.showFood ? [{ value: 'food' as const, label: t('Food') }] : []),
     ...(event.showCare ? [{ value: 'care' as const, label: t('Pastor') }] : []),
   ];
-  const [what, setWhat] = useState<What | null>(null);
-  const [picked, setPicks] = useState<StayPick[]>([]);
+  const [what, setWhat] = useState<What | null>(want.what ?? null);
+  const [picked, setPicks] = useState<StayPick[]>(() => { const first = want.what && firstFree(staff, want.what, want); return first ? [first] : []; });
   const [cart, setCart] = useState<Record<string, number>>({});
   const [place, setPlace] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -78,8 +77,7 @@ function Booking({ staff, who, onNext }: { staff: StaffState; who: string; onNex
 
   if (made) return <Finish staff={staff} made={made} guest={guest} guestId={id} onMore={clear} onNext={onNext} />;
   return (
-    <div class="booking">
-      <PageHead title={t('Book for someone')} />
+    <Sheet wide firm title={t('Book for someone')} onClose={() => book(null)}><div class="booking">
       <section class="stack">
         <h2>{t('Who is it for?')}</h2>
         {guest ? <div class="card out row between"><span class="grow"><b>{guest.name}</b><br /><small>{guest.phone || guest.code}</small></span><Button kind="light" class="small" onClick={onNext}>{t('Someone else')}</Button></div> : <>
@@ -107,33 +105,33 @@ function Booking({ staff, who, onNext }: { staff: StaffState; who: string; onNex
           <Button class="split" disabled={busy} onClick={() => void submit()}><span>{t(busy ? 'One moment…' : what === 'care' ? 'Ask for a pastor' : stay ? 'Book' : 'Order')}</span>{what !== 'care' && <span>{rwf(total)}</span>}</Button>
         </div>
       </>}
-    </div>
+    </div></Sheet>
   );
 }
 
 function Finish({ staff, made, guest, guestId, onMore, onNext }: { staff: StaffState; made: Made; guest: StaffGuest | undefined; guestId: string; onMore: () => void; onNext: () => void }) {
   const [printing, setPrinting] = useState(false);
-  useEffect(() => scrollTo(0, 0), []);
+  const [paid, setPaid] = useState(false);
   const office = staff.me.roles.includes('admin') || staff.me.roles.includes('money');
   const order = staff.orders.find((o) => o.id === made.id);
   const failed = problem(jobOf(made));
   const waiting = !!queued(jobOf(made));
-  const done = made.what === 'care' || made.total === 0 || order?.status === 'paid';
+  const done = made.what === 'care' || made.total === 0 || paid || order?.status === 'paid';
   const title = failed ? t('That didn’t go through') : waiting ? t('Not sent yet') : made.what === 'care' ? t('A pastor has been asked') : done ? t('All done') : t('Booked. Now the payment.');
   return (
-    <div class="booking">
-      <PageHead title={title} about={`${guest?.name ?? ''}, ${made.about}`} />
+    <Sheet wide firm title={title} onClose={() => book(null)}><div class="booking">
+      <p>{guest?.name}, {made.about}</p>
       {failed ? <p class="error" role="alert">{t(failed.message)}</p>
         : waiting ? <p class="card yellow">{t(made.what === 'care' ? 'It sends by itself when there is internet.' : 'It sends by itself when there is internet. Don’t take any money before that.')}</p>
         : !done && <>
           <div><span class="amount">{rwf(made.total)}</span>{order?.status !== 'checking' && <p class="muted">{t('Kept for {n} minutes until it is paid.', { n: staff.event.holdMinutes })}</p>}</div>
-          {!office ? <VolunteerPay order={order ?? { id: made.id, total: made.total, confirmed: 0, status: 'unpaid' }} guestId={guestId} staff={staff} />
+          {!office ? <VolunteerPay order={order ?? { id: made.id, total: made.total, confirmed: 0, status: 'unpaid', asked: null }} guestId={guestId} staff={staff} onPaid={() => setPaid(true)} />
             : order ? <OrderMoney order={order} staff={staff} /> : <p class="muted">{t('One moment…')}</p>}
         </>}
       {done && !waiting && !failed && guest?.code && <div class="card stack"><span><small>{t('Their code')}</small><br /><span class="code">{guest.code}</span></span>
         <Button kind="light" onClick={() => setPrinting(true)}><Icon name="print" />{t('Print their pass')}</Button></div>}
       <div class="two"><Button kind="light" onClick={onMore}>{t(failed ? 'Choose again' : 'Book more for them')}</Button><Button kind={done ? 'main' : 'light'} onClick={onNext}>{t('Next person')}</Button></div>
       {printing && guest && <Badge guest={guest} onDone={() => setPrinting(false)} />}
-    </div>
+    </div></Sheet>
   );
 }

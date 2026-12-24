@@ -34,10 +34,21 @@ export function PickedStays({ guest, kind, picks, onPicks }: { guest: Catalog; k
   );
 }
 
+/** The first time a place, or a room type, can still be booked. */
+export function firstFree(guest: Catalog, kind: StayKind, want: { unitId?: string; roomType?: string }): StayPick | null {
+  const unit = guest.units.find((u) => u.id === want.unitId);
+  const type = guest.roomTypes.find((r) => r.name === want.roomType);
+  for (const c of choices(guest.event, kind, now(), lang())) {
+    if (unit && freeAt(unit, c)) return { unitId: unit.id, unit: unit.name, slots: c.slots, price: stayPrice(unit, c.slots) ?? 0 };
+    if (type && moreRooms(guest, [], type.name, c.slots) > 0) return { unitId: null, unit: type.name, slots: c.slots, price: type.price * (c.slots[1] - c.slots[0]) / 2 };
+  }
+  return null;
+}
+
 export function StayPicker({ guest, kind, picks, onPicks }: { guest: Catalog; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
-  const [chosen, setTime] = useState<number | null>(null);
   const times = choices(guest.event, kind, now(), lang());
-  const time = chosen !== null && chosen < times.length ? chosen : 0;
+  const [chosen, setTime] = useState<number | null>(() => { const at = picks[0]?.slots; return at ? times.findIndex((c) => c.slots[0] === at[0] && c.slots[1] === at[1]) : null; });
+  const time = chosen !== null && times[chosen] ? chosen : 0;
   const choice = times[time];
   if (!choice) return <Empty icon="clock" title={t('Booking has ended.')} />;
 

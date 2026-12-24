@@ -4,7 +4,7 @@ import { orderRef, shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts
 import type { Stage, StaffOrder, StaffState } from '../../shared/types.ts';
 import { Book } from './book.tsx';
 import { CarePage } from './care.tsx';
-import { change, hush, toast } from './desk.ts';
+import { booking, change, hush, toast } from './desk.ts';
 import { titleOf } from './guest.tsx';
 import { Guests } from './guests.tsx';
 import { addWords, lang, t } from './i18n.ts';
@@ -14,7 +14,7 @@ import { DataView, Filters } from './list.tsx';
 import { rwTeam } from './rw-team.ts';
 import { pagesFor, PageHead, Shell, ShellSkeleton } from './shell.tsx';
 import { now, refreshStaff, send, setStaffToken, useClock, useStore } from './store.ts';
-import { Home, Manage, stillUp, Told } from './today.tsx';
+import { Home, Manage, removeMessage, stillUp, Told } from './today.tsx';
 import { Button, Empty, Field, LangSwitch, Phone, Sheet, shrink, Skeleton } from './ui.tsx';
 
 addDrawings(teamDrawings);
@@ -48,16 +48,18 @@ export default function Team({ section, item, invite }: { section: string; item:
 
   const pages = pagesFor(staff);
   // Payments live inside Orders, so their old links land there.
-  const wanted = section === 'payments' ? 'orders' : section;
+  const asked = section === 'payments' ? 'orders' : section;
   const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? 'deliver' : staff.me.roles.includes('care') ? 'care' : 'guests';
-  const current = pages.find((page) => page.key === wanted)?.key ?? first;
+  const current = pages.find((page) => page.key === asked)?.key ?? first;
   const note = toast();
+  const wanted = booking();
   return (
     <Shell staff={staff} current={current}>
-      {stillUp(staff).map((m) => <Told key={m.id} message={m} />)}
+      {stillUp(staff).map((m) => <Told key={m.id} message={m} {...(staff.me.roles.includes('admin') ? { onRemove: () => removeMessage(m) } : {})} />)}
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
-        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'care' ? <CarePage staff={staff} /> : current === 'book' ? <Book staff={staff} who={item} />
+        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'care' ? <CarePage staff={staff} />
         : current === 'help' ? <><PageHead title={t('Help')} about={t('Answers for every part of the app. Tap a question to open it.')} /><Suspense fallback={<Skeleton />}><Guide roles={staff.me.roles} /></Suspense></> : <Guests staff={staff} open={item} />}
+      {wanted && <Book staff={staff} want={wanted} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
     </Shell>

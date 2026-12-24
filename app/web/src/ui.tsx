@@ -158,7 +158,8 @@ export function Head({ title, color, back = '#/', children }: { title: string; c
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+/** `firm` sheets hold typed work, so a tap beside them does not throw it away. */
+export function Sheet({ title, onClose, children, wide = false, firm = false }: { title: string; onClose: () => void; children: ComponentChildren; wide?: boolean; firm?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const before = document.activeElement;
@@ -173,8 +174,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     };
   }, []);
   return (
-    <div class="veil" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div class="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
+    <div class="veil" onClick={(e) => { if (!firm && e.target === e.currentTarget) onClose(); }}>
+      <div class={`sheet ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         <div class="row between"><h2>{title}</h2><button type="button" class="round soft" aria-label={t('Close')} onClick={onClose}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14" stroke="currentColor" stroke-width="3" stroke-linecap="round" /></svg></button></div>
         {children}

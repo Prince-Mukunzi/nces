@@ -24,13 +24,13 @@ One person can have several roles. Give only what they need.
 
 ## During the event
 
-- On a phone, the buttons are at the bottom: **Home**, **Guests**, **Payments** and **Manage**.
-- **Home** shows what needs you, the money approved so far, and which tents, umbrellas and rooms are booked.
+- On a computer, every page is in the menu on the left. On a phone, the buttons are at the bottom: **Home**, **Guests**, **Payments** and **Manage**.
+- **Home** shows what needs you, the totals, and every tent, umbrella and room. Tap a free one to book it, or a booked one to see who has it.
 - **Payments, Needs help.** Someone paid late and lost their place. Open the order and move it to another tent or room of the same kind. To give money back, do it on the church phone, then cancel the order.
 - **An order nobody takes.** Open it and give it to a volunteer.
 - **Manage, Pastor requests.** You see each open request without the name or topic, how long it has waited, and the pastor the guest asked for. Give it to a pastor if nobody has taken it.
 - **Food ran out.** Turn the item off in **Menu**.
-- **Send a message.** From **Home**, to everyone or to one place, for 30 minutes up to a whole shift, or until you remove it. One place means people who booked it, ordered food there or scanned its sign. Phones that are open show it within about half a minute. The team sees every message, so don't write anything private.
+- **Send a message.** From **Home**, to everyone or to one place, for 30 minutes up to a whole shift, or until you remove it. One place means people who booked it, ordered food there or scanned its sign. Phones that are open show it within about half a minute. To take it down, tap **Remove** on the message itself, on any page. The team sees every message, so don't write anything private.
 - **Delete an entry.** Open the order or person and tap **Delete** or **Remove**. Deleting a person in **Guests** deletes their orders and payments too.
 
 ## Access problems

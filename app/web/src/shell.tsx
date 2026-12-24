@@ -11,10 +11,9 @@ type Page = { key: string; icon: IconName; label: string; need: Role[]; bar?: Ro
 const PAGES: Page[] = [
   { key: 'board', icon: 'home', label: 'Home', need: ['admin'], bar: ['admin'] },
   { key: 'deliver', icon: 'deliver', label: 'Deliver food', need: ['usher', 'admin'], bar: ['usher'], under: 'board', count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
-  { key: 'care', icon: 'care', label: 'Requests', need: ['care', 'admin'], bar: ['care'], under: 'manage', count: (s) => s.care.filter((c) => c.status === 'new').length },
   { key: 'guests', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
-  { key: 'book', icon: 'addPerson', label: 'Book for someone', need: ['usher', 'money', 'admin'], under: 'guests' },
   { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'admin'], bar: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
+  { key: 'care', icon: 'care', label: 'Pastor requests', need: ['care', 'admin'], bar: ['care'], under: 'manage', count: (s) => (s.me.roles.includes('care') ? s.care.filter((c) => c.status === 'new').length : s.careWaiting) },
   { key: 'manage', icon: 'event', label: 'Manage', need: ['admin'], bar: ['admin'] },
   { key: 'menu', icon: 'menu', label: 'Menu', need: ['admin'], under: 'manage' },
   { key: 'locations', icon: 'locations', label: 'Places', need: ['admin'], under: 'manage' },
@@ -39,6 +38,8 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
   const page = PAGES.find((x) => x.key === current);
   const inBar = bar.some((x) => x.key === current);
   const above = inBar ? undefined : PAGES.find((x) => x.key === page?.under);
+  // The wide sidebar has room for every page; a phone shows only the bar and reaches the rest through Manage.
+  const side = pagesFor(staff).filter((x) => x.under !== 'event');
   const lit = (key: string) => key === current || (!inBar && (key === page?.under || (key === 'manage' && page?.under === 'event')));
   return (
     <div class="shell">
@@ -48,13 +49,14 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
         <button type="button" class="initials" aria-label={staff.me.name} onClick={() => setAccount(true)}>{initials(staff.me.name)}</button>
       </header>
       <nav class="tabs noprint" aria-label={t('Team')}>
-        {bar.map((x) => {
+        {side.map((x) => {
           const count = x.count?.(staff) ?? 0;
-          return <a key={x.key} href={`#/team/${x.key}`} aria-current={lit(x.key) ? 'page' : undefined}><Icon name={x.icon} /><span>{t(x.label)}</span>{count > 0 && <span class="badge">{count}</span>}</a>;
+          const place = x.key === 'manage' ? 'narrow' : bar.includes(x) ? '' : 'broad';
+          return <a key={x.key} class={`${place} ${lit(x.key) ? 'lit' : ''}`} href={`#/team/${x.key}`} aria-current={x.key === current || (x.key === 'event' && page?.under === 'event') ? 'page' : undefined}><Icon name={x.icon} /><span>{t(x.label)}</span>{count > 0 && <span class="badge">{count}</span>}</a>;
         })}
       </nav>
       <main>
-        {above && <a class="backlink noprint" href={`#/team/${above.key}`}><Icon name="back" size={20} />{t(above.label)}</a>}
+        {above && <a class={`backlink noprint ${side.some((x) => x.key === current) ? 'narrow' : ''}`} href={`#/team/${above.key}`}><Icon name="back" size={20} />{t(above.label)}</a>}
         {children}
       </main>
       {account && <Account staff={staff} onClose={() => setAccount(false)} />}

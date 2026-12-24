@@ -1,20 +1,21 @@
-import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { localTime, overlaps, shiftNow, shiftStart } from '../../shared/time.ts';
-import type { EventInfo, Message, Role, Slots, StaffState, StayKind, Unit } from '../../shared/types.ts';
+import { shiftNow, shiftStart } from '../../shared/time.ts';
+import type { Message, StaffState, StayKind, Unit } from '../../shared/types.ts';
 import { dayOfShift, partOf } from './charts.tsx';
-import { change } from './desk.ts';
+import { book, change } from './desk.ts';
 import { t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
+import { placeRows, Places } from './places.tsx';
 import { needRooms } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
 import { now, useClock, uuid } from './store.ts';
 import { Button, Chips, rwf, Select, Sheet, when } from './ui.tsx';
 
-const has = (staff: StaffState, ...roles: Role[]) => roles.some((role) => staff.me.roles.includes(role));
 const plural = (n: number, one: string, many: string) => (n === 1 ? t(one) : t(many, { n }));
 
 export const stillUp = (staff: StaffState) => staff.messages.filter((m) => !m.until || Date.parse(m.until) > now());
+
+export const removeMessage = (m: Message) => void change('DELETE', `/messages/${m.id}`, {}, { label: t('Remove the message'), done: t('Message removed.') });
 
 export function Told({ message, onRemove }: { message: Message; onRemove?: () => void }) {
   return <p class="told"><Icon name="megaphone" /><span class="grow">{message.text}<br /><small>{message.place ? t('For {place}', { place: message.place }) : t('For everyone')}, {message.until ? t('until {time}', { time: when(message.until) }) : t('until you remove it')}</small></span>
@@ -36,7 +37,6 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
     e.preventDefault();
     if (await change('PUT', `/messages/${uuid()}`, { text: text.trim(), placeId: one ? placeId : null, until: until() }, { label: t('Send a message'), done: one && place ? t('People at {place} can see it now.', { place: place.name }) : t('Everyone can see it now.') })) onClose();
   };
-  const remove = (m: Message) => void change('DELETE', `/messages/${m.id}`, {}, { label: t('Remove the message'), done: t('Message removed.') });
   const name = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
   const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']] as const;
   const live = stillUp(staff);
@@ -52,7 +52,7 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
         <Chips label={t('How long?')} value={lasts} options={[{ value: '30' as Lasts, label: t('30 minutes') }, { value: '60' as Lasts, label: t('1 hour') }, { value: '180' as Lasts, label: t('3 hours') }, ...(shift ? [{ value: 'shift' as Lasts, label: t('Until this shift ends') }] : []), { value: 'open' as Lasts, label: t('Until I remove it') }]} onPick={setLasts} />
         <Button type="submit" disabled={!text.trim() || (one && !place)}><Icon name="megaphone" />{t('Send')}</Button>
       </form>
-      {live.length > 0 && <section class="stack"><h3>{t('Showing now')}</h3>{live.map((m) => <Told key={m.id} message={m} onRemove={() => remove(m)} />)}</section>}
+      {live.length > 0 && <section class="stack"><h3>{t('Showing now')}</h3>{live.map((m) => <Told key={m.id} message={m} onRemove={() => removeMessage(m)} />)}</section>}
     </Sheet>
   );
 }
@@ -82,62 +82,43 @@ function Waiting({ staff }: { staff: StaffState }) {
   );
 }
 
-/** The half day it is now, or null before the event. */
-function halfNow(event: EventInfo): number | null {
-  const [date = '', clock = ''] = localTime(now()).split('T');
-  const half = Math.round((Date.parse(date) - Date.parse(event.firstDay)) / 86_400_000) * 2 + (clock >= event.midday ? 1 : 0);
-  return half < 0 ? null : half;
-}
-
-type Spot = 'free' | 'busy' | 'in' | 'shut';
-const SPOT: Record<Spot, string> = { shut: 'Closed', in: 'Here', busy: 'Booked', free: 'Free' };
-
-function Places({ staff }: { staff: StaffState }) {
-  const { event, units, roomTypes } = staff;
-  const half = halfNow(event);
-  const at = (slots: Slots) => half === null || overlaps(slots, [half, half + 1]);
-  const inside = new Set(staff.orders.filter((o) => o.stage === 'in' && o.status === 'paid').flatMap((o) => o.stays.filter((s) => at(s.slots)).map((s) => s.unitId)));
-  const spotOf = (u: Unit): Spot => (!u.open ? 'shut' : inside.has(u.id) ? 'in' : u.busy.some(at) ? 'busy' : 'free');
-  const usedOf = (busy: Slots[]) => Math.max(0, ...(half === null ? Array.from({ length: event.days * 2 }, (_, i) => i) : [half]).map((i) => busy.filter((b) => overlaps(b, [i, i + 1])).length));
-  const count = (used: number, all: number) => (used === 0 ? t('All {n} are free', { n: all }) : used >= all ? t('All {n} are booked', { n: all }) : t('{n} of {m} booked', { n: used, m: all }));
-  const card = (kind: StayKind, title: string, note: string, tiles: ComponentChildren) => (
-    <section class="card out stack" key={kind}><div class="row"><Glyph name={kind} tone="blue" /><span><h3>{t(title)}</h3><small>{note}</small></span></div>{tiles}</section>
-  );
-  const board = (kind: StayKind) => {
-    const list = units.filter((u) => u.kind === kind);
-    return list.length > 0 && <ul class="board">{list.map((u) => { const spot = spotOf(u); return <li key={u.id} class={`spot ${spot}`}><b><Icon name={kind} size={18} />{u.name}</b><small>{t(SPOT[spot])}</small></li>; })}</ul>;
-  };
-  const simple = (kind: 'tent' | 'igitaka', title: string) => {
-    const open = units.filter((u) => u.kind === kind && u.open);
-    return open.length > 0 && card(kind, title, count(open.filter((u) => spotOf(u) !== 'free').length, open.length), board(kind));
-  };
-  return (
-    <section class="stack places">
-      <div class="row between wrap"><h2>{t('Places to rest')}</h2><span class="key"><span><i />{t('Free')}</span><span><i class="busy" />{t('Booked')}</span><span><i class="in" />{t('Here')}</span></span></div>
-      {simple('tent', 'Tents')}
-      {simple('igitaka', 'Umbrellas')}
-      {roomTypes.length > 0 && card('room', 'Rooms', count(usedOf(roomTypes.flatMap((r) => r.busy)), event.rooms), <>
-        <ul class="board wide">{roomTypes.map((r) => {
-          const used = usedOf(r.busy);
-          return <li key={r.name} class={`spot ${used ? 'busy' : 'free'}`}><b><Icon name="room" size={18} />{t(r.name)}</b><small>{r.rooms === null ? used ? t('{n} booked', { n: used }) : t('None booked') : count(used, r.rooms)}</small></li>;
-        })}</ul>
-        {board('room')}
-      </>)}
-    </section>
-  );
-}
-
 export const received = (staff: StaffState) => staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amount ?? 0 : 0), 0) - staff.refunds.reduce((sum, f) => sum + f.amount, 0);
+
+type Stat = { label: string; icon: IconName; big: string; of?: number; used?: number; note: string; to?: string; row?: StayKind };
+
+function Stats({ staff }: { staff: StaffState }) {
+  const { orders } = staff;
+  const places = placeRows(staff).map(({ kind, title, used, all }): Stat => ({ label: title, icon: kind, big: String(used), of: all, used, note: t('{n} free', { n: all - used }), row: kind }));
+  const paid = orders.filter((o) => o.status === 'paid');
+  const stays = paid.filter((o) => o.kind !== 'food');
+  const food = paid.filter((o) => o.kind === 'food');
+  const owed = orders.filter((o) => o.status === 'unpaid' || o.status === 'checking').reduce((sum, o) => sum + o.total - o.confirmed, 0);
+  const stats: Stat[] = [
+    ...places,
+    { label: 'Guests', icon: 'guests', big: String(staff.guests.length), note: t('{n} to check in', { n: stays.filter((o) => o.stage === 'new').length }), to: 'guests' },
+    { label: 'Money received', icon: 'payments', big: rwf(received(staff)), note: t('{amount} not paid yet', { amount: rwf(owed) }), to: 'orders' },
+    { label: 'Food orders', icon: 'food', big: String(food.length), note: t('{n} to deliver', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' },
+  ];
+  return (
+    <div class="stat-grid">{stats.map((s) => {
+      const inside = <><span class="row between"><b>{t(s.label)}</b><Icon name={s.icon} /></span><span class="big">{s.big}{s.of !== undefined && <small> / {s.of}</small>}</span>
+        {s.of !== undefined && <i class="meter"><u style={`width: ${s.of ? Math.round(((s.used ?? 0) / s.of) * 100) : 0}%`} /></i>}<small>{s.note}</small></>;
+      return s.to ? <a key={s.label} class="stat" href={`#/team/${s.to}`}>{inside}</a> : <button type="button" key={s.label} class="stat" onClick={() => document.getElementById(`row-${s.row}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{inside}</button>;
+    })}</div>
+  );
+}
 
 export function Home({ staff }: { staff: StaffState }) {
   useClock(30_000);
   const [telling, setTelling] = useState(false);
   return (
     <>
-      <PageHead title={t('Home')} about={t('{amount} approved so far', { amount: rwf(received(staff)) })} />
-      {has(staff, 'admin') && <Waiting staff={staff} />}
-      <Button kind="light" onClick={() => setTelling(true)}><Icon name="megaphone" />{t('Send a message')}</Button>
-      {has(staff, 'admin') && <Places staff={staff} />}
+      <PageHead title={t('Home')}>
+        <Button kind="light" onClick={() => setTelling(true)}><Icon name="megaphone" />{t('Send a message')}</Button>
+        <Button onClick={() => book({})}><Icon name="addPerson" />{t('Book for someone')}</Button></PageHead>
+      <Waiting staff={staff} />
+      <Stats staff={staff} />
+      <Places staff={staff} />
       {telling && <Tell staff={staff} onClose={() => setTelling(false)} />}
     </>
   );

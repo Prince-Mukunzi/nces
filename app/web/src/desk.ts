@@ -1,3 +1,4 @@
+import type { StayKind } from '../../shared/types.ts';
 import { t } from './i18n.ts';
 import { changed, clearProblem, enqueue, outcome, problem, refreshStaff, send, store } from './store.ts';
 import { buzz } from './ui.tsx';
@@ -16,6 +17,14 @@ export function say(text: string, options: { bad?: boolean; undo?: (() => void) 
 export function hush() {
   clearTimeout(timer);
   showing = null;
+  changed();
+}
+
+export type Want = { who?: string; what?: StayKind; unitId?: string; roomType?: string };
+let wanted: Want | null = null;
+export const booking = () => wanted;
+export function book(want: Want | null) {
+  wanted = want;
   changed();
 }
 
