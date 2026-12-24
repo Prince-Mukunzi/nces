@@ -1,6 +1,7 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { shiftNow, shiftStart } from '../../shared/time.ts';
-import type { Message, Role, StaffState, Unit } from '../../shared/types.ts';
+import { localTime, overlaps, shiftNow, shiftStart } from '../../shared/time.ts';
+import type { EventInfo, Message, Role, Slots, StaffState, StayKind, Unit } from '../../shared/types.ts';
 import { dayOfShift, partOf } from './charts.tsx';
 import { change } from './desk.ts';
 import { t } from './i18n.ts';
@@ -81,6 +82,51 @@ function Waiting({ staff }: { staff: StaffState }) {
   );
 }
 
+/** The half day it is now, or null before the event. */
+function halfNow(event: EventInfo): number | null {
+  const [date = '', clock = ''] = localTime(now()).split('T');
+  const half = Math.round((Date.parse(date) - Date.parse(event.firstDay)) / 86_400_000) * 2 + (clock >= event.midday ? 1 : 0);
+  return half < 0 ? null : half;
+}
+
+type Spot = 'free' | 'busy' | 'in' | 'shut';
+const SPOT: Record<Spot, string> = { shut: 'Closed', in: 'Here', busy: 'Booked', free: 'Free' };
+
+function Places({ staff }: { staff: StaffState }) {
+  const { event, units, roomTypes } = staff;
+  const half = halfNow(event);
+  const at = (slots: Slots) => half === null || overlaps(slots, [half, half + 1]);
+  const inside = new Set(staff.orders.filter((o) => o.stage === 'in' && o.status === 'paid').flatMap((o) => o.stays.filter((s) => at(s.slots)).map((s) => s.unitId)));
+  const spotOf = (u: Unit): Spot => (!u.open ? 'shut' : inside.has(u.id) ? 'in' : u.busy.some(at) ? 'busy' : 'free');
+  const usedOf = (busy: Slots[]) => Math.max(0, ...(half === null ? Array.from({ length: event.days * 2 }, (_, i) => i) : [half]).map((i) => busy.filter((b) => overlaps(b, [i, i + 1])).length));
+  const count = (used: number, all: number) => (used === 0 ? t('All {n} are free', { n: all }) : used >= all ? t('All {n} are booked', { n: all }) : t('{n} of {m} booked', { n: used, m: all }));
+  const card = (kind: StayKind, title: string, note: string, tiles: ComponentChildren) => (
+    <section class="card out stack" key={kind}><div class="row"><Glyph name={kind} tone="blue" /><span><h3>{t(title)}</h3><small>{note}</small></span></div>{tiles}</section>
+  );
+  const board = (kind: StayKind) => {
+    const list = units.filter((u) => u.kind === kind);
+    return list.length > 0 && <ul class="board">{list.map((u) => { const spot = spotOf(u); return <li key={u.id} class={`spot ${spot}`}><b><Icon name={kind} size={18} />{u.name}</b><small>{t(SPOT[spot])}</small></li>; })}</ul>;
+  };
+  const simple = (kind: 'tent' | 'igitaka', title: string) => {
+    const open = units.filter((u) => u.kind === kind && u.open);
+    return open.length > 0 && card(kind, title, count(open.filter((u) => spotOf(u) !== 'free').length, open.length), board(kind));
+  };
+  return (
+    <section class="stack places">
+      <div class="row between wrap"><h2>{t('Places to rest')}</h2><span class="key"><span><i />{t('Free')}</span><span><i class="busy" />{t('Booked')}</span><span><i class="in" />{t('Here')}</span></span></div>
+      {simple('tent', 'Tents')}
+      {simple('igitaka', 'Umbrellas')}
+      {roomTypes.length > 0 && card('room', 'Rooms', count(usedOf(roomTypes.flatMap((r) => r.busy)), event.rooms), <>
+        <ul class="board wide">{roomTypes.map((r) => {
+          const used = usedOf(r.busy);
+          return <li key={r.name} class={`spot ${used ? 'busy' : 'free'}`}><b><Icon name="room" size={18} />{t(r.name)}</b><small>{r.rooms === null ? used ? t('{n} booked', { n: used }) : t('None booked') : count(used, r.rooms)}</small></li>;
+        })}</ul>
+        {board('room')}
+      </>)}
+    </section>
+  );
+}
+
 export const received = (staff: StaffState) => staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amount ?? 0 : 0), 0) - staff.refunds.reduce((sum, f) => sum + f.amount, 0);
 
 export function Home({ staff }: { staff: StaffState }) {
@@ -91,6 +137,7 @@ export function Home({ staff }: { staff: StaffState }) {
       <PageHead title={t('Home')} about={t('{amount} approved so far', { amount: rwf(received(staff)) })} />
       {has(staff, 'admin') && <Waiting staff={staff} />}
       <Button kind="light" onClick={() => setTelling(true)}><Icon name="megaphone" />{t('Send a message')}</Button>
+      {has(staff, 'admin') && <Places staff={staff} />}
       {telling && <Tell staff={staff} onClose={() => setTelling(false)} />}
     </>
   );
