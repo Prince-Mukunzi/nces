@@ -451,4 +451,11 @@ export const rw: Record<string, string> = {
   "MoMo code {code}, order {ref}": "Kode ya MoMo {code}, komande {ref}",
   "Test site": "Urubuga rwo kugerageza",
   "Nothing here is real. Don’t send money.": "Ibiri hano si ukuri. Ntukohereze amafaranga.",
+  "Your bookings moved to another phone.": "Ibyo wafashe byimukiye ku yindi telefoni.",
+  "You’re signed out on this phone": "Iyi telefoni ntikiri muri konti yawe",
+  "Your bookings are no longer on this phone. If you moved to another phone, carry on there.": "Ibyo wafashe ntibikiri kuri iyi telefoni. Niba wimukiye ku yindi, komereza kuri yo.",
+  "Start as someone new": "Tangira nk’umuntu mushya",
+  "You can hold 10 places until your payments are approved.": "Ushobora gufata imyanya 10 kugeza ubwishyu bwawe bwemejwe.",
+  "Money was already given back for this order.": "Amafaranga y’iyi komande yamaze gusubizwa.",
+  "That is more than there is to give back.": "Ayo arenze ayo gusubiza.",
 };

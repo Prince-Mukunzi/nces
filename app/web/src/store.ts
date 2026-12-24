@@ -47,6 +47,7 @@ export const store = {
   draft: load<Draft>('draft'),
   looked: load<boolean>('looked') ?? false,
   offline: !navigator.onLine,
+  signedOut: load<boolean>('signed-out') ?? false,
   skew: 0,
   staffError: '',
 };
@@ -134,6 +135,9 @@ export async function refresh() {
   const reply = await send('GET', '/state', token);
   if (!reply.ok || token !== store.profile.token) return;
   forget(seen);
+  const known = !!server.guest?.me;
+  const found = !!(reply.data as GuestState).me;
+  if (!store.own && (found || known)) setSignedOut(!found);
   const text = JSON.stringify(reply.data);
   if (text === lastGuest && !seen.length) return;
   lastGuest = text;
@@ -141,6 +145,21 @@ export async function refresh() {
   save('guest-state-2', server.guest);
   compose();
   changed();
+}
+
+export function setSignedOut(value: boolean) {
+  if (store.signedOut === value) return;
+  store.signedOut = value;
+  save('signed-out', value || null);
+  changed();
+}
+
+export function startAgain() {
+  const old = store.profile.token;
+  setJobs((jobs) => jobs.filter((job) => job.token !== old));
+  setDraft(null);
+  setSignedOut(false);
+  swapTo({ id: uuid(), token: secret(), name: '', phone: '' });
 }
 
 function loseAccess(message: string) {
@@ -251,6 +270,7 @@ async function sendAll() {
     sent = true;
     if (reply.ok) landed = [...landed, job];
     else {
+      if (reply.code === 'moved' && job.token === store.profile.token) setSignedOut(true);
       store.problems = [...store.problems.filter((p) => p.key !== job.key), { key: job.key, code: reply.code, message: reply.message, ...(job.label ? { label: job.label } : {}) }].slice(-20);
       save('problems', store.problems);
     }

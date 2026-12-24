@@ -176,6 +176,8 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
     const known = await pool.query('update guests set name = $2, phone = $3 where token_hash = $1', [secret, name, phone]);
     if (known.rowCount) return { ok: true };
+    // The id belongs to a phone that has since recovered these bookings with its own secret.
+    if (await one(pool, 'select 1 from guests where id = $1', [newId])) throw new Fail(409, 'moved', 'Your bookings moved to another phone.');
     await limit(pool, 'new-guest', request.ip, 300, 10);
     for (let attempt = 0; attempt < 5; attempt++) {
       const saved = await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, $2, $3, $4, $5)
