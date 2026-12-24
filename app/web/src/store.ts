@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'preact/hooks';
-import type { GuestState, Slots, StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
+import type { GuestState, Slots, StaffState, StayKind } from '../../shared/types.ts';
 import { guestView, staffView, type Change } from './overlay.ts';
 
 export type Profile = { id: string; token: string; name: string; phone: string };
@@ -36,8 +36,8 @@ const server = { guest: load<GuestState>('guest-state-2'), staff: load<StaffStat
 export const store = {
   guest: server.guest,
   staff: server.staff,
-  profile: load<Profile>('profile') ?? { id: uuid(), token: secret(), name: '', phone: '' },
-  own: load<Profile>('own-profile'),
+  // An older version swapped in the profile of the person being helped and kept the phone's own one here.
+  profile: load<Profile>('own-profile') ?? load<Profile>('profile') ?? { id: uuid(), token: secret(), name: '', phone: '' },
   staffToken: load<string>('staff-token'),
   jobs: (load<Job[]>('jobs') ?? []).map((job) => ({ ...job, id: job.id ?? uuid(), tries: job.tries ?? 0 })),
   problems: load<Problem[]>('problems') ?? [],
@@ -49,6 +49,7 @@ export const store = {
   staffError: '',
 };
 save('profile', store.profile);
+save('own-profile', null);
 
 let landed: Job[] = [];
 function compose() {
@@ -134,7 +135,7 @@ export async function refresh() {
   forget(seen);
   const known = !!server.guest?.me;
   const found = !!(reply.data as GuestState).me;
-  if (!store.own && (found || known)) setSignedOut(!found);
+  if (found || known) setSignedOut(!found);
   const text = JSON.stringify(reply.data);
   if (text === lastGuest && !seen.length) return;
   lastGuest = text;
@@ -155,7 +156,15 @@ export function startAgain() {
   const old = store.profile.token;
   setJobs((jobs) => jobs.filter((job) => job.token !== old));
   setSignedOut(false);
-  swapTo({ id: uuid(), token: secret(), name: '', phone: '' });
+  store.profile = { id: uuid(), token: secret(), name: '', phone: '' };
+  save('profile', store.profile);
+  setCart({});
+  setHere(null);
+  lastGuest = '';
+  if (server.guest) server.guest = { ...server.guest, me: null, orders: [], care: [] };
+  compose();
+  changed();
+  void refresh();
 }
 
 function loseAccess(message: string) {
@@ -235,14 +244,26 @@ let retry: ReturnType<typeof setTimeout> | undefined;
 const GIVE_WAY = 5;
 const ready = () => store.jobs.find((job) => !job.staff || (store.staffToken && !store.staffError));
 
+let flushing = false;
+let again = false;
 export async function flush() {
-  if (sending) return;
-  if (!('locks' in navigator)) return sendAll();
-  await navigator.locks.request('send', { ifAvailable: true }, (lock) => (lock ? sendAll() : undefined));
+  // Something saved while the last send is wrapping up would otherwise wait for the next poll.
+  if (flushing) { again = true; return; }
+  flushing = true;
+  let sent = false;
+  try {
+    do {
+      again = false;
+      sent = (!('locks' in navigator) ? await sendAll() : await navigator.locks.request('send', { ifAvailable: true }, (lock) => (lock ? sendAll() : false))) || sent;
+    } while (again);
+  } finally {
+    flushing = false;
+  }
+  if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
+  changed();
 }
 
-async function sendAll() {
-  if (sending) return;
+async function sendAll(): Promise<boolean> {
   clearTimeout(retry);
   let sent = false;
   for (let job = ready(); job; job = ready()) {
@@ -273,8 +294,7 @@ async function sendAll() {
     setJobs((jobs) => jobs.filter((j) => j.id !== id));
     changed();
   }
-  if (sent) await Promise.all([store.staffToken && onTeam() ? refreshStaff() : null, onTeam() ? null : refresh()]);
-  changed();
+  return sent;
 }
 
 export function saveProfile(name: string, phone: string) {
@@ -286,30 +306,6 @@ export const profileJob = (): NewJob => ({
   key: `me:${store.profile.id}`, method: 'PUT', path: '/me', token: store.profile.token,
   body: { id: store.profile.id, name: store.profile.name, phone: store.profile.phone },
 });
-
-export function helpGuest(guest: Pick<StaffGuest, 'id' | 'name' | 'phone'>) {
-  store.own ??= store.profile;
-  save('own-profile', store.own);
-  swapTo({ id: guest.id, token: `${store.staffToken}.${guest.id}`, name: guest.name, phone: guest.phone });
-}
-export function stopHelping() {
-  if (!store.own) return;
-  swapTo(store.own);
-  store.own = null;
-  save('own-profile', null);
-}
-function swapTo(profile: Profile) {
-  store.profile = profile;
-  save('profile', profile);
-  setCart({});
-  store.here = null;
-  save('here', null);
-  lastGuest = '';
-  if (server.guest) server.guest = { ...server.guest, me: null, orders: [], care: [] };
-  compose();
-  changed();
-  void refresh();
-}
 
 export function setCart(cart: Record<string, number>) {
   store.cart = cart;

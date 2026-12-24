@@ -1,19 +1,20 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { shiftLabel } from '../../shared/time.ts';
+import { shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts';
 import type { Role, StaffState } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
-import { clearProblem, flush, store, useStore } from './store.ts';
+import { clearProblem, flush, now, store, useStore } from './store.ts';
 import { Button, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 
 type Page = { key: string; icon: IconName; label: string; need: Role[]; bar?: Role[]; under?: string; count?: (s: StaffState) => number };
 const PAGES: Page[] = [
   { key: 'board', icon: 'home', label: 'Home', need: ['admin'], bar: ['admin'] },
-  { key: 'deliver', icon: 'deliver', label: 'Food', need: ['usher', 'admin'], bar: ['usher'], under: 'board', count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
+  { key: 'deliver', icon: 'deliver', label: 'Deliver food', need: ['usher', 'admin'], bar: ['usher'], under: 'board', count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
   { key: 'care', icon: 'care', label: 'Requests', need: ['care', 'admin'], bar: ['care'], under: 'manage', count: (s) => s.care.filter((c) => c.status === 'new').length },
-  { key: 'guests', icon: 'guests', label: 'Bookings', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
-  { key: 'orders', icon: 'orders', label: 'Orders', need: ['money', 'admin'], bar: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
+  { key: 'guests', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
+  { key: 'book', icon: 'addPerson', label: 'Book for someone', need: ['usher', 'money', 'admin'], under: 'guests' },
+  { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'admin'], bar: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
   { key: 'manage', icon: 'event', label: 'Manage', need: ['admin'], bar: ['admin'] },
   { key: 'menu', icon: 'menu', label: 'Menu', need: ['admin'], under: 'manage' },
   { key: 'locations', icon: 'locations', label: 'Places', need: ['admin'], under: 'manage' },
@@ -24,6 +25,7 @@ const PAGES: Page[] = [
   { key: 'clear', icon: 'remove', label: 'Clear test data', need: ['admin'], under: 'event' },
   { key: 'help', icon: 'list', label: 'Help', need: ['usher', 'care', 'money', 'admin'] },
 ];
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
 const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', admin: 'Admin' }[role]);
 const allows = (roles: Role[], staff: StaffState) => roles.some((role) => staff.me.roles.includes(role));
 
@@ -41,9 +43,9 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
   return (
     <div class="shell">
       <header class="topbar noprint">
-        <Logo size={36} /><b class="grow">{page && t(page.label)}</b>
+        <Logo size={36} /><span class="grow" />
         <Sync /><LangSwitch />
-        <button type="button" class="initials" aria-label={staff.me.name} onClick={() => setAccount(true)}>{staff.me.name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase()}</button>
+        <button type="button" class="initials" aria-label={staff.me.name} onClick={() => setAccount(true)}>{initials(staff.me.name)}</button>
       </header>
       <nav class="tabs noprint" aria-label={t('Team')}>
         {bar.map((x) => {
@@ -55,14 +57,24 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
         {above && <a class="backlink noprint" href={`#/team/${above.key}`}><Icon name="back" size={20} />{t(above.label)}</a>}
         {children}
       </main>
-      {account && <Sheet title={staff.me.name} onClose={() => setAccount(false)}>
-        <p>{staff.me.roles.map(roleName).join(', ')}</p>
-        {staff.me.shifts.length > 0 && <section class="stack"><h3>{t('Your shifts')}</h3>{staff.me.shifts.map((n) => <span key={n}>{shiftLabel(staff.event, n, lang())}</span>)}</section>}
-        <a class="btn light" href="#/team/help" onClick={() => setAccount(false)}><Icon name="list" />{t('Help')}</a>
-        <a class="btn light" href="#/map"><Icon name="map" />{t('Find a place')}</a>
-        <a class="btn light" href="#/"><Icon name="home" />{t('Guest screens')}</a>
-      </Sheet>}
+      {account && <Account staff={staff} onClose={() => setAccount(false)} />}
     </div>
+  );
+}
+
+function Account({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
+  const { me, event } = staff;
+  const left = me.shifts.filter((n) => shiftStart(event, n + 1) > now()).sort((a, b) => a - b);
+  const [first, ...later] = left;
+  const label = (n: number) => shiftLabel(event, n, lang());
+  const links: [string, string, IconName][] = [['#/team/help', t('Help'), 'list'], ['#/map', t('Find a place'), 'map'], ['#/', t('Guest screens'), 'home']];
+  return (
+    <Sheet title={t('My account')} onClose={onClose}>
+      <div class="who"><span class="initials">{initials(me.name)}</span><span class="grow"><b>{me.name}</b><small>{me.roles.map(roleName).join(', ')}</small></span></div>
+      {first !== undefined && <div class="next-shift"><small>{t(first === shiftNow(event, now()) ? 'Your shift now' : 'Your next shift')}</small><b>{label(first)}</b>
+        {later.length > 0 && <details><summary>{later.length === 1 ? t('1 more shift') : t('{n} more shifts', { n: later.length })}</summary>{later.map((n) => <p key={n}>{label(n)}</p>)}</details>}</div>}
+      <nav class="links">{links.map(([to, text, icon]) => <a key={to} href={to} onClick={onClose}><Icon name={icon} /><span class="grow">{text}</span><Icon name="next" size={20} /></a>)}</nav>
+    </Sheet>
   );
 }
 

@@ -134,7 +134,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const duty = onDuty(me, event);
     const all = can('admin', 'money');
 
-    const scope = can('usher') ? `o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or (o.stage = 'new' and $2::boolean))` : 'false';
+    const scope = can('usher') ? `o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or (o.stage = 'new' and $2::boolean)) or (o.status in ('unpaid', 'checking') and g.added_by = $1)` : 'false';
     const [{ payments, receipts, refunds }, orders, guests, care, waiting, careTickets, team, crew, desk, stats, invite] = await Promise.all([
       all ? office(revision.everything, readOffice) : { payments: [], receipts: [], refunds: [] },
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : [],

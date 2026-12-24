@@ -8,6 +8,7 @@ import { Icon } from './icons.tsx';
 import { now, useStore, uuid, type StayPick } from './store.ts';
 import { Button, buzz, Chips, Count, Empty, Head, icons, rwf, Skeleton } from './ui.tsx';
 
+export type Catalog = Pick<GuestState, 'event' | 'units' | 'roomTypes'>;
 export const MOST_PICKS = 10;
 export const sumOf = (picks: StayPick[]) => picks.reduce((sum, p) => sum + p.price, 0);
 const pickName = (kind: StayKind, p: StayPick) => (p.unitId ? `${kindName(kind)} ${p.unit}` : t(p.unit));
@@ -18,13 +19,13 @@ const partOf = (c: Choice) => `${c.slots[1] - c.slots[0]}${c.slots[0] % 2}`;
 const part = (c: Choice) => capital(c.label.split(', ')[1] ?? c.label);
 const freeAt = (unit: Unit, choice: Choice) => unit.open && stayPrice(unit, choice.slots) !== null && !unit.busy.some((b) => overlaps(b, choice.slots));
 
-export const stillFree = (guest: GuestState, picks: StayPick[]) =>
+export const stillFree = (guest: Catalog, picks: StayPick[]) =>
   picks.reduce<StayPick[]>((kept, p) => ((p.unitId ? guest.units.some((u) => u.id === p.unitId && u.open && !u.busy.some((b) => overlaps(b, p.slots))) : moreRooms(guest, kept, p.unit, p.slots) > 0) ? [...kept, p] : kept), []);
 
-const moreRooms = (guest: GuestState, picks: StayPick[], type: string, slots: Slots) =>
+const moreRooms = (guest: Catalog, picks: StayPick[], type: string, slots: Slots) =>
   roomsLeft(guest.roomTypes.map((r) => ({ ...r, busy: [...r.busy, ...picks.filter((p) => !p.unitId && p.unit === r.name).map((p) => p.slots)] })), guest.event.rooms, type, slots);
 
-export function PickedStays({ guest, kind, picks, onPicks }: { guest: GuestState; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
+export function PickedStays({ guest, kind, picks, onPicks }: { guest: Catalog; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   return (
     <div class="picked">{picks.map((p, i) => <div class="row between" key={i}>
       <span class="row">{icons[kind]}<span><b>{pickName(kind, p)}</b><br /><small>{slotsLabel(guest.event, kind, p.slots, lang())}</small></span></span>
@@ -33,7 +34,7 @@ export function PickedStays({ guest, kind, picks, onPicks }: { guest: GuestState
   );
 }
 
-export function StayPicker({ guest, kind, picks, onPicks }: { guest: GuestState; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
+export function StayPicker({ guest, kind, picks, onPicks }: { guest: Catalog; kind: StayKind; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   const [chosen, setTime] = useState<number | null>(null);
   const times = choices(guest.event, kind, now(), lang());
   const time = chosen !== null && chosen < times.length ? chosen : 0;
@@ -79,7 +80,7 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: GuestState;
   );
 }
 
-function RoomTypes({ guest, choice, picks, onPicks }: { guest: GuestState; choice: Choice; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
+function RoomTypes({ guest, choice, picks, onPicks }: { guest: Catalog; choice: Choice; picks: StayPick[]; onPicks: (picks: StayPick[]) => void }) {
   if (!guest.roomTypes.length) return <Empty icon="room" title={t('Nothing to book here yet.')} text={t('Look again a little later.')} />;
   const nights = (choice.slots[1] - choice.slots[0]) / 2;
   return (
@@ -99,7 +100,7 @@ function RoomTypes({ guest, choice, picks, onPicks }: { guest: GuestState; choic
   );
 }
 
-export function KindChips({ guest, kind, onKind }: { guest: GuestState; kind: StayKind; onKind: (kind: StayKind) => void }) {
+export function KindChips({ guest, kind, onKind }: { guest: Catalog; kind: StayKind; onKind: (kind: StayKind) => void }) {
   if (kind === 'room' || !guest.units.some((u) => u.kind === 'igitaka')) return null;
   return <Chips label={t('Tent or umbrella')} value={kind} options={[{ value: 'tent' as StayKind, label: t('Tent') }, { value: 'igitaka' as StayKind, label: t('Umbrella') }]} onPick={onKind} />;
 }

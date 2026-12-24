@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { rwTeam } from '../web/src/rw-team.ts';
 import { rw } from '../web/src/rw.ts';
 
-const TEAM = new Set(['team.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx', 'today.tsx', 'charts.tsx', 'care.tsx', 'clear.tsx', 'people.tsx', 'scan.tsx', 'rooms.tsx']);
+const TEAM = new Set(['team.tsx', 'book.tsx', 'admin.tsx', 'guests.tsx', 'money.tsx', 'shell.tsx', 'desk.ts', 'list.tsx', 'today.tsx', 'charts.tsx', 'care.tsx', 'clear.tsx', 'people.tsx', 'scan.tsx', 'rooms.tsx']);
 const read = (dir: string, guestOnly = false) => readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/^rw/.test(f) && !(guestOnly && TEAM.has(f))).map((f) => readFileSync(`${dir}/${f}`, 'utf8')).join('\n');
 
 function phrases(guestOnly = false): string[] {

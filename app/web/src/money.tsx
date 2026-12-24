@@ -3,12 +3,13 @@ import { toGiveBack } from '../../shared/money.ts';
 import { readAmount, readTxid } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
 import type { StaffOrder, StaffPayment, StaffReceipt, StaffRefund, StaffState } from '../../shared/types.ts';
-import { act, change, say } from './desk.ts';
+import { act, change, helperToken, say } from './desk.ts';
 import { titleOf } from './guest.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SearchBox, Tag } from './list.tsx';
-import { store, uuid } from './store.ts';
+import { dialOf, Proof as SendProof } from './pay.tsx';
+import { problem, queued, store, uuid } from './store.ts';
 import { Button, Empty, Field, KindGlyph, Phone, rwf, Sheet, when } from './ui.tsx';
 
 const REASONS = ['We can’t find this payment', 'The amount is too low', 'The screenshot isn’t clear', 'This is for a different order'];
@@ -163,6 +164,20 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
         {txid && <><small>{t('Transaction ID')}: <b>{txid}</b></small><Field label={t('How much did we receive?')} inputMode="numeric" value={amount || String(typed)} onValue={(v) => setAmount(digits(v))} /></>}
         <Button disabled={!txid} onClick={() => { if (txid) void record(order, { method: 'momo', amount: typed, txid }); }}>{t('Attach')}</Button>
       </div>}
+    </section>
+  );
+}
+
+/** Volunteers never handle cash, so they only pass on a MoMo payment. */
+export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status'>; guestId: string; staff: StaffState }) {
+  const [sent, setSent] = useState(order.status === 'checking');
+  const key = `proof:${order.id}`;
+  if (sent && !queued(key) && !problem(key)) return <p class="card">{t('The desk is checking this payment.')}</p>;
+  return (
+    <section class="stack">
+      {staff.event.payCode && <p>{t('They dial this on their phone:')}<br /><b class="dial">{dialOf(staff.event, order.total - order.confirmed)}</b></p>}
+      <SendProof order={order} token={helperToken(guestId)} action={t('Send to the desk')} onSent={() => setSent(true)} />
+      <p class="muted">{t('Paying cash? Send them to the information desk.')}</p>
     </section>
   );
 }

@@ -27,6 +27,7 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 - Guests: no sign-up, no password. A phone secret plus a pass (QR + 5-letter code). Recovery is phone number + code.
 - Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
 - The app is for booking, not attendance. It knows a person only once they book, order or ask for a pastor, and asks only name and phone. No registration, no headcount; only booked tents, umbrellas and rooms are checked in.
+- Team words: **Guests** is who (find, check in, take money, book for someone), **Payments** is the money queue, **Deliver food** is the volunteer's job. Never bring back separate "Bookings" and "Orders" pages. Booking for someone is one team screen (`book.tsx`), never the guest's screens.
 - Food opens only from event start to end. A pastor can be asked for any time before the end; before the start the request has no place and the pastor calls. Tents, umbrellas and rooms can be booked any time.
 - Say Umbrella / Umutaka (plural Imitaka), codes U01 to U10. Never show "igitaka" (it means soil); it survives only as the internal kind.
 - Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
