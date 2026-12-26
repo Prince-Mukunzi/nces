@@ -139,7 +139,7 @@ export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
 export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string };
 
 export type StaffState = {
-  me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean };
+  me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean; hasPassword: boolean };
   crew: CrewMember[];
   event: EventInfo;
   units: Unit[];

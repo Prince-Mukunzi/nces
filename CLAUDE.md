@@ -25,7 +25,7 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 ## Product rules
 
 - Guests: no sign-up, no password. A phone secret plus a pass (QR + 5-letter code). Recovery is phone number + code.
-- Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
+- Team: one-use invite link (7 days) + 6-digit PIN, sent on WhatsApp. After joining they can set a password and sign in at `/admin` with phone number + password; one phone at a time, and a new link clears it. `/admin` never opens without signing in. Roles: `usher` (volunteer), `money` (desk and cashier), `care` (pastor), `admin`. Everyone works shifts. Roles are checked on the server, never by hiding buttons.
 - The app is for booking, not attendance. It knows a person only once they book, order or ask for a pastor, and asks only name and phone. No registration, no headcount; only booked tents, umbrellas and rooms are checked in.
 - Team words: **Guests** is who (find, check in, take money, book for someone), **Payments** is the money queue, **Deliver food** is the volunteer's job. Never bring back separate "Bookings" and "Orders" pages. Booking for someone is one team screen (`book.tsx`), never the guest's screens.
 - Food opens only from event start to end. A pastor can be asked for any time before the end; before the start the request has no place and the pastor calls. Tents, umbrellas and rooms can be booked any time.

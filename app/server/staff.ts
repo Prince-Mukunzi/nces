@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { cleanPhone, readReceipts } from '../shared/momo.ts';
 import { bookingLabel, shiftNow, shiftStart } from '../shared/time.ts';
 import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffReceipt, StaffRefund, StaffState, TeamMember } from '../shared/types.ts';
-import { Fail, hash, hashPin, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
+import { Fail, hash, hashPin, NO_ONE, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
 import { one, rows, tx, type Db } from './db.ts';
 import { limit } from './limit.ts';
 import { answer, remember, REVISION, same, seen, type Live, type Revision } from './live.ts';
@@ -39,15 +39,15 @@ const DAY = 86_400_000;
 // A request for one pastor by name stays with them, unless they have left the team.
 const MAY_TAKE = '(w.id is null or w.id = $1 or not w.active or w.gone)';
 
-type Staff = { id: string; name: string; roles: Role[]; shifts: number[] };
+type Staff = { id: string; name: string; roles: Role[]; shifts: number[]; hasPassword: boolean };
 type GuestRow = Omit<StaffGuest, 'stays'>;
 type Params = { Params: { id: string } };
 
 export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; publicUrl: string }> = async (app, { pool, live, publicUrl }) => {
   async function staff(request: FastifyRequest, ...need: Role[]): Promise<Staff> {
     const secret = secretOf(request);
-    const person = secret && await one<Staff>(pool, 'select id, name, roles, shifts from staff where token_hash = $1 and active and not gone', [secret]);
-    if (!person) throw new Fail(401, 'no_access', 'Your access is off. Ask an admin for a new link.');
+    const person = secret && await one<Staff>(pool, 'select id, name, roles, shifts, password_hash is not null as "hasPassword" from staff where token_hash = $1 and active and not gone', [secret]);
+    if (!person) throw new Fail(401, 'no_access', 'You’re signed out on this phone. Sign in again, or ask an admin for a new link.');
     if (need.length && !need.some((role) => person.roles.includes(role))) throw new Fail(403, 'role', 'Your role cannot do that.');
     return person;
   }
@@ -86,6 +86,32 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     if (joined === 'dead') throw new Fail(410, 'used', 'This link was already used or replaced. Each link works once. Ask an admin for a new one.');
     if (joined === 'wrong') throw new Fail(401, 'pin', 'That PIN is not right.');
     return { token };
+  });
+
+  app.post('/api/staff/sign-in', async (request) => {
+    const body = z.object({ phone: z.string().max(25), password: z.string().min(1).max(100) }).parse(request.body);
+    const phone = cleanPhone(body.phone);
+    if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    await limit(pool, 'sign-in-from', request.ip, 60, 10);
+    await limit(pool, 'sign-in', phone, 8, 10);
+    const people = await rows<{ id: string; password_hash: string }>(pool, 'select id, password_hash from staff where phone = $1 and password_hash is not null and active and not gone order by id limit 5', [phone]);
+    const person = people.find((p) => pinMatches(body.password, p.password_hash));
+    if (!people.length) pinMatches(body.password, NO_ONE);
+    const token = newSecret();
+    // Checks the password again as it saves, in case it was cleared or access was turned off meanwhile.
+    const saved = person && await pool.query('update staff set token_hash = $2 where id = $1 and password_hash = $3 and active and not gone', [person.id, hash(token), person.password_hash]);
+    if (!person || !saved?.rowCount) throw new Fail(401, 'sign_in', 'That phone number and password do not match.');
+    await pool.query(`insert into audit (staff_id, action) values ($1, 'signed_in')`, [person.id]);
+    return { token };
+  });
+
+  app.put('/api/staff/password', async (request) => {
+    const me = await staff(request);
+    const { password } = z.object({ password: z.string().max(100) }).parse(request.body);
+    if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
+    await pool.query('update staff set password_hash = $2 where id = $1', [me.id, hashPin(password)]);
+    await log(pool, me, 'password_set');
+    return { ok: true };
   });
 
   // Everyone in the office sees the same lists, so one read serves them all until something changes.
@@ -601,7 +627,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.delete<Params>('/api/staff/team/:id', async (request) => {
     const me = await staff(request, 'admin');
     await tx(pool, async (db) => {
-      await db.query('update staff set gone = true, token_hash = null, invite_hash = null, pin_hash = null where id = $1', [id.parse(request.params.id)]);
+      await db.query('update staff set gone = true, token_hash = null, invite_hash = null, pin_hash = null, password_hash = null where id = $1', [id.parse(request.params.id)]);
       await keepAnAdmin(db);
       await log(db, me, 'team_removed', { person: request.params.id });
     });
@@ -619,7 +645,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 export async function makeInvite(db: Db, staffId: string, publicUrl: string) {
   const invite = newSecret();
   const pin = newPin();
-  const saved = await db.query(`update staff set invite_hash = $2, invite_until = now() + interval '7 days', pin_hash = $3, pin_tries = 0 where id = $1 and not gone`, [staffId, hash(invite), hashPin(pin)]);
+  const saved = await db.query(`update staff set invite_hash = $2, invite_until = now() + interval '7 days', pin_hash = $3, pin_tries = 0, password_hash = null where id = $1 and not gone`, [staffId, hash(invite), hashPin(pin)]);
   if (!saved.rowCount) throw new Fail(404, 'missing', 'That person was not found.');
   return { link: `${publicUrl}/#/join/${invite}`, pin };
 }

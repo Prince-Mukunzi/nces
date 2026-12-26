@@ -43,7 +43,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   useEffect(() => { if (signedIn) void (office ? loadAdmin() : Promise.resolve()).then(keepForOffline).catch(() => undefined); }, [signedIn, office]);
 
   if (section === 'join') return <Join invite={invite} />;
-  if (!staffToken || staffError) return <main class="full blue"><span class="empty-icon"><Icon name="people" size={34} /></span><h1>{t('Team only')}</h1><p>{staffError ? t(staffError) : t('Open the link an admin sent you.')}</p><a class="btn light" href="#/">{t('Back to home')}</a></main>;
+  if (!staffToken || staffError) return <main class="full blue"><span class="empty-icon"><Icon name="people" size={34} /></span><h1>{t('Team only')}</h1>{staffError && <p>{t(staffError)}</p>}<SignIn /><p>{t('First time, or forgot your password? Ask an admin for a link.')}</p><a class="btn text" href="#/">{t('Back to home')}</a></main>;
   if (!staff) return <ShellSkeleton>{offline ? <Empty icon="offline" title={t('No internet')} text={t('Connect to the internet once to open the team screens.')} /> : <Skeleton tiles={4} />}</ShellSkeleton>;
 
   const pages = pagesFor(staff);
@@ -61,6 +61,30 @@ export default function Team({ section, item, invite }: { section: string; item:
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
         <Button kind="light" onClick={() => { hush(); note.undo?.(); }}>{t(note.undo ? 'Undo' : 'OK')}</Button></div>}
     </Shell>
+  );
+}
+
+function SignIn() {
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    setBusy(true);
+    const reply = await send('POST', '/staff/sign-in', null, { phone, password });
+    setBusy(false);
+    if (!reply.ok) return setError(t(reply.message));
+    setStaffToken((reply.data as { token: string }).token);
+    await refreshStaff();
+  };
+  return (
+    <form class="form wide" onSubmit={submit} noValidate>
+      <Field label={t('Phone')} name="username" type="tel" inputMode="tel" autoComplete="username" placeholder="078 123 4567" value={phone} onValue={setPhone} />
+      <Field label={t('Password')} name="password" type="password" autoComplete="current-password" value={password} onValue={setPassword} />
+      {error && <p class="error" role="alert">{error}</p>}
+      <Button type="submit" disabled={busy || !phone.trim() || !password}>{t(busy ? 'One moment…' : 'Sign in')}</Button>
+    </form>
   );
 }
 

@@ -8,7 +8,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 2. **Manage, Places.** Under **Rooms**, tap **Change** to check the prices, how many rooms there are of each type, and the total. Guests book by type. When the hotel gives the numbers, add them (for a row, the first number and how many), then give each paid booking its room. Write a short direction for every tent, room and hall. Add the site map.
 3. **Menu.** Check prices. Set a stock number only for food that can run out.
 4. **Manage, Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. **Use this wording for everyone** keeps your words for the next person.
-5. Make a second admin now. If the only admin loses their phone, someone with the server password must help.
+5. Make a second admin now. Then each admin taps their initials, **Set a password**. If you lose your phone, open the app's address with `/admin` at the end and sign in with your phone number and password.
 6. **Settings, Print QR signs** only after the final web address is live. The signs contain it.
 7. Practise once with a real phone: book a tent, order food, pay, approve, deliver. Food and the pastor page only open when the event starts, so set **First day** to today in **Settings** while you practise. Set the real date back afterwards.
 8. **Clear the practice data.** In **Settings**, open **Clear test data** and choose what to delete, or **Everything**. The team, places and menu stay. It can't be undone, and it closes when the event starts.
@@ -36,7 +36,8 @@ One person can have several roles. Give only what they need.
 ## Access problems
 
 - **Link does not open.** It works once and for 7 days. Open the person in **Manage, Team** and tap **Make a new link and PIN**. A new link also stops any older unused one. After five wrong PINs the link stops too.
-- **Lost or stolen phone.** Turn **Access** off at once. When they have a phone again, make a new link, then turn access on. The new link signs out the old phone when it is used.
+- **Forgot the password.** Make them a new link. It clears the old password, and they set another one.
+- **Lost or stolen phone.** Sign in on another phone, which signs the lost one out, then change your password. For someone else, turn **Access** off at once. When they have a phone again, make a new link, then turn access on. The new link signs out the old phone when it is used.
 - **Someone left the team.** Remove them. The last admin cannot be removed.
 
 ## After the event

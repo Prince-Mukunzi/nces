@@ -2,10 +2,11 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts';
 import type { Role, StaffState } from '../../shared/types.ts';
+import { act, say } from './desk.ts';
 import { lang, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
 import { clearProblem, flush, now, store, useStore } from './store.ts';
-import { Button, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
+import { Button, Field, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 
 type Page = { key: string; icon: IconName; label: string; need: Role[]; bar?: Role[]; under?: string; count?: (s: StaffState) => number };
 const PAGES: Page[] = [
@@ -55,6 +56,7 @@ export function Shell({ staff, current, children }: { staff: StaffState; current
       </nav>
       <main>
         {above && <a class="backlink noprint" href={`#/team/${above.key}`}><Icon name="back" size={20} />{t(above.label)}</a>}
+        {current === 'board' && !staff.me.hasPassword && <div class="card yellow row between wrap noprint"><span class="grow">{t('Set a password, so you can still get in if you lose this phone.')}</span><Button kind="light" class="small" onClick={() => setAccount(true)}>{t('Set a password')}</Button></div>}
         {children}
       </main>
       {account && <Account staff={staff} onClose={() => setAccount(false)} />}
@@ -74,7 +76,26 @@ function Account({ staff, onClose }: { staff: StaffState; onClose: () => void })
       {first !== undefined && <div class="next-shift"><small>{t(first === shiftNow(event, now()) ? 'Your shift now' : 'Your next shift')}</small><b>{label(first)}</b>
         {later.length > 0 && <details><summary>{later.length === 1 ? t('1 more shift') : t('{n} more shifts', { n: later.length })}</summary>{later.map((n) => <p key={n}>{label(n)}</p>)}</details>}</div>}
       <nav class="links">{links.map(([to, text, icon]) => <a key={to} href={to} onClick={onClose}><Icon name={icon} /><span class="grow">{text}</span><Icon name="next" size={20} /></a>)}</nav>
+      <PasswordForm has={me.hasPassword} />
     </Sheet>
+  );
+}
+
+function PasswordForm({ has }: { has: boolean }) {
+  const [password, setPassword] = useState('');
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!await act('PUT', '/password', { password })) return;
+    setPassword('');
+    say(t('Password saved'));
+  };
+  return (
+    <details open={!has}><summary>{t(has ? 'Change my password' : 'Set a password')}</summary>
+      <form class="form" onSubmit={save}>
+        <p class="muted">{t('Sign in at {address} with your phone number and this password. Signing in on another phone signs this one out.', { address: `${location.host}/admin` })}</p>
+        <Field label={t('New password')} name="new-password" type="password" autoComplete="new-password" maxLength={100} hint={t('At least 8 characters, with at least one letter. Not your MoMo PIN.')} value={password} onValue={setPassword} />
+        <Button type="submit" disabled={!password}>{t('Save')}</Button>
+      </form></details>
   );
 }
 
