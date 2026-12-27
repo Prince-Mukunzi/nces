@@ -14,7 +14,7 @@ type Row = { id: string; guest_id: string; kind: OrderKind; total: number; statu
 
 type Wanted = { unitId: string; slots: Slots } | { roomType: string; slots: Slots };
 export type NewOrder =
-  | { id: string; kind: 'food'; placeId: string; total: number; lines: { dishId: string; qty: number }[] }
+  | { id: string; kind: 'food'; placeId: string | null; room: string; total: number; lines: { dishId: string; qty: number }[] }
   | { id: string; kind: StayKind; stays: Wanted[]; total: number };
 
 const lockOrder = (db: Db, id: string) =>
@@ -105,6 +105,13 @@ export function duringEvent(event: EventInfo, now = Date.now()) {
   if (phase === 'after') throw new Fail(409, 'ended', 'The event has ended.');
 }
 
+/** A typed room number becomes the real room when the hotel's rooms are in the list. */
+export async function placeOf(db: Db, placeId: string | null, room: string): Promise<{ id: string | null; room: string }> {
+  if (placeId || !room) return { id: placeId, room: '' };
+  const known = await one<{ id: string }>(db, `select id from units where kind = 'room' and not gone and lower(name) in (lower($1), 'room ' || lower($1)) limit 1`, [room]);
+  return known ? { id: known.id, room: '' } : { id: null, room };
+}
+
 export async function createOrder(db: Db, guestId: string, input: NewOrder, now = Date.now()) {
   const existing = await one<Row>(db, 'select id, guest_id, kind, total, status from orders where id = $1', [input.id]);
   if (existing) {
@@ -125,15 +132,16 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
   if (!shown) throw new Fail(409, 'closed', 'This is closed at the moment.');
   if (input.kind === 'food') duringEvent(event, now);
 
-  const insert = (total: number, placeId: string | null) => {
+  const insert = (total: number, placeId: string | null, room = '') => {
     if (total !== input.total) throw new Fail(409, 'price_changed', 'The price just changed. Check it and try again.');
-    return db.query(`insert into orders (id, guest_id, kind, total, status, place_id, expires_at, paid_at)
-      values ($1, $2, $3, $4, $5, $6, case when $4 = 0 then null else now() + make_interval(mins => $7) end, case when $4 = 0 then now() end)`,
-      [input.id, guestId, input.kind, total, total === 0 ? 'paid' : 'unpaid', placeId, event.holdMinutes]);
+    return db.query(`insert into orders (id, guest_id, kind, total, status, place_id, expires_at, paid_at, room)
+      values ($1, $2, $3, $4, $5, $6, case when $4 = 0 then null else now() + make_interval(mins => $7) end, case when $4 = 0 then now() end, $8)`,
+      [input.id, guestId, input.kind, total, total === 0 ? 'paid' : 'unpaid', placeId, event.holdMinutes, room]);
   };
 
   if (input.kind === 'food') {
-    if (!await one(db, 'select 1 from units where id = $1 and not gone', [input.placeId])) throw new Fail(409, 'place', 'That location is no longer used. Pick another.');
+    const place = await placeOf(db, input.placeId, input.room);
+    if (!place.room && !await one(db, 'select 1 from units where id = $1 and not gone', [place.id])) throw new Fail(409, 'place', 'That location is no longer used. Pick another.');
     const wanted = new Map<string, number>();
     for (const line of input.lines) wanted.set(line.dishId, (wanted.get(line.dishId) ?? 0) + line.qty);
     const dishes = await rows<{ id: string; name: string; price: number; open: boolean }>(db,
@@ -141,7 +149,7 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
     const missing = dishes.find((d) => !d.open);
     if (missing) throw new Fail(409, 'sold_out', 'Something in your order has sold out.');
     if (dishes.length !== wanted.size) throw new Fail(409, 'sold_out', 'Something in your order is no longer on the menu.');
-    await insert(dishes.reduce((sum, d) => sum + d.price * (wanted.get(d.id) ?? 0), 0), input.placeId);
+    await insert(dishes.reduce((sum, d) => sum + d.price * (wanted.get(d.id) ?? 0), 0), place.id, place.room);
     for (const dish of dishes) {
       await db.query('insert into order_lines (order_id, dish_id, name, price, qty) values ($1, $2, $3, $4, $5)',
         [input.id, dish.id, dish.name, dish.price, wanted.get(dish.id)]);

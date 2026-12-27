@@ -1,6 +1,6 @@
 # 48 Hours of Prayer app
 
-Tents, umbrellas, rooms, food delivery, MoMo payment checks and pastoral requests for the ADEPR Ntora prayer event. Guests open a web address and can add it to their home screen. The team uses the same address with a personal link and PIN.
+Tents, rooms, food delivery, MoMo payment checks and pastoral requests for the ADEPR Ntora prayer event. Guests open a web address and can add it to their home screen. The team uses the same address with a personal link and PIN.
 
 ## Run it
 
@@ -10,7 +10,7 @@ Needs Node 24 and PostgreSQL 16 or newer.
 npm ci
 cp .env.example .env        # then set DATABASE_URL and PUBLIC_URL
 npm run build
-npm run cli -- seed         # tents, umbrellas, halls and the menu
+npm run cli -- seed         # tents, halls and the menu
 npm run cli -- admin "Full Name" 078XXXXXXX
 npm start
 ```

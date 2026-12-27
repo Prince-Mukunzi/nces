@@ -166,7 +166,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : [],
       all ? everyGuest(revision.everything, () => readGuests(true)) : volunteerGuests(revision.everything, () => readGuests(false)),
       can('care') ? rows<StaffCare>(pool, `
-        select ${CARE_COLUMNS}, c.topic, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
+        select ${CARE_COLUMNS}, c.topic, c.party, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
         from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id left join units u on u.id = c.place_id
         where (c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met')) order by c.status desc, c.created_at`, [me.id]) : [],
       one<{ n: number }>(pool, `select count(*)::int as n from care where status = 'new'`),

@@ -17,7 +17,7 @@ import { send, store, uuid } from './store.ts';
 import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, rwf, Select, Sheet, shrink, Skeleton, Switch, TimePick, when } from './ui.tsx';
 
 const digits = (v: string) => v.replace(/\D/g, '');
-const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
+const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
 const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
@@ -189,7 +189,7 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
   const set = (change: Partial<Draft>) => unit && setUnit({ ...unit, ...change });
   return (
     <>
-      <PageHead title={t('Places')} about={t('Tents, umbrellas, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
+      <PageHead title={t('Places')} about={t('Tents, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} /><Filters label={t('Places')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} /></div>
       {kind === 'room' && <RoomDesk staff={staff} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
       <DataView name="locations" rows={units.filter((u) => `${u.name} ${u.label} ${u.direction}`.toLowerCase().includes(find.trim().toLowerCase()))} id={(u) => u.id} narrowed={!!find.trim() && units.length > 0} onOpen={(u) => setUnit({ ...u, many: '1' })}
@@ -334,7 +334,7 @@ function EventPage({ staff }: { staff: StaffState }) {
       {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
       {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && staff.team.some((m) => m.shifts.length) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
-      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent or umbrella', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
+      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
     </form>
   );

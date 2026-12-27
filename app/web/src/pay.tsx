@@ -8,7 +8,7 @@ import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, store, useClock, useStore, uuid } from './store.ts';
 import { Button, buzz, go, Head, isApple, Rays, rwf } from './ui.tsx';
 
-const REBOOK: Record<string, string> = { food: '#/food', tent: '#/tent', igitaka: '#/igitaka', room: '#/room' };
+const REBOOK: Record<string, string> = { food: '#/food', tent: '#/tent', igitaka: '#/tent', room: '#/room' };
 
 export function OrderPage({ id }: { id: string }) {
   const { guest, offline } = useStore();

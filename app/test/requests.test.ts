@@ -266,3 +266,32 @@ test('a pastor can be asked for while registering, before the event', async () =
   vi.setSystemTime(Date.parse('2027-01-01T06:00:00+02:00'));
   expect((await ask(null)).body['code']).toBe('ended');
 });
+
+test('a pastor sees who is coming, an admin does not, and older phones can leave it out', async () => {
+  const [token, pastor, admin] = [await guest(), await member('care'), await member('admin')];
+  const placeId = (await state(token)).units[0]?.id;
+  const ask = (extra: object) => call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId, ...extra });
+  expect((await ask({ party: 'couple' })).status).toBe(200);
+  expect((await ask({})).status).toBe(200);
+  expect((await ask({ party: 'crowd' })).status).toBe(400);
+  expect((await staffState(pastor.token)).care.map((c) => c.party).sort()).toEqual(['couple', null]);
+  expect(JSON.stringify(await staffState(admin.token))).not.toMatch(/couple|"party"/);
+});
+
+test('a hotel room that is not in the list can be typed, for food and for a pastor', async () => {
+  const [token, pastor, admin] = [await guest(), await member('care'), await member('admin')];
+  const { placeId: _, ...order } = await food(token);
+  const buy = (extra: object) => call(token, 'POST', '/orders', { ...order, id: uuid(), ...extra });
+  expect((await buy({ placeId: null })).body['code']).toBe('place');
+  expect((await buy({ placeId: null, room: '<b>' })).status).toBe(400);
+  expect((await buy({ placeId: null, room: ' 214 ' })).status).toBe(200);
+  expect((await state(token)).orders[0]?.place).toBe('Room 214');
+  expect((await staffState(admin.token)).orders[0]?.place).toBe('Room 214');
+  expect((await call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId: null, room: '12B' })).status).toBe(200);
+  expect((await staffState(pastor.token)).care[0]?.place).toBe('Room 12B');
+
+  const id = uuid();
+  await pool.query(`insert into units (id, kind, name, label, sleeps, price_full) values ($1, 'room', 'R305', 'Single room', 1, 30000)`, [id]);
+  expect((await buy({ placeId: null, room: 'r305' })).status).toBe(200);
+  expect((await pool.query('select room from orders where place_id = $1', [id])).rows).toEqual([{ room: '' }]);
+});

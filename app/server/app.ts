@@ -13,7 +13,7 @@ import { codeOf, one, tx, type Db } from './db.ts';
 import { phoneOrNone } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
-import { cancelOrder, createOrder, duringEvent, submitProof } from './orders.ts';
+import { cancelOrder, createOrder, duringEvent, placeOf, submitProof } from './orders.ts';
 import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
 import { PAGE_HEADERS } from './headers.ts';
@@ -24,16 +24,17 @@ const id = z.uuid();
 const slots = z.tuple([z.int().min(0).max(40), z.int().min(1).max(40)]);
 
 const profileInput = z.object({ name: z.string().trim().min(2).max(60), phone: z.string().max(25) });
+const room = z.string().trim().max(12).regex(/^([\p{L}\d][\p{L}\d .-]*)?$/u).default('');
 const orderInput = z.discriminatedUnion('kind', [
   z.object({
-    id, kind: z.literal('food'), placeId: id, total: z.int().min(0),
+    id, kind: z.literal('food'), placeId: id.nullable(), room, total: z.int().min(0),
     lines: z.array(z.object({ dishId: id, qty: z.int().min(1).max(50) })).min(1).max(30),
   }),
   z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), stays: z.array(z.union([z.object({ unitId: id, slots }), z.object({ roomType: z.string().max(60), slots })])).min(1).max(10), total: z.int().min(0) }),
 ]);
 const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
 const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
-const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), note: z.string().trim().max(400), pastorId: id.nullable().default(null) });
+const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), room, note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null) });
 
 const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
   || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && (o.kind === 'food' ? o.place === message.place : o.stays.some((s) => s.unit === message.place)));
@@ -253,14 +254,15 @@ export async function buildApp(pool: pg.Pool, options: Options) {
       const guest = await guestId(db, request);
       // Without a place it was asked before the event: the pastor calls.
       const event = await readEvent(db);
-      if (body.placeId || phaseOf(event, Date.now()) === 'after') duringEvent(event);
+      if (body.placeId || body.room || phaseOf(event, Date.now()) === 'after') duringEvent(event);
       const open = await one<{ n: number }>(db, `select count(*)::int as n from care where guest_id = $1 and status in ('new', 'assigned') and id <> $2`, [guest, body.id]);
       if ((open?.n ?? 0) >= 3) throw new Fail(409, 'too_many', 'You already have requests waiting. Someone will come to you.');
       if (body.pastorId && !await one(db, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [body.pastorId])) {
         throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
       }
-      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id) values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing',
-        [body.id, guest, body.topic, body.wanted, body.placeId, body.note, body.pastorId]);
+      const place = await placeOf(db, body.placeId, body.room);
+      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id, party, room) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing',
+        [body.id, guest, body.topic, body.wanted, place.id, body.note, body.pastorId, body.party, place.room]);
     });
     return { ok: true };
   });

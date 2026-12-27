@@ -25,7 +25,6 @@ export async function seed(db: Db): Promise<boolean> {
     db.query('insert into units (id, kind, name, label, sleeps, price_half, price_full) values ($1, $2, $3, $4, 2, $5, $6)', [randomUUID(), kind, name, label, half, full]);
   const code = (letter: string, n: number) => `${letter}${String(n).padStart(2, '0')}`;
   for (let i = 1; i <= 20; i++) await unit('tent', code('T', i), '', 5000, 10000);
-  for (let i = 1; i <= 10; i++) await unit('igitaka', code('U', i), '', 3000, 6000);
   for (const zone of ['A', 'B', 'C']) await unit('hall', `H-${zone}`, `Main hall, zone ${zone}`, null, 0);
   await unit('hall', 'BIG', 'Big tent', null, 0);
   await unit('desk', 'DESK', 'Information desk', null, 0);

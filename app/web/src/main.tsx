@@ -22,7 +22,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
   return (
     <div class="page">
       <Offline />
-      {signedOut && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
+      {signedOut && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'room' ? <Stay key={page} kind={page} />
         : page === 'map' ? <SiteMap />
         : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'help' ? <Suspense fallback={<Skeleton />}><HelpPage /></Suspense> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>
@@ -55,4 +55,17 @@ if (root) render(<App />, root);
 start();
 sessionStorage.removeItem('retried');
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+// A saved copy opens first, so swap in a new version once it is ready. Only on the home page, so nobody loses a form.
+function keepFresh(worker: ServiceWorkerContainer) {
+  let updating = !!worker.controller;
+  let ready = false;
+  const swap = () => { if (ready && !location.hash.split('/')[1]) location.reload(); };
+  worker.addEventListener('controllerchange', () => { ready = updating; updating = true; swap(); });
+  addEventListener('hashchange', swap);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void worker.getRegistration().then((found) => found?.update()).catch(() => undefined);
+  });
+  void worker.register('/sw.js').catch(() => undefined);
+}
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) keepFresh(navigator.serviceWorker);

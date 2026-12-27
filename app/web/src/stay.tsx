@@ -111,23 +111,17 @@ function RoomTypes({ guest, choice, picks, onPicks }: { guest: Catalog; choice: 
   );
 }
 
-export function KindChips({ guest, kind, onKind }: { guest: Catalog; kind: StayKind; onKind: (kind: StayKind) => void }) {
-  if (kind === 'room' || !guest.units.some((u) => u.kind === 'igitaka')) return null;
-  return <Chips label={t('Tent or umbrella')} value={kind} options={[{ value: 'tent' as StayKind, label: t('Tent') }, { value: 'igitaka' as StayKind, label: t('Umbrella') }]} onPick={onKind} />;
-}
-
-export function Stay({ first }: { first: StayKind }) {
+export function Stay({ kind }: { kind: 'tent' | 'room' }) {
   const { guest } = useStore();
-  const [kind, setKind] = useState<StayKind>(first);
   const [picked, setPicks] = useState<StayPick[]>([]);
   const [open, setOpen] = useState(false);
-  const title = t({ room: 'Pick your rooms', igitaka: 'Pick your umbrellas', tent: 'Pick your tents' }[kind]);
+  const title = t(kind === 'room' ? 'Pick your rooms' : 'Pick your tents');
   if (!guest) return <><Head title={title} color="blue" /><main class="body"><Skeleton rows={0} tiles={8} /></main></>;
   const picks = stillFree(guest, picked);
   const total = sumOf(picks);
   return (
     <>
-      <Head title={title} color="blue"><KindChips guest={guest} kind={kind} onKind={(k) => { setKind(k); setPicks([]); }} /></Head>
+      <Head title={title} color="blue" />
       <main class="body"><StayPicker key={kind} guest={guest} kind={kind} picks={picks} onPicks={setPicks} /></main>
       {picks.length > 0 && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{chosenLabel(kind, picks)}</span><span>{rwf(total)}</span></Button></div>}
       {open && picks.length > 0 && (
