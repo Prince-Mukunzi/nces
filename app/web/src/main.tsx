@@ -41,6 +41,7 @@ function App() {
 }
 
 function arrive() {
+  if (/^\/admin\/?$/.test(location.pathname)) history.replaceState(null, '', '/#/team');
   const code = /^#\/at\/([^/]+)/.exec(location.hash)?.[1];
   if (!code) return;
   setHere(decodeURIComponent(code).toUpperCase());

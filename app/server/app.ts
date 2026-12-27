@@ -79,7 +79,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const helper = helperOf(request);
     if (!helper) return null;
     const person = await one<{ id: string; roles: string[] }>(db, `select id, roles from staff where token_hash = $1 and active and not gone and roles && '{usher,money,admin}'`, [helper.staff]);
-    if (!person) throw new Fail(401, 'no_access', 'Your access is off. Ask an admin for a new link.');
+    if (!person) throw new Fail(401, 'no_access', 'You’re signed out on this phone. Sign in again, or ask an admin for a new link.');
     if (!await one(db, 'select 1 from guests where id = $1', [helper.guestId])) throw new Fail(404, 'gone', 'That is no longer there. Refresh and try again.');
     if (request.method !== 'GET') await db.query('insert into audit (staff_id, action, detail) values ($1, $2, $3)', [person.id, 'helped', { guest: helper.guestId, did: `${request.method} ${request.url}` }]);
     return { guestId: helper.guestId, staffId: person.id, seesPhones: person.roles.some((role) => role === 'money' || role === 'admin') };

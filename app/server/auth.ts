@@ -23,6 +23,9 @@ export function hashPin(pin: string): string {
   return `${salt}:${scryptSync(pin, salt, 32).toString('hex')}`;
 }
 
+// Checked when nobody has that phone number, so a wrong number takes as long as a wrong password.
+export const NO_ONE = hashPin(newSecret());
+
 export function pinMatches(pin: string, stored: string): boolean {
   const [salt = '', digest = ''] = stored.split(':');
   const actual = scryptSync(pin, salt, 32);

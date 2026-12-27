@@ -16,8 +16,8 @@ const WHO: { value: Who; label: string }[] = [
 ];
 
 const JOIN: [string, string] = [
-  `Open the link an admin sent you and type the 6-number PIN that came with it. You do this once, within 7 days, on the phone you will use. If the link doesn’t open, ask an admin for a new one.`,
-  `Fungura link umuyobozi yakoherereje, wandike PIN y’imibare 6 yaje na yo. Ubikora rimwe, mu minsi 7, kuri telefoni uzakoresha. Niba link idafunguka, saba umuyobozi indi nshya.`,
+  `Open the link an admin sent you and type the 6-number PIN that came with it. You do this once, within 7 days, on the phone you will use. If the link doesn’t open, ask an admin for a new one. Then tap your initials at the top and choose **Set a password**. With it you can sign in on another phone by adding **/admin** to the app’s address.`,
+  `Fungura link umuyobozi yakoherereje, wandike PIN y’imibare 6 yaje na yo. Ubikora rimwe, mu minsi 7, kuri telefoni uzakoresha. Niba link idafunguka, saba umuyobozi indi nshya. Hanyuma kanda inyuguti z’izina ryawe hejuru, uhitemo **Shyiraho ijambo ry’ibanga**. Rigufasha kwinjirira ku yindi telefoni wongeye **/admin** kuri aderesi ya porogaramu.`,
 ];
 
 const TOPICS: Topic[] = [
@@ -152,8 +152,8 @@ const TOPICS: Topic[] = [
     `Open the order or person and tap **Delete** or **Remove**. Deleting a person deletes their orders and payments too.`,
     `Fungura komande cyangwa umuntu, ukande **Siba** cyangwa **Kuraho**. Gusiba umuntu bisiba na komande n’ubwishyu bwe.`] },
   { who: 'admin', q: [`A team link doesn’t open, or a phone is lost`, `Link y’itsinda idafunguka, cyangwa telefoni yatakaye`], a: [
-    `Open the person in **Team** and tap **Make a new link and PIN**. This also stops any older unused link. Lost or stolen phone: turn **Access** off at once, make a new link when they have a phone again, then turn access back on. The last admin can’t be removed.`,
-    `Fungura uwo muntu muri **Itsinda**, ukande **Kora link na PIN bishya**. Bihagarika na link ya kera itarakoreshwa. Telefoni yatakaye cyangwa yibwe: zimya **Uburenganzira** ako kanya, umukorere link nshya abonye indi telefoni, hanyuma wongere ufungure. Umuyobozi wa nyuma ntashobora gukurwamo.`] },
+    `Open the person in **Team** and tap **Make a new link and PIN**. This also stops any older unused link and clears their password. Lost or stolen phone: turn **Access** off at once, make a new link when they have a phone again, then turn access back on. The last admin can’t be removed.`,
+    `Fungura uwo muntu muri **Itsinda**, ukande **Kora link na PIN bishya**. Bihagarika na link ya kera itarakoreshwa, bigasiba n’ijambo ry’ibanga rye. Telefoni yatakaye cyangwa yibwe: zimya **Uburenganzira** ako kanya, umukorere link nshya abonye indi telefoni, hanyuma wongere ufungure. Umuyobozi wa nyuma ntashobora gukurwamo.`] },
   { who: 'admin', q: [`Something looks wrong`, `Hari ikitagenda`], a: [
     `**No internet on one phone**: it’s that phone; work waits and sends later.\n**No internet on every phone**: open /api/health on the app’s address. If it doesn’t say ok, call whoever runs the server.\n**Too many tries**: wait 10 minutes.\n**The whole app is down**: write orders on paper with name, place and amount, and add them later under **Guests**.`,
     `**Nta interineti kuri telefoni imwe**: ni iyo telefoni; ibyakozwe birategereza bikoherezwa nyuma.\n**Nta interineti kuri telefoni zose**: fungura /api/health kuri aderesi ya porogaramu. Niba itanditse ok, hamagara ushinzwe seriveri.\n**Wagerageje kenshi**: tegereza iminota 10.\n**Porogaramu yose yahagaze**: andika komande ku rupapuro, izina, ahantu n’amafaranga, uzazongeremo nyuma muri **Abashyitsi**.`] },
