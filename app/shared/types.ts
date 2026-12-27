@@ -73,6 +73,7 @@ export type Order = {
   usher: string;
 };
 
+export type Party = 'alone' | 'couple' | 'family';
 export type Topic = 'prayer' | 'counselling' | 'family' | 'other' | 'private';
 export type CareStatus = 'new' | 'assigned' | 'met' | 'closed' | 'cancelled';
 export type Care = { id: string; wanted: string | null; place: string; status: CareStatus; helper: string; wants: string; meetAt: string | null; meetPlace: string };
@@ -119,7 +120,7 @@ export type StaffPayment = {
   createdAt: string;
 };
 export type StaffReceipt = { txid: string; amount: number; sender: string; createdAt: string };
-export type StaffCare = Care & { topic: Topic; note: string; guest: string; phone: string; direction: string; createdAt: string };
+export type StaffCare = Care & { topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
 export type CareTicket = { id: string; status: CareStatus; wanted: string | null; wants: string; staffId: string | null; helper: string; createdAt: string };
 export type CareStats = {
   asked: number;

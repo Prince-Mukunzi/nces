@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, placesOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
-import type { Care as CareRequest, Dish, GuestState, Message, Order, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
+import type { Care as CareRequest, Dish, GuestState, Message, Order, Party, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
@@ -10,10 +10,12 @@ import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, 
 import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, KindGlyph, LangSwitch, Logo, MomentPick, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
+const PARTIES: [Party, string][] = [['alone', 'Just me'], ['couple', 'A couple'], ['family', 'A family']];
 
 export const kindName = (kind: StayKind) => t({ tent: 'Tent', igitaka: 'Umbrella', room: 'Room' }[kind]);
 export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Umbrellas', room: 'Rooms' }[kind]);
 export const TOPIC_NAMES = Object.fromEntries(TOPICS) as Record<Topic, string>;
+export const PARTY_NAMES = Object.fromEntries(PARTIES) as Record<Party, string>;
 export const noNumber = (o: Order) => o.stays.some((s) => !s.unitId);
 export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : noNumber(o) ? placesOf(o.stays, (s) => (s.unitId ? s.unit : t(s.unit))) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
 
@@ -100,7 +102,7 @@ function PullPass({ children }: { children: ComponentChildren }) {
 }
 
 type Tile = 'food' | 'tent' | 'room' | 'care';
-const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['food', 'Order food', 'showFood'], ['tent', 'Book a tent or umbrella', 'showTent'], ['room', 'Get a room', 'showRoom'], ['care', 'Talk to a pastor', 'showCare']];
+const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['food', 'Order food', 'showFood'], ['tent', 'Book a tent', 'showTent'], ['room', 'Get a room', 'showRoom'], ['care', 'Talk to a pastor', 'showCare']];
 
 export function Home() {
   const guest = useGuest();
@@ -152,7 +154,7 @@ function CareCard({ care }: { care: CareRequest }) {
   );
 }
 
-const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']];
+const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['room', 'Rooms']];
 
 export function PlacePick({ title, all, orders, here, value, onPick }: { title: string; all: Unit[]; orders: Order[]; here: string | null; value: string | null; onPick: (id: string) => void }) {
   const units = all.filter((u) => u.open);
@@ -264,7 +266,7 @@ export function Food() {
   };
   return (
     <>
-      <Head title={t('Order food')} color="blue"><p>{here ? `${t('A volunteer brings it to you')}, ${here}` : t('We deliver to your tent, umbrella or room. Have its code ready, like T07.')}</p></Head>
+      <Head title={t('Order food')} color="blue"><p>{here ? `${t('A volunteer brings it to you')}, ${here}` : t('We deliver to your tent or room. Have its code ready, like T07.')}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
         {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
         <Dishes dishes={dishes} cart={cart} serving={serving} onChange={change} />
@@ -282,6 +284,7 @@ export function Care() {
   useClock(30_000);
   const before = !!guest && phase(guest) === 'before';
   const over = !!guest && phase(guest) === 'after';
+  const [party, setParty] = useState<Party>('alone');
   const [topic, setTopic] = useState<Topic>('private');
   const [time, setTime] = useState('');
   const [later, setLater] = useState(false);
@@ -327,6 +330,8 @@ export function Care() {
       <Head title={t('Talk to a pastor')} color="blue"><p>{t('It’s free, and only the pastors see this.')}</p></Head>
       <main class="body">
         {before && <p class="card yellow">{t('We haven’t started yet. A pastor will call you to agree on a time and place.')}</p>}
+        <h3>{t('Who is coming?')}</h3>
+        <Chips label={t('Who is coming?')} value={party} options={PARTIES.map(([value, label]) => ({ value, label: t(label) }))} onPick={setParty} />
         <details>
           <summary>{t('Add details (optional)')}</summary>
           <div class="stack">
@@ -349,7 +354,7 @@ export function Care() {
       {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} {...(before ? {} : { place: where, onPlace: setWhere })} onClose={() => setOpen(false)} onGo={() => {
         const id = uuid();
         const wanted = later && time ? momentOf(time) : null;
-        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, topic, wanted, note, placeId: before ? null : where, pastorId: pastor || null } });
+        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, party, topic, wanted, note, placeId: before ? null : where, pastorId: pastor || null } });
         setSent(id);
       }} />}
     </>
@@ -380,8 +385,8 @@ export function SiteMap() {
         {!!guest?.event.mapVersion && <a href={`/api/map?v=${guest.event.mapVersion}`}><img class="map-img" src={`/api/map?v=${guest.event.mapVersion}`} alt={t('Map of the site')} loading="lazy" /></a>}
         <Field label={t('Find a code or place')} type="search" value={find} onValue={setFind} />
         {!guest && <Skeleton />}
-        {guest && !units.length && <Empty icon="search" title={t('Nothing matches.')} text={t('Ask at the information desk')} />}
-        <div class="list">{units.map((u) => <div class="item" key={u.id}>{icons[u.kind]}<span class="grow"><b>{u.name}</b>{u.label && `, ${t(u.label)}`}<br /><small>{u.direction || t(u.kind === 'hall' ? 'Shared place, no booking needed' : 'Ask at the information desk')}</small></span></div>)}</div>
+        {guest && !units.length && <Empty icon="search" title={t('Nothing matches.')} text={t('Ask at the information desk, at the entrance')} />}
+        <div class="list">{units.map((u) => <div class="item" key={u.id}>{icons[u.kind]}<span class="grow"><b>{u.name}</b>{u.label && `, ${t(u.label)}`}<br /><small>{u.direction || t(u.kind === 'hall' ? 'Shared place, no booking needed' : u.kind === 'desk' ? 'At the entrance' : 'Ask at the information desk, at the entrance')}</small></span></div>)}</div>
       </main>
     </>
   );

@@ -38,7 +38,7 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
     if (await change('PUT', `/messages/${uuid()}`, { text: text.trim(), placeId: one ? placeId : null, until: until() }, { label: t('Send a message'), done: one && place ? t('People at {place} can see it now.', { place: place.name }) : t('Everyone can see it now.') })) onClose();
   };
   const name = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
-  const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['igitaka', 'Umbrellas'], ['room', 'Rooms']] as const;
+  const kinds = [['hall', 'Halls'], ['desk', 'Desks'], ['tent', 'Tents'], ['room', 'Rooms']] as const;
   const live = stillUp(staff);
   return (
     <Sheet title={t('Send a message')} onClose={onClose}>

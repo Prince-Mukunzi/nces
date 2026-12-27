@@ -335,7 +335,7 @@ export const rwTeam: Record<string, string> = {
   "The event has started": "Igikorwa cyatangiye",
   "This is off so real orders can’t be deleted by accident. If you were only practising, set the first day back to the real date.": "Ibi byafunzwe kugira ngo komande nyazo zidasibwa ku bw’impanuka. Niba wageragezaga gusa, subiza umunsi wa mbere ku itariki nyayo.",
   "Open the event settings": "Fungura igenamiterere ry’igikorwa",
-  "Tents, umbrellas, rooms and shared places": "Amahema, imitaka, ibyumba n’ahantu rusange",
+  "Tents, rooms and shared places": "Amahema, ibyumba n’ahantu rusange",
   "Room types and prices": "Ubwoko bw’ibyumba n’ibiciro",
   "All rooms together": "Ibyumba byose hamwe",
   "number not set": "umubare nturashyirwaho",
