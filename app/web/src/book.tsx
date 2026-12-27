@@ -111,12 +111,11 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
 
 function Finish({ staff, made, guest, guestId, onMore, onNext }: { staff: StaffState; made: Made; guest: StaffGuest | undefined; guestId: string; onMore: () => void; onNext: () => void }) {
   const [printing, setPrinting] = useState(false);
-  const [paid, setPaid] = useState(false);
   const office = staff.me.roles.includes('admin') || staff.me.roles.includes('money');
   const order = staff.orders.find((o) => o.id === made.id);
   const failed = problem(jobOf(made));
   const waiting = !!queued(jobOf(made));
-  const done = made.what === 'care' || made.total === 0 || paid || order?.status === 'paid';
+  const done = made.what === 'care' || made.total === 0 || order?.status === 'paid';
   const title = failed ? t('That didn’t go through') : waiting ? t('Not sent yet') : made.what === 'care' ? t('A pastor has been asked') : done ? t('All done') : t('Booked. Now the payment.');
   return (
     <Sheet wide firm title={title} onClose={() => book(null)}><div class="booking">
@@ -125,7 +124,7 @@ function Finish({ staff, made, guest, guestId, onMore, onNext }: { staff: StaffS
         : waiting ? <p class="card yellow">{t(made.what === 'care' ? 'It sends by itself when there is internet.' : 'It sends by itself when there is internet. Don’t take any money before that.')}</p>
         : !done && <>
           <div><span class="amount">{rwf(made.total)}</span>{order?.status !== 'checking' && <p class="muted">{t('Kept for {n} minutes until it is paid.', { n: staff.event.holdMinutes })}</p>}</div>
-          {!office ? <VolunteerPay order={order ?? { id: made.id, total: made.total, confirmed: 0, status: 'unpaid', asked: null }} guestId={guestId} staff={staff} onPaid={() => setPaid(true)} />
+          {!office ? <VolunteerPay order={order ?? { id: made.id, total: made.total, confirmed: 0, status: 'unpaid' }} guestId={guestId} staff={staff} />
             : order ? <OrderMoney order={order} staff={staff} /> : <p class="muted">{t('One moment…')}</p>}
         </>}
       {done && !waiting && !failed && guest?.code && <div class="card stack"><span><small>{t('Their code')}</small><br /><span class="code">{guest.code}</span></span>

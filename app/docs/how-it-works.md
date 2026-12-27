@@ -40,9 +40,9 @@ Changes are queued on the phone (`store.ts`) with an ID made there, and sent in 
 
 ## Payments
 
-`server/provider.ts` is the only place that knows a payment company. It has two jobs: `ask` puts a MoMo prompt on a phone, `look` says whether that request was paid. While a guest waits, their screen asks the server every few seconds, and the server asks the provider. Paid money is always recorded: if the place was lost meanwhile the order needs help, and money for a cancelled order shows under **To give back**.
+Guests dial the church's MoMo code and paste the SMS they get (`shared/momo.ts` reads it). The desk pastes the church phone's "You have received" SMS. When both hold the same transaction ID the order is approved, whichever came first. Each ID pays once. Anything else waits for someone to approve it against the church phone.
 
-No provider is connected yet. The test site uses a practice one that moves no money: it approves by itself after 6 seconds, and numbers ending in 000 are refused. The real site keeps the older way (dial the code, tap **I've paid**, the desk approves) until a real provider is added there. A real one also needs its webhook, so a payment counts even when the guest closes the app.
+The `pay_requests` table is empty and unused; it was made for a payment company that was not connected.
 
 ## Security
 

@@ -5,10 +5,12 @@
 **Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone or computer you will use. You have two buttons: **Guests** and **Payments**.
 
 **Check MoMo payments**
-1. Open **Payments**. Payments to check come first, the oldest at the top.
-2. **On the church phone**, look for that amount from that name or number.
-3. Tap **Approve**. If less or more came, tap **A different amount came** and write what really arrived.
-4. If it never came, tap **Reject** and choose why. The guest sees the reason and can tell you again.
+1. On the church phone, copy the "You have received" SMS.
+2. In **Payments**, tap **Paste church SMS**, paste them all and tap **Approve matching orders**. Pasting the same SMS twice does no harm.
+3. What is left stays under **To check**. Find the money **on the church phone**, then tap **Approve**. If less or more came, tap **A different amount came**.
+4. If it never came, tap **Reject** and choose why. The guest sees the reason and can send it again.
+
+An SMS from a guest alone proves nothing: text can be edited. Only the church phone counts.
 
 **Approved by mistake?** Open the order, tap the payment, then **This was approved by mistake**, then **Yes, undo it**. This stops working once the food is taken or the guest has checked in.
 
@@ -35,10 +37,12 @@
 **Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni cyangwa mudasobwa uzakoresha. Ubona utubuto tubiri: **Abashyitsi** na **Ubwishyu**.
 
 **Kugenzura ubwishyu bwa MoMo**
-1. Fungura **Ubwishyu**. Ubwishyu bwo kugenzura buza mbere, ubumaze igihe hejuru.
-2. **Kuri telefoni y'itorero**, shaka ayo mafaranga avuye kuri iryo zina cyangwa iyo nimero.
-3. Kanda **Emeza**. Niba haje andi mafaranga, kanda **Haje andi mafaranga** wandike ayaje koko.
-4. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kubamenyesha.
+1. Kuri telefoni y'itorero, kopora SMS z'amafaranga yakiriwe.
+2. Muri **Ubwishyu**, kanda **Shyiramo SMS z'itorero**, uzishyiremo zose ukande **Emeza komande zihuye**. Kuzishyiramo kabiri nta cyo bitwaye.
+3. Ibisigaye biguma muri **Ibyo kugenzura**. Shaka amafaranga **kuri telefoni y'itorero**, ukande **Emeza**. Niba haje andi mafaranga, kanda **Haje andi mafaranga**.
+4. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kohereza.
+
+SMS y'umushyitsi yonyine nta cyo yemeza: inyandiko ihindurwa. Hemerwa ibiri kuri telefoni y'itorero.
 
 **Wemeje wibeshye?** Fungura komande, kanda ku bwishyu, hanyuma **Byemejwe ku bw'ikosa**, hanyuma **Yego, bisubize uko byari**. Ntibishoboka iyo amafunguro yamaze gufatwa cyangwa umuntu yinjiye.
 

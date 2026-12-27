@@ -21,7 +21,6 @@ import Restaurant01Icon from '@hugeicons/core-free-icons/Restaurant01Icon';
 import Search01Icon from '@hugeicons/core-free-icons/Search01Icon';
 import ShoppingBag01Icon from '@hugeicons/core-free-icons/ShoppingBag01Icon';
 import SoftDrink01Icon from '@hugeicons/core-free-icons/SoftDrink01Icon';
-import SmartPhone01Icon from '@hugeicons/core-free-icons/SmartPhone01Icon';
 import TentIcon from '@hugeicons/core-free-icons/TentIcon';
 import Tick02Icon from '@hugeicons/core-free-icons/Tick02Icon';
 import UmbrellaIcon from '@hugeicons/core-free-icons/UmbrellaIcon';
@@ -56,7 +55,6 @@ const guestDrawings = {
   done: CheckmarkCircle02Icon,
   call: Call02Icon,
   clock: Clock01Icon,
-  phone: SmartPhone01Icon,
   next: ArrowRight01Icon,
   down: ArrowDown01Icon,
   offline: WifiDisconnected01Icon,

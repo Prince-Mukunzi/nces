@@ -8,7 +8,7 @@ import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet } from './money.tsx';
+import { backOf, OrderMoney, partPaid, PasteSheet, PaymentCard, PaymentSheet } from './money.tsx';
 import { received } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
@@ -40,6 +40,7 @@ const amountOf = (o: StaffOrder) => (backOf(o) > 0 ? t('{amount} to give back', 
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Show | null>(null);
+  const [pasting, setPasting] = useState(false);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
   const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
@@ -51,9 +52,10 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<>{t('Money for places and food.')} <b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b></>} />
+      <PageHead title={t('Payments')} about={<b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste church SMS')}</Button></PageHead>
+      {pasting && <PasteSheet onClose={() => setPasting(false)} />}
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
-      {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} />)}</div>
+      {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
         : <>
           <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
@@ -66,7 +68,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
               { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
             ]} /></>}
       {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={close} />}
-      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
+      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} staff={staff} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
     </>
   );
 }

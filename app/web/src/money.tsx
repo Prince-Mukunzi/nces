@@ -3,11 +3,11 @@ import { toGiveBack } from '../../shared/money.ts';
 import { readAmount } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
 import type { StaffOrder, StaffPayment, StaffRefund, StaffState } from '../../shared/types.ts';
-import { change, helperToken } from './desk.ts';
+import { act, change, helperToken, say } from './desk.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Tag } from './list.tsx';
-import { AskToPay, Claim, dialOf } from './pay.tsx';
+import { Claim, dialOf } from './pay.tsx';
 import { problem, queued, store, uuid } from './store.ts';
 import { Button, Field, Phone, rwf, Sheet, when } from './ui.tsx';
 
@@ -33,9 +33,10 @@ function Proof({ id }: { id: string }) {
 const paymentTag = (p: StaffPayment) => (p.status === 'confirmed' ? <Tag tone="good">{t('Approved')}</Tag> : p.status === 'rejected' ? <Tag tone="off">{t('Rejected')}</Tag> : <Tag tone="warm">{t('To check')}</Tag>);
 const methodOf = (p: StaffPayment) => (p.method === 'cash' ? t('Cash') : 'MoMo');
 
-export function PaymentCard({ payment }: { payment: StaffPayment }) {
+export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
   const due = Math.max(0, payment.total - payment.confirmed);
   const claimed = readAmount(payment.message);
+  const same = staff.receipts.filter((r) => r.amount === due && r.txid !== payment.txid);
   const [amount, setAmount] = useState(String(due || payment.total));
   const [mode, setMode] = useState<'' | 'reject' | 'other'>('');
   const run = (path: string, body: object, done: string) => change('POST', `/payments/${payment.id}/${path}`, body, { label: `${orderRef(payment.number)}: ${done}`, done });
@@ -47,10 +48,11 @@ export function PaymentCard({ payment }: { payment: StaffPayment }) {
         <p><b>{payment.guest}</b><br />{payment.what}<br /><small>{when(payment.createdAt)}</small></p>
         <Phone number={payment.phone} />
         {payment.txid ? <p>{t('Transaction ID')}<br /><b class="dial">{payment.txid}</b></p>
-          : <p>{payment.phone ? t('Look on the church phone for this amount from {name}, or a number ending in {digits}.', { name: payment.guest, digits: payment.phone.slice(-3) }) : t('Look on the church phone for this amount from {name}.', { name: payment.guest })}</p>}
-        {!payment.hasImage && payment.message && <details><summary>{t('The message they pasted')}</summary><p class="muted">{payment.message}</p></details>}
-        {due === 0 && <p class="error">{t('This order is already paid in full. Reject this one unless extra money really came.')}</p>}
+          : <p>{t('No SMS sent. Look on the church phone.')}</p>}
+        {!payment.hasImage && payment.message && <details><summary>{t('Their SMS')}</summary><p class="muted">{payment.message}</p></details>}
+        {due === 0 && <p class="error">{t('Already paid in full.')}</p>}
         {due > 0 && claimed !== null && claimed !== due && <p class="error">{t('The message says {amount}.', { amount: rwf(claimed) })}</p>}
+        {same.length > 0 && <div class="stack"><small>{t('Received on the church phone. Is it theirs?')}</small>{same.slice(0, 3).map((r) => <Button kind="light" class="small" key={r.txid} onClick={() => run('match', { txid: r.txid }, t('Approved'))}>{r.sender || r.txid}, {rwf(r.amount)}</Button>)}</div>}
         {mode === 'reject' ? <div class="stack"><b>{t('Why?')}</b>
           {REASONS.map((reason) => <Button kind="light" class="small" key={reason} onClick={() => run('reject', { reason }, t('Rejected. The guest can send it again.'))}>{t(reason)}</Button>)}
           <Button kind="text" onClick={() => setMode('')}>{t('Back')}</Button></div>
@@ -128,28 +130,50 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
       {partPaid(order) && <p class="card yellow"><b>{t('Paid {paid} of {total}', { paid: rwf(order.confirmed), total: rwf(order.total) })}</b></p>}
       {staff.refunds.filter((f) => f.orderId === order.id).map((f) => <Returned key={f.id} refund={f} order={order} />)}
       {backOf(order) > 0 && (staff.me.roles.includes('money') || staff.me.roles.includes('admin')) && <GiveBack order={order} />}
-      {owes(order) && staff.event.payInApp && !claim && <AskToPay order={order} phone={order.phone} token={helperToken(order.guestId)} theirs />}
       {claim ? <Button onClick={() => void change('POST', `/payments/${claim.id}/confirm`, { amount: due }, { label: `${orderRef(order.number)}: ${t('Approved')}`, done: t('Approved') })}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>
-        : owes(order) && !staff.event.payInApp && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
+        : owes(order) && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
       {owes(order) && <Button kind="light" onClick={() => void record(order, 'cash', due)}><Icon name="cash" />{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
-      {owes(order) && (claim || !staff.event.payInApp) && <small>{t('For MoMo, first find the money on the church phone.')}</small>}
+      {owes(order) && <small>{t('For MoMo, first find the money on the church phone.')}</small>}
     </section>
   );
 }
 
 /** Volunteers never handle cash, so they only pass on that a MoMo payment was made. */
-export function VolunteerPay({ order, guestId, staff, onPaid }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status' | 'asked'>; guestId: string; staff: StaffState; onPaid?: () => void }) {
+export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status'>; guestId: string; staff: StaffState }) {
   const key = `proof:${order.id}`;
   const [asked] = useState(() => new Set<string>());
   const waiting = !!queued(key);
   if (waiting) asked.add(key);
   if (order.status === 'checking' || (asked.has(key) && !waiting && !problem(key))) return <p class="card">{t('The desk is checking this payment.')}</p>;
-  if (staff.event.payInApp) return <section class="stack"><AskToPay order={order} phone="" token={helperToken(guestId)} theirs onPaid={onPaid} /><p class="muted">{t('Paying cash? Send them to the information desk.')}</p></section>;
   return (
     <section class="stack">
       {staff.event.payCode && <p>{t('They dial this on their phone:')}<br /><b class="dial">{dialOf(staff.event, order.total - order.confirmed)}</b></p>}
       <Claim order={order} token={helperToken(guestId)} label={t('They have paid')} />
       <p class="muted">{t('Paying cash? Send them to the information desk.')}</p>
     </section>
+  );
+}
+
+export function PasteSheet({ onClose }: { onClose: () => void }) {
+  const [text, setText] = useState('');
+  const paste = async (e: Event) => {
+    e.preventDefault();
+    if (store.offline) {
+      if (await change('POST', '/receipts', { text }, { also: uuid(), label: t('Church SMS') })) onClose();
+      return;
+    }
+    const reply = await act('POST', '/receipts', { text }) as { found: number; matched: number } | null;
+    if (!reply) return;
+    if (!reply.found) return say(t('No received payments found in that text.'), { bad: true });
+    onClose();
+    say(t('{n} read, {m} approved.', { n: reply.found, m: reply.matched }));
+  };
+  return (
+    <Sheet firm title={t('Paste church SMS')} onClose={onClose}>
+      <form class="form" onSubmit={paste}>
+        <label class="field"><span>{t('“You have received” SMS, as many as you like')}</span><textarea rows={7} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+        <Button type="submit" disabled={!text.trim()}>{t('Approve matching orders')}</Button>
+      </form>
+    </Sheet>
   );
 }
