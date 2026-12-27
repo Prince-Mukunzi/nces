@@ -12,9 +12,9 @@
 3. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
 
 **Pay**
-1. Tap **Pay ... with MoMo**. The amount is already filled in. If nothing opens on an iPhone, tap **Copy the MoMo code**, then paste it in the Phone app and call.
+1. Tap **Pay**. The amount is already filled in. If nothing opens on an iPhone, tap **Nothing opened? Copy the code**, then paste it in the Phone app and call.
 2. Check the name before you type your PIN. It must match the name the app shows.
-3. Copy the SMS MoMo sends you, paste it in the app and tap **Send**. No SMS? Tap **No SMS?**, then **I’ve paid**.
+3. Copy the SMS MoMo sends you, paste it in the app and tap **Send**. No SMS? Open **Other options** and tap **I’ve paid, but have no SMS**.
 4. We check it, and the order changes to paid by itself.
 
 **Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, paste the SMS on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
@@ -41,9 +41,9 @@
 3. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
 
 **Kwishyura**
-1. Kanda **Ishyura ... na MoMo**. Amafaranga aba yamaze kwandikwamo. Niba nta cyafungutse kuri iPhone, kanda **Kopora kode ya MoMo**, uyishyire aho bahamagarira, uhamagare.
+1. Kanda **Ishyura**. Amafaranga aba yamaze kwandikwamo. Niba nta cyafungutse kuri iPhone, kanda **Nta cyafungutse? Kopora kode**, uyishyire aho bahamagarira, uhamagare.
 2. Reba izina mbere yo kwandika PIN. Rigomba kuba ari ryo porogaramu ikwereka.
-3. Kopora SMS MoMo ikoherereje, uyishyire muri porogaramu ukande **Ohereza**. Nta SMS ufite? Kanda **Nta SMS ufite?**, hanyuma **Namaze kwishyura**.
+3. Kopora SMS MoMo ikoherereje, uyishyire muri porogaramu ukande **Ohereza**. Nta SMS ufite? Fungura **Ubundi buryo** ukande **Nishyuye, ariko nta SMS mfite**.
 4. Turabigenzura, komande igahinduka iyishyuwe ubwayo.
 
 **Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, shyira SMS kuri urwo rupapuro.

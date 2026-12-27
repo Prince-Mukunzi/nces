@@ -66,7 +66,7 @@ function Status({ order }: { order: Order }) {
         {good && order.kind === 'food' && <div class="steps" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(order) >= n ? 'on' : ''} />)}</div>}
         {guest?.me && <p class="row between" style="margin-top:8px"><span>{t('Your code')}</span><span class="code">{guest.me.code}</span></p>}
       </div>
-      {order.status === 'expired' && <SendSms order={order} />}
+      {order.status === 'expired' && <><SendSms order={order} /><details><summary>{t('Other options')}</summary><Claim order={order} label={t('I’ve paid, but have no SMS')} kind="light" /></details></>}
       {(order.status === 'expired' || order.status === 'cancelled') && <a class="btn main wide" href={REBOOK[order.kind] ?? '#/'}>{t('Choose again')}</a>}
       {good && order.kind === 'food' && (order.stage === 'accepted' || order.stage === 'onway') && <Button class="wide" onClick={received}>{t('I received it')}</Button>}
       {good && order.kind !== 'food' && <a class="btn main wide" href="#/pass">{t('Show my pass')}</a>}
@@ -90,21 +90,20 @@ function Pay({ order }: { order: Order }) {
   };
   return (
     <>
-      <Head title={t(order.confirmed ? 'Pay the rest' : 'Pay')} color="blue"><p><b>{titleOf(order)}</b>{order.kind !== 'food' ? `, ${staysLabel(event, order, lang())}` : ''}</p></Head>
+      <Head title={titleOf(order)} color="blue">{order.kind !== 'food' && <p>{staysLabel(event, order, lang())}</p>}</Head>
       <main class="body">
-        <div class="row between wrap"><span class="amount">{rwf(due)}</span>{minutes !== null && <span role="timer">{t('Held for {n} min', { n: minutes })}</span>}</div>
-        {order.confirmed > 0 && <p class="card">{t('We received {amount}. Your place is safe while you send the rest.', { amount: rwf(order.confirmed) })}</p>}
+        {order.confirmed > 0 && <p class="card">{t('We received {amount}. Pay the rest.', { amount: rwf(order.confirmed) })}</p>}
         {order.rejected && <p class="error" role="alert">{t(order.rejected)}. {t('Check it and send it again.')}</p>}
-        <Dial order={order} event={event} due={due} />
+        <Dial order={order} event={event} due={due} minutes={minutes} onCancel={!order.confirmed && !queued(`proof:${order.id}`) ? cancel : null} />
         {stopped && <p class="error" role="alert">{t(stopped.message)}</p>}
-        {!order.confirmed && !queued(`proof:${order.id}`) && <Button kind="text" onClick={cancel}>{t('I don’t want this anymore')}</Button>}
         <HelpCall />
       </main>
     </>
   );
 }
 
-function Dial({ order, event, due }: { order: Order; event: EventInfo; due: number }) {
+function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: EventInfo; due: number; minutes: number | null; onCancel: (() => void) | null }) {
+  const [tapped, setTapped] = useState(false);
   const [copied, setCopied] = useState('');
   const dial = dialOf(event, due);
   const filled = event.payDial.includes('{amount}');
@@ -117,20 +116,17 @@ function Dial({ order, event, due }: { order: Order; event: EventInfo; due: numb
   return (
     <>
       {event.payCode ? <section class="stack">
-        <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`}>{t('Pay {amount} with MoMo', { amount: rwf(due) })}</a>
+        <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setTapped(true)}>{t('Pay {amount}', { amount: rwf(due) })}</a>
         {/* Some iPhones ignore links that dial * and #, and the page cannot tell. */}
-        {isApple && <div class="row between wrap">
-          <small class="grow">{t('Nothing opened? Copy the code and call it.')}</small>
-          <Button kind="light" class="small" onClick={() => void copy('dial', dial)}>{t(copied === 'dial' ? 'Copied' : 'Copy the MoMo code')}</Button>
-        </div>}
-        <small>{t(filled ? 'The name must be {name}.' : 'Type the amount. The name must be {name}.', { name: event.payName })}</small>
-        <details><summary>{t('Pay another way')}</summary><div class="card stack">
-          {copyRow('code', `MoMo Pay, ${event.payName}`, event.payCode)}
-          {copyRow('dialled', t('Or dial'), dial)}
-          {copyRow('ref', t('Reference to write'), orderRef(order.number))}
-        </div></details>
-      </section> : <p class="card">{t('Pay at the information desk.')}</p>}
+        {isApple && tapped && <Button kind="light" class="wide" onClick={() => void copy('dial', dial)}>{t(copied === 'dial' ? 'Copied' : 'Nothing opened? Copy the code')}</Button>}
+        <div class="row between"><small>{t(filled ? 'To {name}' : 'Type the amount. To {name}', { name: event.payName })}</small>{minutes !== null && <small role="timer">{t('{n} min left', { n: minutes })}</small>}</div>
+      </section> : <p class="card">{t('Pay {amount} at the information desk.', { amount: rwf(due) })}</p>}
       <SendSms order={order} />
+      <details><summary>{t('Other options')}</summary><div class="stack">
+        {event.payCode && <div class="card stack">{copyRow('code', 'MoMo Pay', event.payCode)}{copyRow('dialled', t('Or dial'), dial)}</div>}
+        <Claim order={order} label={t('I’ve paid, but have no SMS')} kind="light" />
+        {onCancel && <Button kind="text" onClick={onCancel}>{t('I don’t want this anymore')}</Button>}
+      </div></details>
     </>
   );
 }
@@ -142,7 +138,7 @@ function SendSms({ order }: { order: Pick<Order, 'id'> }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const failed = problem(key);
-  if (queued(key)) return <Claim order={order} />;
+  if (queued(key)) return <Claim order={order} label="" />;
   const submit = (e: Event) => {
     e.preventDefault();
     if (!isWholeMessage(text)) return setError(t('That isn’t the whole SMS. Copy all of it.'));
@@ -154,13 +150,12 @@ function SendSms({ order }: { order: Pick<Order, 'id'> }) {
       <label class="field"><span>{t('Paid? Paste the MoMo SMS')}</span>
         <textarea rows={3} value={text} onInput={(e) => { setText(e.currentTarget.value); setError(''); }} /></label>
       {(error || failed) && <p class="error" role="alert">{error || t(failed?.message ?? '')}</p>}
-      <Button type="submit" class="wide" kind={text.trim() ? 'main' : 'light'} disabled={!text.trim()}>{t('Send')}</Button>
-      <details><summary>{t('No SMS?')}</summary><Claim order={order} kind="light" /></details>
+      {text.trim() && <Button type="submit" class="wide">{t('Send')}</Button>}
     </form>
   );
 }
 
-export function Claim({ order, token = store.profile.token, label = t('I’ve paid'), kind = 'main' }: { order: Pick<Order, 'id'>; token?: string; label?: string; kind?: 'main' | 'light' }) {
+export function Claim({ order, token = store.profile.token, label, kind = 'main' }: { order: Pick<Order, 'id'>; token?: string; label: string; kind?: 'main' | 'light' }) {
   const key = `proof:${order.id}`;
   const { offline } = useStore();
   if (queued(key)) return <p class="card" role="status"><b>{t(offline ? 'Saved. It sends when you have internet.' : 'Sending…')}</b></p>;
