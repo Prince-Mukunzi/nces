@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { clockLabel, daysLeft, localTime, momentOf, shiftStart } from '../../shared/time.ts';
 import type { CareTicket, StaffCare, StaffState } from '../../shared/types.ts';
 import { change } from './desk.ts';
-import { TOPIC_NAMES } from './guest.tsx';
+import { PARTY_NAMES, TOPIC_NAMES } from './guest.tsx';
 import { t } from './i18n.ts';
 import { Tag } from './list.tsx';
 import { PageHead } from './shell.tsx';
@@ -51,7 +51,7 @@ function Queue({ staff }: { staff: StaffState }) {
     <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
       {c.status === 'new' && <div class="row wrap">{c.wants && <Tag tone="warm">{t('Asked for you')}</Tag>}<Tag>{waited(c.createdAt)}</Tag></div>}
       <div class="row between">{c.place || c.meetPlace ? <Where code={c.place || c.meetPlace} direction={c.direction} /> : <span class="grow"><b>{t('No place yet')}</b><br /><small>{t('Call to agree on a time and place.')}</small></span>}<b>{c.status === 'new' ? c.wanted ? when(c.wanted) : c.place ? t('Now') : '' : c.meetAt ? c.place ? clockLabel(Date.parse(c.meetAt)) : when(c.meetAt) : ''}</b></div>
-      <p><b>{c.guest}</b>, {t(TOPIC_NAMES[c.topic])}</p><Phone number={c.phone} />
+      <p><b>{c.guest}</b>, {t(TOPIC_NAMES[c.topic])}{c.party && <><br />{t(PARTY_NAMES[c.party])}</>}</p><Phone number={c.phone} />
       {c.note && <p>{c.note}</p>}
       {c.status === 'new' && <Button onClick={() => begin(c)}>{t('I’ll go')}</Button>}
       {c.status === 'new' && c.wants && <Button kind="text" onClick={() => set(c, 'new')}>{t('Pass to another pastor')}</Button>}

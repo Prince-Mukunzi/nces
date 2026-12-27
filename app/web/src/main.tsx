@@ -22,7 +22,7 @@ function Guest({ page, arg }: { page: string; arg: string }) {
   return (
     <div class="page">
       <Offline />
-      {signedOut && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'igitaka' || page === 'room' ? <Stay key={page === 'room' ? 'room' : 'tent'} first={page} />
+      {signedOut && !['recover', 'help', 'map'].includes(page) ? <SignedOut /> : page === 'food' ? <Food /> : page === 'tent' || page === 'room' ? <Stay key={page} kind={page} />
         : page === 'map' ? <SiteMap />
         : page === 'care' ? <Care /> : page === 'pass' ? <Pass /> : page === 'recover' ? <Recover /> : page === 'help' ? <Suspense fallback={<Skeleton />}><HelpPage /></Suspense> : page === 'order' ? <OrderPage key={arg} id={arg} /> : <Home />}
     </div>

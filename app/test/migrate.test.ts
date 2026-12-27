@@ -22,3 +22,16 @@ test('a database with bookings from the first release updates cleanly', async ()
   expect((await pool.query(`select name from units where kind = 'igitaka'`)).rows).toEqual([{ name: 'U01' }]);
   expect((await pool.query('select price from stays')).rows).toEqual([{ price: 10000 }]);
 });
+
+test('umbrellas are retired, except one that is still booked', async () => {
+  const [free, booked, tent, who, order] = [uuid(), uuid(), uuid(), uuid(), uuid()];
+  await pool.query(`delete from migrations where name like '010%'`);
+  await pool.query('alter table care drop column party');
+  await pool.query(`insert into units (id, kind, name, price_full) values ($1, 'igitaka', 'U08', 6000), ($2, 'igitaka', 'U09', 6000), ($3, 'tent', 'T98', 10000)`, [free, booked, tent]);
+  await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, 'y', 'Old Booking', '+250780000009', 'ACDEF')`, [who]);
+  await pool.query(`insert into orders (id, guest_id, kind, total, status) values ($1, $2, 'igitaka', 6000, 'paid')`, [order, who]);
+  await pool.query('insert into stays (order_id, unit_id, slots, price) values ($1, $2, int4range(0, 2), 6000)', [order, booked]);
+  await migrate(pool);
+  expect((await pool.query('select name, gone from units where id = any($1) order by name', [[free, booked, tent]])).rows)
+    .toEqual([{ name: 'T98', gone: false }, { name: 'U08', gone: true }, { name: 'U09', gone: false }]);
+});

@@ -28,7 +28,6 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
   const [typed, setTyped] = useState('');
   const kinds: { value: What; label: string }[] = [
     ...(event.showTent ? [{ value: 'tent' as const, label: t('Tent') }] : []),
-    ...(event.showTent && staff.units.some((u) => u.kind === 'igitaka') ? [{ value: 'igitaka' as const, label: t('Umbrella') }] : []),
     ...(event.showRoom ? [{ value: 'room' as const, label: t('Room') }] : []),
     ...(event.showFood ? [{ value: 'food' as const, label: t('Food') }] : []),
     ...(event.showCare ? [{ value: 'care' as const, label: t('Pastor') }] : []),

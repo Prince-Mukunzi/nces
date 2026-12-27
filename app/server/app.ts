@@ -33,7 +33,7 @@ const orderInput = z.discriminatedUnion('kind', [
 ]);
 const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
 const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
-const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), note: z.string().trim().max(400), pastorId: id.nullable().default(null) });
+const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null) });
 
 const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
   || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && (o.kind === 'food' ? o.place === message.place : o.stays.some((s) => s.unit === message.place)));
@@ -259,8 +259,8 @@ export async function buildApp(pool: pg.Pool, options: Options) {
       if (body.pastorId && !await one(db, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [body.pastorId])) {
         throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
       }
-      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id) values ($1, $2, $3, $4, $5, $6, $7) on conflict (id) do nothing',
-        [body.id, guest, body.topic, body.wanted, body.placeId, body.note, body.pastorId]);
+      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id, party) values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (id) do nothing',
+        [body.id, guest, body.topic, body.wanted, body.placeId, body.note, body.pastorId, body.party]);
     });
     return { ok: true };
   });
