@@ -30,6 +30,8 @@ const dishInput = z.object({ name, detail: z.string().trim().max(120), price: mo
 const eventInput = z.object({
   name, motto: z.string().trim().max(120), church: z.string().trim().max(80), firstDay: z.iso.date(), days: z.int().min(1).max(14), nights: z.int().min(0).max(14), dayStarts: clock, midday: clock, dayEnds: clock,
   payCode: z.string().trim().regex(/^\d{0,12}$/), payName: z.string().trim().max(60), payDial: z.string().trim().regex(/^[*#\d]*(\{code\}|\{amount\}|[*#\d])*$/).max(60),
+  // Optional, so a phone on the older version can't wipe them.
+  roomPayCode: z.string().trim().regex(/^\d{0,12}$/).optional(), roomPayName: z.string().trim().max(60).optional(),
   helpPhone: z.string().trim().max(25), holdMinutes: z.int().min(5).max(240), shiftHours: z.int().min(1).max(24), shifts: z.int().min(1).max(48),
   showFood: z.boolean(), showTent: z.boolean(), showRoom: z.boolean(), showCare: z.boolean(),
 }).refine((e) => e.dayStarts < e.midday && e.midday < e.dayEnds, { path: ['midday'] });
@@ -574,8 +576,9 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
         where s.live and upper(s.slots) > case when o.kind = 'room' then $1::int else $2::int end`, [2 * e.nights, 2 * e.days]);
       if (outside) throw new Fail(409, 'booked', 'Some bookings fall outside those days. Cancel them first.');
       await db.query(`update event set name = $1, first_day = $2, days = $3, nights = $4, day_starts = $5, midday = $6, day_ends = $7, pay_code = $8, pay_name = $9,
-        pay_dial = $10, help_phone = $11, hold_minutes = $12, shift_hours = $13, show_food = $14, show_tent = $15, show_room = $16, show_care = $17, shifts = $18, motto = $19, church = $20`,
-        [e.name, e.firstDay, e.days, e.nights, e.dayStarts, e.midday, e.dayEnds, e.payCode, e.payName, e.payDial, e.helpPhone, e.holdMinutes, e.shiftHours, e.showFood, e.showTent, e.showRoom, e.showCare, e.shifts, e.motto, e.church]);
+        pay_dial = $10, help_phone = $11, hold_minutes = $12, shift_hours = $13, show_food = $14, show_tent = $15, show_room = $16, show_care = $17, shifts = $18, motto = $19, church = $20,
+        room_pay_code = coalesce($21, room_pay_code), room_pay_name = coalesce($22, room_pay_name)`,
+        [e.name, e.firstDay, e.days, e.nights, e.dayStarts, e.midday, e.dayEnds, e.payCode, e.payName, e.payDial, e.helpPhone, e.holdMinutes, e.shiftHours, e.showFood, e.showTent, e.showRoom, e.showCare, e.shifts, e.motto, e.church, e.roomPayCode ?? null, e.roomPayName ?? null]);
       await log(db, me, 'event_saved', e);
     });
     return { ok: true };

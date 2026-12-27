@@ -123,7 +123,7 @@ function Finish({ staff, made, guest, guestId, onMore, onNext }: { staff: StaffS
         : waiting ? <p class="card yellow">{t(made.what === 'care' ? 'It sends by itself when there is internet.' : 'It sends by itself when there is internet. Don’t take any money before that.')}</p>
         : !done && <>
           <div><span class="amount">{rwf(made.total)}</span>{order?.status !== 'checking' && <p class="muted">{t('Kept for {n} minutes until it is paid.', { n: staff.event.holdMinutes })}</p>}</div>
-          {!office ? <VolunteerPay order={order ?? { id: made.id, total: made.total, confirmed: 0, status: 'unpaid' }} guestId={guestId} staff={staff} />
+          {!office ? <VolunteerPay order={order ?? { id: made.id, kind: made.what === 'care' ? 'food' : made.what, total: made.total, confirmed: 0, status: 'unpaid' }} guestId={guestId} staff={staff} />
             : order ? <OrderMoney order={order} staff={staff} /> : <p class="muted">{t('One moment…')}</p>}
         </>}
       {done && !waiting && !failed && guest?.code && <div class="card stack"><span><small>{t('Their code')}</small><br /><span class="code">{guest.code}</span></span>

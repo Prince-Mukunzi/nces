@@ -6,7 +6,7 @@ import type { Care, CareStats, Dish, EventInfo, Line, Message, Order, OrderKind,
 export async function readEvent(db: Db): Promise<EventInfo> {
   const event = await one<EventInfo>(db, `
     select name, motto, church, first_day as "firstDay", days, nights, to_char(day_starts, 'HH24:MI') as "dayStarts", to_char(midday, 'HH24:MI') as midday,
-      to_char(day_ends, 'HH24:MI') as "dayEnds", pay_code as "payCode", pay_name as "payName", pay_dial as "payDial", help_phone as "helpPhone",
+      to_char(day_ends, 'HH24:MI') as "dayEnds", pay_code as "payCode", pay_name as "payName", pay_dial as "payDial", room_pay_code as "roomPayCode", room_pay_name as "roomPayName", help_phone as "helpPhone",
       hold_minutes as "holdMinutes", shift_hours as "shiftHours", shifts, map_version as "mapVersion", rooms, show_food as "showFood", show_tent as "showTent",
       show_room as "showRoom", show_care as "showCare"
     from event`);

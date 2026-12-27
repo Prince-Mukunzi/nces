@@ -7,7 +7,7 @@ import { act, change, helperToken, say } from './desk.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Tag } from './list.tsx';
-import { Claim, dialOf } from './pay.tsx';
+import { Claim, dialOf, paysHotel, payTo } from './pay.tsx';
 import { problem, queued, store, uuid } from './store.ts';
 import { Button, Field, Phone, rwf, Sheet, when } from './ui.tsx';
 
@@ -36,6 +36,7 @@ const methodOf = (p: StaffPayment) => (p.method === 'cash' ? t('Cash') : 'MoMo')
 export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
   const due = Math.max(0, payment.total - payment.confirmed);
   const claimed = readAmount(payment.message);
+  const hotel = staff.orders.some((o) => o.id === payment.orderId && paysHotel(staff.event, o.kind));
   const same = staff.receipts.filter((r) => r.amount === due && r.txid !== payment.txid);
   const [amount, setAmount] = useState(String(due || payment.total));
   const [mode, setMode] = useState<'' | 'reject' | 'other'>('');
@@ -48,7 +49,8 @@ export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: 
         <p><b>{payment.guest}</b><br />{payment.what}<br /><small>{when(payment.createdAt)}</small></p>
         <Phone number={payment.phone} />
         {payment.txid ? <p>{t('Transaction ID')}<br /><b class="dial">{payment.txid}</b></p>
-          : <p>{t('No SMS sent. Look on the church phone.')}</p>}
+          : !hotel && <p>{t('No SMS sent. Look on the church phone.')}</p>}
+        {hotel && <p class="card yellow">{t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') })}</p>}
         {!payment.hasImage && payment.message && <details><summary>{t('Their SMS')}</summary><p class="muted">{payment.message}</p></details>}
         {due === 0 && <p class="error">{t('Already paid in full.')}</p>}
         {due > 0 && claimed !== null && claimed !== due && <p class="error">{t('The message says {amount}.', { amount: rwf(claimed) })}</p>}
@@ -133,13 +135,13 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
       {claim ? <Button onClick={() => void change('POST', `/payments/${claim.id}/confirm`, { amount: due }, { label: `${orderRef(order.number)}: ${t('Approved')}`, done: t('Approved') })}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>
         : owes(order) && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
       {owes(order) && <Button kind="light" onClick={() => void record(order, 'cash', due)}><Icon name="cash" />{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
-      {owes(order) && <small>{t('For MoMo, first find the money on the church phone.')}</small>}
+      {owes(order) && <small>{paysHotel(staff.event, order.kind) ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') }) : t('For MoMo, first find the money on the church phone.')}</small>}
     </section>
   );
 }
 
 /** Volunteers never handle cash, so they only pass on that a MoMo payment was made. */
-export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder, 'id' | 'total' | 'confirmed' | 'status'>; guestId: string; staff: StaffState }) {
+export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder, 'id' | 'kind' | 'total' | 'confirmed' | 'status'>; guestId: string; staff: StaffState }) {
   const key = `proof:${order.id}`;
   const [asked] = useState(() => new Set<string>());
   const waiting = !!queued(key);
@@ -147,7 +149,7 @@ export function VolunteerPay({ order, guestId, staff }: { order: Pick<StaffOrder
   if (order.status === 'checking' || (asked.has(key) && !waiting && !problem(key))) return <p class="card">{t('The desk is checking this payment.')}</p>;
   return (
     <section class="stack">
-      {staff.event.payCode && <p>{t('They dial this on their phone:')}<br /><b class="dial">{dialOf(staff.event, order.total - order.confirmed)}</b></p>}
+      {payTo(staff.event, order.kind).code && <p>{t('They dial this on their phone:')}<br /><b class="dial">{dialOf(staff.event, order.total - order.confirmed, order.kind)}</b></p>}
       <Claim order={order} token={helperToken(guestId)} label={t('They have paid')} />
       <p class="muted">{t('Paying cash? Send them to the information desk.')}</p>
     </section>
