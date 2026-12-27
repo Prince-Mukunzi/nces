@@ -79,7 +79,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
 
   if (name === 'deliveries') {
     const done = await rows<{ number: number; volunteer: string | null; place: string | null; paid_at: Date; accepted_at: Date | null; delivered_at: Date | null; stage: string }>(db, `
-      select o.number, s.name as volunteer, u.name as place, o.paid_at, o.accepted_at, o.delivered_at, o.stage
+      select o.number, s.name as volunteer, coalesce(u.name, 'Room ' || nullif(o.room, '')) as place, o.paid_at, o.accepted_at, o.delivered_at, o.stage
       from orders o left join staff s on s.id = o.usher_id left join units u on u.id = o.place_id where o.kind = 'food' and o.status = 'paid' order by o.paid_at`);
     const people = [...new Set(done.map((d) => d.volunteer ?? 'Nobody yet'))].sort();
     return [

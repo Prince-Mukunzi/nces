@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import type { StaffGuest, StaffState, StayKind } from '../../shared/types.ts';
 import { book, change, type Want } from './desk.ts';
-import { basketOf, Dishes, opensAt, phase, PlacePick } from './guest.tsx';
+import { basketOf, Dishes, opensAt, phase, placeBody, placeMissing, PlacePick } from './guest.tsx';
 import { Badge } from './guests.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -62,14 +62,14 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
     if (!guest && name.trim().length < 2) return setError(t('Write their name.'));
     if (!guest && typed.trim() && !phone) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     if (!guest && what === 'care' && when === 'before' && !phone) return setError(t('A pastor needs a phone number to call them.'));
-    if (needsPlace && !place) return setError(t('Choose where they are.'));
+    if (needsPlace && placeMissing(place)) return setError(t(place ? 'Write the room number.' : 'Choose where they are.'));
     setError('');
     setBusy(true);
     const called = guest?.name ?? name.trim();
     const saved = !!guest || await change('PUT', `/guests/${id}`, { name: called, phone: phone ?? '' }, { label: `${t('Guest')}: ${called}` });
     const next = { id: uuid(), what, total, about: stay ? chosenLabel(stay, picks) : what === 'food' ? t('{n} food items', { n: basket.count }) : t('Pastor') };
-    const body = stay ? stayBody(stay, picks) : what === 'food' ? { kind: 'food', placeId: place, total, lines: basket.lines }
-      : { topic: 'private', wanted: null, note: '', placeId: needsPlace ? place : null, pastorId: null };
+    const body = stay ? stayBody(stay, picks) : what === 'food' ? { kind: 'food', ...placeBody(place), total, lines: basket.lines }
+      : { topic: 'private', wanted: null, note: '', ...placeBody(needsPlace ? place : null), pastorId: null };
     if (saved && await change('POST', what === 'care' ? '/care' : '/orders', { id: next.id, ...body }, { as: id, also: next.id, label: `${called}: ${next.about}` })) setMade(next);
     setBusy(false);
   };

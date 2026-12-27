@@ -38,7 +38,7 @@ type OrderRow = {
 
 export async function readOrders(db: Db, where: string, args: unknown[] = []): Promise<StaffOrder[]> {
   const found = await rows<OrderRow>(db, `
-    select o.id, o.number, o.guest_id as "guestId", g.name as guest, g.phone, g.code, o.kind, o.total, o.status, o.stage, coalesce(b.places, at.name) as place, coalesce(b.direction, at.direction) as direction,
+    select o.id, o.number, o.guest_id as "guestId", g.name as guest, g.phone, g.code, o.kind, o.total, o.status, o.stage, coalesce(b.places, at.name, 'Room ' || nullif(o.room, '')) as place, coalesce(b.direction, at.direction) as direction,
       o.photo is not null as "hasPhoto", o.paid_at as "paidAt",
       o.expires_at as "expiresAt", o.created_at as "createdAt", o.usher_id as "usherId", st.name as usher,
       ((select coalesce(sum(p.amount), 0) from payments p where p.order_id = o.id and p.status = 'confirmed')
@@ -66,7 +66,7 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
   }));
 }
 
-export const CARE_COLUMNS = `c.id, c.wanted, coalesce(u.name, '') as place, c.status, coalesce(s.name, '') as helper, coalesce(w.name, '') as wants,
+export const CARE_COLUMNS = `c.id, c.wanted, coalesce(u.name, 'Room ' || nullif(c.room, ''), '') as place, c.status, coalesce(s.name, '') as helper, coalesce(w.name, '') as wants,
   c.meet_at as "meetAt", c.meet_place as "meetPlace"`;
 
 export const readCare = (db: Db, guestId: string) =>

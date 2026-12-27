@@ -156,6 +156,12 @@ function CareCard({ care }: { care: CareRequest }) {
 
 const PLACES: [StayKind, string][] = [['tent', 'Tents'], ['room', 'Rooms']];
 
+// A hotel room that isn't in the list is picked as "room:" and the number the guest types.
+const ROOM = 'room:';
+export const placeMissing = (place: string | null | undefined) => !place || (place.startsWith(ROOM) && !/^[\p{L}\d]/u.test(place.slice(ROOM.length).trim()));
+export const placeBody = (place: string | null) => (place?.startsWith(ROOM) ? { placeId: null, room: place.slice(ROOM.length).trim() } : { placeId: place });
+const placeName = (units: Unit[], place: string | null) => (place?.startsWith(ROOM) ? `Room ${place.slice(ROOM.length).trim()}` : units.find((u) => u.id === place)?.name ?? '');
+
 export function PlacePick({ title, all, orders, here, value, onPick }: { title: string; all: Unit[]; orders: Order[]; here: string | null; value: string | null; onPick: (id: string) => void }) {
   const units = all.filter((u) => u.open);
   const mine = new Set(orders.filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'checking')).flatMap((o) => o.stays.map((s) => s.unitId)));
@@ -163,7 +169,7 @@ export function PlacePick({ title, all, orders, here, value, onPick }: { title: 
   const label = (u: Unit) => (u.label ? `${u.name}, ${t(u.label)}` : u.name);
   useEffect(() => {
     const only = quick.find((u) => u.name === here) ?? (quick.length === 1 ? quick[0] : undefined);
-    if (!value && only) onPick(only.id);
+    if (!value && (only || here?.startsWith('Room '))) onPick(only?.id ?? ROOM + here?.slice(5));
   }, [quick.length]);
   return (
     <div class="stack">
@@ -171,9 +177,11 @@ export function PlacePick({ title, all, orders, here, value, onPick }: { title: 
       {quick.length > 0 && <Chips label={title} options={quick.map((u) => ({ value: u.id, label: label(u) }))} value={value} onPick={onPick} />}
       {quick.length > 0 && <span class="muted">{t('Another place')}</span>}
       <Select label={t('Another place')} hint={t('Choose the code on the sign')} value={quick.some((u) => u.id === value) ? null : value} onPick={onPick} groups={[
+        { options: [{ value: value?.startsWith(ROOM) ? value : ROOM, label: t('Hotel room, type the number') }] },
         { title: t('Shared places'), options: units.filter((u) => u.kind === 'hall' || u.kind === 'desk').map((u) => ({ value: u.id, label: label(u) })) },
         ...PLACES.map(([kind, title]) => ({ title: t(title), codes: true, options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: u.name })) })),
       ]} />
+      {value?.startsWith(ROOM) && <Field label={t('Hotel room number')} name="room" maxLength={12} autoComplete="off" value={value.slice(ROOM.length)} onValue={(v) => onPick(ROOM + v)} hint={t('It is on the door or your key.')} />}
     </div>
   );
 }
@@ -188,7 +196,7 @@ export function WhoSheet({ title, action, place, onPlace, onClose, onGo, childre
   const [error, setError] = useState('');
   const submit = (event: Event) => {
     event.preventDefault();
-    if (onPlace && !place) return setError(t('Choose where you are.'));
+    if (onPlace && placeMissing(place)) return setError(t(place ? 'Write the room number.' : 'Choose where you are.'));
     if (name.trim().length < 2) return setError(t('Write your name.'));
     if (!cleanPhone(phone)) return setError(t('Check the phone number. It should look like 078 123 4567.'));
     saveProfile(name.trim(), phone.trim());
@@ -259,9 +267,9 @@ export function Food() {
   const { lines, total, count } = basketOf(dishes, cart);
   const change = (id: string, by: number) => setCart({ ...store.cart, [id]: Math.max(0, (store.cart[id] ?? 0) + by) });
   const order = () => {
-    const chosen = guest?.units.find((u) => u.id === where);
-    if (chosen) setHere(chosen.name);
-    submitOrder(uuid(), { kind: 'food', placeId: where, total, lines });
+    const chosen = placeName(guest?.units ?? [], where);
+    if (chosen) setHere(chosen);
+    submitOrder(uuid(), { kind: 'food', ...placeBody(where), total, lines });
     setCart({});
   };
   return (
@@ -300,7 +308,7 @@ export function Care() {
   const asked = pastors.find((p) => p.id === pastor);
   if (sent) {
     const waiting = queued(`care:${sent}`);
-    const place = guest?.units.find((u) => u.id === where)?.name ?? '';
+    const place = placeName(guest?.units ?? [], where);
     return (
       <main class="full blue">
         <span class="big-icon">{icons.care}</span>
@@ -354,7 +362,7 @@ export function Care() {
       {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} {...(before ? {} : { place: where, onPlace: setWhere })} onClose={() => setOpen(false)} onGo={() => {
         const id = uuid();
         const wanted = later && time ? momentOf(time) : null;
-        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, party, topic, wanted, note, placeId: before ? null : where, pastorId: pastor || null } });
+        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, party, topic, wanted, note, ...placeBody(before ? null : where), pastorId: pastor || null } });
         setSent(id);
       }} />}
     </>
