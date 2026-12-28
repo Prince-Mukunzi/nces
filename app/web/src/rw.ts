@@ -1,4 +1,5 @@
 export const rw: Record<string, string> = {
+  "No pop-up? On MTN, dial this to approve:": "Nta butumwa bwaje? Kuri MTN, kanda iyi kode wemeze:",
   "A request is already on that phone. Approve it, or wait a moment.": "Ubusabe bwamaze kugera kuri iyo telefoni. Bwemeze, cyangwa utegereze gato.",
   "Look at your phone": "Reba telefoni yawe",
   "Connect to the internet to pay": "Huza interineti kugira ngo wishyure",

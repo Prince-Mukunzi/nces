@@ -142,6 +142,8 @@ function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: E
 }
 
 const ASK_AGAIN_MS = 45_000;
+/** MTN's own list of payments waiting for approval. */
+const APPROVALS = '*182*7*1#';
 
 /** While a request is on the phone, keeps asking what came of it. */
 function useAnswer(order: Order) {
@@ -181,6 +183,8 @@ function AskToPay({ order, due }: { order: Order; due: number }) {
       <span class="ringing"><Icon name="phone" size={34} /></span>
       <h2>{t('Look at your phone')}</h2>
       <p>{t('MoMo is asking the number ending in {digits} to approve {amount}.', { digits: asked.digits, amount: rwf(due) })}</p>
+      <p>{t('No pop-up? On MTN, dial this to approve:')}</p>
+      <a class="btn light" href={`tel:${encodeURIComponent(APPROVALS)}`}>{APPROVALS}</a>
       <small>{t('This changes to paid by itself.')}</small>
       {now() - Date.parse(asked.at) > ASK_AGAIN_MS && <Button kind="light" class="small" onClick={() => setAgain(asked.at)}>{t('Nothing came? Try again')}</Button>}
     </section>
