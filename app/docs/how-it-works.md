@@ -50,7 +50,7 @@ The other way, and the only one without keys: guests dial the church's MoMo code
 
 ## Security
 
-- **Guests have no passwords.** Each phone makes a random secret; the server stores only its SHA-256 hash. Staff join with a one-use link that lasts 7 days and a PIN, which is stored with scrypt and allows five tries. They can then set a password, also stored with scrypt, and sign in at `/admin` with their phone number: eight tries per number and 60 per address in ten minutes. Signing in replaces the secret, so the earlier phone is signed out. A new link clears the password.
+- **Guests have no passwords.** Each phone makes a random secret; the server stores only its SHA-256 hash. An admin gives each staff member a password, stored with scrypt, and they sign in at `/admin` with their phone number: eight tries per number and 60 per address in ten minutes. Signing in replaces the secret, so the earlier phone is signed out. A new link clears the password.
 - **Roles are checked on the server** for every request. Hiding a button is never the protection.
 - **Pastoral notes** leave the server only for pastors. Reports hold only counts.
 - **Helping a guest** uses the staff secret plus the guest's ID. Changes are written to `audit`. Volunteers never receive phone numbers there, and cannot replace the number of someone who booked alone, since number plus code opens the bookings.

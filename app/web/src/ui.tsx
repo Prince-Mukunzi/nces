@@ -136,7 +136,7 @@ export function Count({ label, value, max, onValue }: { label: string; value: nu
 
 type FieldProps = {
   label: string; value: string; onValue: (v: string) => void; hint?: string; type?: 'text' | 'tel' | 'number' | 'date' | 'search' | 'password';
-  name?: string; autoComplete?: string; inputMode?: 'tel' | 'numeric'; placeholder?: string; maxLength?: number; min?: string | number; max?: string | number;
+  name?: string; autoComplete?: string; autoCapitalize?: 'none'; spellcheck?: boolean; inputMode?: 'tel' | 'numeric'; placeholder?: string; maxLength?: number; min?: string | number; max?: string | number;
 };
 export function Field({ label, value, onValue, hint, ...rest }: FieldProps) {
   const attributes: Record<string, unknown> = rest;

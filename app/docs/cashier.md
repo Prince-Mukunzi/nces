@@ -2,7 +2,7 @@
 
 ## English
 
-**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone or computer you will use. You have two buttons: **Guests** and **Payments**.
+**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you. You have two buttons: **Guests** and **Payments**.
 
 **Check MoMo payments**
 1. Payments made in the app approve themselves. The others wait in **Payments**, under **To check**.
@@ -37,7 +37,7 @@ A guest saying they paid proves nothing. Only the church phone counts.
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni cyangwa mudasobwa uzakoresha. Ubona utubuto tubiri: **Abashyitsi** na **Ubwishyu**.
+**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye. Ubona utubuto tubiri: **Abashyitsi** na **Ubwishyu**.
 
 **Kugenzura ubwishyu bwa MoMo**
 1. Ibyishyuwe muri porogaramu birakemezwa ubwabyo. Ibindi bitegereza muri **Ubwishyu**, ahanditse **Ibyo kugenzura**.

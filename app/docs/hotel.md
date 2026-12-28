@@ -2,7 +2,7 @@
 
 ## English
 
-**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone or computer you will use. Then tap your initials at the top and choose **Set a password**. You have two buttons: **Payments** and **Rooms**. You see rooms only.
+**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you. You have two buttons: **Payments** and **Rooms**. You see rooms only.
 
 **Check room payments**
 1. Guests who say they paid are in **Payments**, under **To check**.
@@ -21,7 +21,7 @@
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura link wohererejwe, wandike PIN. Rimwe gusa, mu minsi 7, kuri telefoni cyangwa mudasobwa uzakoresha. Hanyuma kanda inyuguti z'izina ryawe hejuru, uhitemo **Shyiraho ijambo ry'ibanga**. Ufite utubuto tubiri: **Ubwishyu** n'**Ibyumba**. Ubona ibyumba gusa.
+**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye. Ufite utubuto tubiri: **Ubwishyu** n'**Ibyumba**. Ubona ibyumba gusa.
 
 **Kugenzura ubwishyu bw'ibyumba**
 1. Abavuze ko bishyuye bari muri **Ubwishyu**, ahanditse **Ibyo kugenzura**.

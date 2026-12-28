@@ -2,7 +2,7 @@
 
 ## English
 
-**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on your own phone.
+**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you.
 
 **Meet someone**
 1. Open **Requests**. New requests appear by themselves, with the place, the time they asked for and what it is about.
@@ -22,7 +22,7 @@
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni yawe bwite.
+**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye.
 
 **Guhura n'umuntu**
 1. Fungura **Ababasaba**. Ubusabe bushya buza ubwabwo, buriho aho ari, igihe yifuza n'icyo ashaka kuvugaho.

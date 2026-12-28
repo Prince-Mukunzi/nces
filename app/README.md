@@ -1,6 +1,6 @@
 # 48 Hours of Prayer app
 
-Tents, rooms, food delivery, MoMo payment checks and pastoral requests for the ADEPR Ntora prayer event. Guests open a web address and can add it to their home screen. The team uses the same address with a personal link and PIN.
+Tents, rooms, food delivery, MoMo payment checks and pastoral requests for the ADEPR Ntora prayer event. Guests open a web address and can add it to their home screen. The team uses the same address with a phone number and password.
 
 ## Run it
 
