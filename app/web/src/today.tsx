@@ -82,6 +82,12 @@ function Waiting({ staff }: { staff: StaffState }) {
   );
 }
 
+/** Room money that went to the hotel's own code, so it never shows on the church phone. */
+export const toHotel = (staff: StaffState) => {
+  const rooms = new Set(staff.orders.filter((o) => o.kind === 'room').map((o) => o.id));
+  return staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' && p.method === 'momo' && rooms.has(p.orderId) ? p.amount ?? 0 : 0), 0);
+};
+
 export const received = (staff: StaffState) => staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amount ?? 0 : 0), 0) - staff.refunds.reduce((sum, f) => sum + f.amount, 0);
 
 type Stat = { label: string; icon: IconName; big: string; of?: number; used?: number; note: string; to?: string; row?: StayKind };

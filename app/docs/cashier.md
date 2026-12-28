@@ -12,6 +12,8 @@
 
 An SMS from a guest alone proves nothing: text can be edited. Only the church phone counts.
 
+**Rooms paid to the hotel.** If the order says **Paid to the hotel**, the money is not on the church phone. Ask reception if it came, with the amount and the transaction ID, then tap **Approve**.
+
 **Approved by mistake?** Open the order, tap the payment, then **This was approved by mistake**, then **Yes, undo it**. This stops working once the food is taken or the guest has checked in.
 
 **Part paid.** In **Payments**, **Waiting for payment** shows how much has been paid. A part-paid place stays held until the order is cancelled, so call them.

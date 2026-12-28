@@ -295,3 +295,16 @@ test('a hotel room that is not in the list can be typed, for food and for a past
   expect((await buy({ placeId: null, room: 'r305' })).status).toBe(200);
   expect((await pool.query('select room from orders where place_id = $1', [id])).rows).toEqual([{ room: '' }]);
 });
+
+test('rooms can be paid to the hotel, and a phone on the older version does not wipe its code', async () => {
+  const [token, admin] = [await guest(), await member('admin')];
+  const { mapVersion: _m, rooms: _r, openEarly: _o, ...event } = (await state(token)).event;
+  const save = (body: object) => call(admin.token, 'PUT', '/staff/event', body);
+  expect((await save({ ...event, roomPayCode: '005701', roomPayName: 'Hotel' })).status).toBe(200);
+  const { roomPayCode: _c, roomPayName: _n, ...older } = event;
+  expect((await save(older)).status).toBe(200);
+  expect((await state(token)).event).toMatchObject({ payCode: event.payCode, roomPayCode: '005701', roomPayName: 'Hotel' });
+  expect((await save({ ...event, roomPayCode: '57A' })).status).toBe(400);
+  expect((await save({ ...event, roomPayCode: '' })).status).toBe(200);
+  expect((await state(token)).event.roomPayCode).toBe('');
+});

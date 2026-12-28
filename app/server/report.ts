@@ -57,18 +57,21 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   }
 
   if (name === 'payments') {
-    const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
-      select o.number, g.name as guest, g.phone, p.method, p.txid, o.total, p.amount, p.status, p.reason, s.name as by, p.created_at, p.image is not null as image
+    const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; kind: string; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
+      select o.number, g.name as guest, g.phone, p.method, p.txid, o.kind, o.total, p.amount, p.status, p.reason, s.name as by, p.created_at, p.image is not null as image
       from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id left join staff s on s.id = p.checked_by order by p.created_at`);
     const loose = await rows<{ txid: string; amount: number; sender: string; created_at: Date }>(db, 'select txid, amount, sender, created_at from receipts where payment_id is null order by created_at');
     const back = await rows<{ number: number; guest: string; method: string; amount: number; by: string | null; created_at: Date }>(db, `
       select o.number, g.name as guest, f.method, f.amount, s.name as by, f.created_at
       from refunds f join orders o on o.id = f.order_id join guests g on g.id = o.guest_id left join staff s on s.id = f.staff_id order by f.created_at`);
+    const event = await readEvent(db);
+    const toHotel = list.filter((p) => p.kind === 'room' && p.method === 'momo' && p.status === 'confirmed');
     const returned = back.reduce((n, f) => n + f.amount, 0);
     const count = (status: string) => [list.filter((p) => p.status === status).length, list.filter((p) => p.status === status).reduce((n, p) => n + (p.amount ?? 0), 0)];
     return [
       { title: 'Payment totals', columns: ['Status', 'Payments', 'Amount (RWF)'], rows: [['Approved', ...count('confirmed')], ['Rejected', ...count('rejected')], ['Waiting', ...count('checking')], ['Given back', back.length, returned],
-        ['Approved less given back', '', (count('confirmed')[1] ?? 0) - returned]] },
+        ['Approved less given back', '', (count('confirmed')[1] ?? 0) - returned],
+        ...(event.roomPayCode ? [['Of the approved: hotel rooms by MoMo, paid to the hotel', toHotel.length, toHotel.reduce((n, p) => n + (p.amount ?? 0), 0)]] : [])] },
       { title: 'Payments', columns: ['Order', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
         rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
       { title: 'Money given back', columns: ['Order', 'When', 'Guest', 'Method', 'Amount (RWF)', 'By'],

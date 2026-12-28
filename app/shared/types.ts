@@ -22,6 +22,9 @@ export type EventInfo = {
   payCode: string;
   payName: string;
   payDial: string;
+  /** Set when the hotel takes the money for rooms. Empty means the church does. */
+  roomPayCode: string;
+  roomPayName: string;
   /** A payment provider sends the MoMo prompt. Without one, guests dial the code themselves. */
   helpPhone: string;
   holdMinutes: number;

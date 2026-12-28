@@ -33,9 +33,14 @@ self.addEventListener('fetch', (e) => {
   },
 });
 
+// WhatsApp and others only load a preview picture from a full address.
+const { PUBLIC_URL, VERCEL_PROJECT_PRODUCTION_URL: host } = process.env;
+const site = (PUBLIC_URL || (host ? `https://${host}` : '')).replace(/\/$/, '');
+const sharePreview = (): Plugin => ({ name: 'share-preview', transformIndexHtml: (html) => html.replaceAll('%SITE%', site) });
+
 export default defineConfig({
   root: 'web',
-  plugins: [preact(), serviceWorker()],
+  plugins: [preact(), serviceWorker(), sharePreview()],
   build: { outDir: '../dist', emptyOutDir: true, target: ['chrome80', 'safari14'], assetsInlineLimit: 0 },
   server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
 });

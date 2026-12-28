@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { isWholeMessage } from '../../shared/momo.ts';
 import { orderRef, staysLabel } from '../../shared/time.ts';
-import type { EventInfo, Order } from '../../shared/types.ts';
+import type { EventInfo, Order, OrderKind } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
@@ -105,7 +105,8 @@ function Pay({ order }: { order: Order }) {
 function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: EventInfo; due: number; minutes: number | null; onCancel: (() => void) | null }) {
   const [tapped, setTapped] = useState(false);
   const [copied, setCopied] = useState('');
-  const dial = dialOf(event, due);
+  const { code, name } = payTo(event, order.kind);
+  const dial = dialOf(event, due, order.kind);
   const filled = event.payDial.includes('{amount}');
   const copy = async (what: string, text: string) => {
     try { await navigator.clipboard.writeText(text); setCopied(what); } catch { setCopied(''); }
@@ -115,15 +116,15 @@ function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: E
   );
   return (
     <>
-      {event.payCode ? <section class="stack">
+      {code ? <section class="stack">
         <a class="btn main wide" href={`tel:${encodeURIComponent(dial)}`} onClick={() => setTapped(true)}>{t('Pay {amount}', { amount: rwf(due) })}</a>
         {/* Some iPhones ignore links that dial * and #, and the page cannot tell. */}
         {isApple && tapped && <Button kind="light" class="wide" onClick={() => void copy('dial', dial)}>{t(copied === 'dial' ? 'Copied' : 'Nothing opened? Copy the code')}</Button>}
-        <div class="row between"><small>{t(filled ? 'To {name}' : 'Type the amount. To {name}', { name: event.payName })}</small>{minutes !== null && <small role="timer">{t('{n} min left', { n: minutes })}</small>}</div>
+        <div class="row between"><small>{t(filled ? 'To {name}' : 'Type the amount. To {name}', { name })}</small>{minutes !== null && <small role="timer">{t('{n} min left', { n: minutes })}</small>}</div>
       </section> : <p class="card">{t('Pay {amount} at the information desk.', { amount: rwf(due) })}</p>}
       <SendSms order={order} />
       <details><summary>{t('Other options')}</summary><div class="stack">
-        {event.payCode && <div class="card stack">{copyRow('code', 'MoMo Pay', event.payCode)}{copyRow('dialled', t('Or dial'), dial)}</div>}
+        {code && <div class="card stack">{copyRow('code', 'MoMo Pay', code)}{copyRow('dialled', t('Or dial'), dial)}</div>}
         <Claim order={order} label={t('I’ve paid, but have no SMS')} kind="light" />
         {onCancel && <Button kind="text" onClick={onCancel}>{t('I don’t want this anymore')}</Button>}
       </div></details>
@@ -131,7 +132,10 @@ function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: E
   );
 }
 
-export const dialOf = (event: EventInfo, due: number) => event.payDial.replace('{code}', event.payCode).replace('{amount}', String(due));
+/** Rooms are paid to the hotel once an admin adds its code. */
+export const paysHotel = (event: EventInfo, kind: OrderKind) => kind === 'room' && !!event.roomPayCode;
+export const payTo = (event: EventInfo, kind: OrderKind) => (paysHotel(event, kind) ? { code: event.roomPayCode, name: event.roomPayName } : { code: event.payCode, name: event.payName });
+export const dialOf = (event: EventInfo, due: number, kind: OrderKind) => event.payDial.replace('{code}', payTo(event, kind).code).replace('{amount}', String(due));
 
 function SendSms({ order }: { order: Pick<Order, 'id'> }) {
   const key = `proof:${order.id}`;
