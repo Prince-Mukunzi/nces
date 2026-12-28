@@ -141,6 +141,9 @@ test('the key check says what Paypack thinks of the keys and never shows them', 
   expect(await keys()).toBe('accepted');
   vi.stubEnv('CLIENT_ID', 'wrong-id');
   expect(await keys()).toBe('Paypack refused auth/agents/authorize: 404 agent not found');
+  vi.stubEnv('CLIENT_ID', `"${uuid()}"`);
+  vi.stubEnv('CLIENT_SECRET', 'abcdef0123');
+  expect((await call('', 'GET', '/paypack')).body['shape']).toEqual({ CLIENT_ID: '38 characters, unusual, has quotes', CLIENT_SECRET: '10 characters, like a secret' });
   vi.stubEnv('CLIENT_ID', '');
   expect(await keys()).toBe('missing');
   expect(prompts).toEqual([]);

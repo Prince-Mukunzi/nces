@@ -50,6 +50,11 @@ async function signIn() {
   return token.value;
 }
 
+/** Describes how a key is written, never what it says, so a bad paste can be spotted from outside. */
+const shapeOf = (key = '') => [`${key.length} characters`, z.uuid().safeParse(key.trim()).success ? 'like an ID' : /^[0-9a-f]+$/i.test(key.trim()) ? 'like a secret' : 'unusual',
+  /["'`]/.test(key) && 'has quotes', key.includes('=') && 'has =', /\s/.test(key) && 'has spaces', /[*\u2022\u2026]|\.\.\./.test(key) && 'has dots or stars'].filter(Boolean).join(', ');
+export const keyShapes = () => ({ CLIENT_ID: shapeOf(process.env.CLIENT_ID), CLIENT_SECRET: shapeOf(process.env.CLIENT_SECRET) });
+
 /** Whether Paypack accepts the keys. Moves no money and never shows them. */
 export async function checkKeys(pool: pg.Pool): Promise<string> {
   if (!takesPayments()) return 'missing';
