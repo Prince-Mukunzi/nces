@@ -2,7 +2,7 @@
 
 ## English
 
-**Start.** Open the link you were sent and type your PIN. Once only, within 7 days, on the phone you will use. You have two buttons: **Deliver food** and **Guests**. Open **Deliver food** and tap **Turn on sound**.
+**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you. You have two buttons: **Deliver food** and **Guests**. Open **Deliver food** and tap **Turn on sound**.
 
 **Deliver food**
 1. A new order rings. The oldest is at the top. It is marked **Late** after 15 minutes.
@@ -29,7 +29,7 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura link bakoherereje, wandike PIN yawe. Ni rimwe gusa, mu minsi 7, kuri telefoni uzakoresha. Ubona utubuto tubiri: **Gutanga ibiryo** na **Abashyitsi**. Fungura **Gutanga ibiryo**, ukande **Fungura ijwi**.
+**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye. Ubona utubuto tubiri: **Gutanga ibiryo** na **Abashyitsi**. Fungura **Gutanga ibiryo**, ukande **Fungura ijwi**.
 
 **Gushyikiriza amafunguro**
 1. Komande nshya iravuga. Imaze igihe kinini iba iri hejuru. Yandikwaho **Byatinze** nyuma y'iminota 15.

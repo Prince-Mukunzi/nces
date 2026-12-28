@@ -44,6 +44,9 @@ const DAY = 86_400_000;
 const MAY_TAKE = '(w.id is null or w.id = $1 or not w.active or w.gone)';
 
 type Staff = { id: string; name: string; roles: Role[]; shifts: number[]; hasPassword: boolean };
+const checkStrength = (password: string) => {
+  if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
+};
 type GuestRow = Omit<StaffGuest, 'stays'>;
 type Params = { Params: { id: string } };
 
@@ -136,7 +139,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const me = await staff(request);
     const { password, current } = z.object({ password: z.string().max(100), current: z.string().max(100).default('') }).parse(request.body);
     if (me.hasPassword) await checkPassword(me, current);
-    if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
+    checkStrength(password);
     await pool.query('update staff set password_hash = $2 where id = $1', [me.id, hashPin(password)]);
     await log(pool, me, 'password_set');
     return { ok: true };
@@ -648,7 +651,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.put('/api/staff/invite-text', async (request) => {
     const me = await staff(request, 'admin');
-    const { text } = z.object({ text: z.string().trim().max(1000).refine((v) => !v || (v.includes('{link}') && v.includes('{pin}'))) }).parse(request.body);
+    const { text } = z.object({ text: z.string().trim().max(1000).refine((v) => !v || (v.includes('{link}') && (v.includes('{password}') || v.includes('{pin}')))) }).parse(request.body);
     await pool.query('update event set invite_text = $1', [text]);
     await log(pool, me, 'invite_text');
     return { ok: true };
@@ -656,13 +659,19 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.put<Params>('/api/staff/team/:id', async (request) => {
     const me = await staff(request, 'admin');
-    const body = z.object({ name, phone: z.string().max(25), roles, shifts: shiftList, active: z.boolean() }).parse(request.body);
+    const body = z.object({ name, phone: z.string().max(25), roles, shifts: shiftList, active: z.boolean(), password: z.string().max(100).optional() }).parse(request.body);
     const phone = cleanPhone(body.phone);
     if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    if (body.password !== undefined) checkStrength(body.password);
     await tx(pool, async (db) => {
       await db.query(`insert into staff (id, name, phone, roles, active, shifts) values ($1, $2, $3, $4, $5, $6)
         on conflict (id) do update set name = excluded.name, phone = excluded.phone, roles = excluded.roles, active = excluded.active, shifts = excluded.shifts, gone = false`,
         [id.parse(request.params.id), body.name, phone, body.roles, body.active, body.shifts]);
+      // A new password signs out the phone they had, and ends any link still unused. An admin changing their own stays in.
+      if (body.password !== undefined) {
+        await db.query(`update staff set password_hash = $2, invite_hash = null, invite_until = null, pin_hash = null, token_hash = case when id = $3 then token_hash end where id = $1`, [request.params.id, hashPin(body.password), me.id]);
+        await log(db, me, 'team_password', { person: request.params.id });
+      }
       await keepAnAdmin(db);
       await log(db, me, 'team_saved', { person: request.params.id, roles: body.roles, active: body.active });
     });

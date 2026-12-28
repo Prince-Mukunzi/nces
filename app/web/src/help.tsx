@@ -17,8 +17,8 @@ const WHO: { value: Who; label: string }[] = [
 ];
 
 const JOIN: [string, string] = [
-  `Open the link an admin sent you and type the 6-number PIN that came with it. You do this once, within 7 days, on the phone you will use. If the link doesn’t open, ask an admin for a new one. Then tap your initials at the top and choose **Set a password**. With it you can sign in on another phone by adding **/admin** to the app’s address.`,
-  `Fungura link umuyobozi yakoherereje, wandike PIN y’imibare 6 yaje na yo. Ubikora rimwe, mu minsi 7, kuri telefoni uzakoresha. Niba link idafunguka, saba umuyobozi indi nshya. Hanyuma kanda inyuguti z’izina ryawe hejuru, uhitemo **Shyiraho ijambo ry’ibanga**. Rigufasha kwinjirira ku yindi telefoni wongeye **/admin** kuri aderesi ya porogaramu.`,
+  `Open booking.nces.church/admin and type your phone number and the password an admin gave you. Forgot it? Ask an admin for a new one. To choose your own, tap your initials at the top and open **Change my password**. Signing in on another phone signs the first one out.`,
+  `Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n’ijambo ry’ibanga umuyobozi yaguhaye. Waryibagiwe? Saba umuyobozi irindi. Niba ushaka iryawe, kanda inyuguti z’izina ryawe hejuru, ufungure **Hindura ijambo ry’ibanga**. Kwinjirira ku yindi telefoni bisohora iya mbere.`,
 ];
 
 const TOPICS: Topic[] = [
@@ -139,8 +139,8 @@ const TOPICS: Topic[] = [
     `In **Menu**, set prices and a stock number only for food that can run out. When something runs out, turn it off. Guests see the change within seconds.`,
     `Muri **Amafunguro**, shyiraho ibiciro, n’umubare w’ibihari ku biribwa bishobora gushira gusa. Iyo kimwe gishize, kizimye. Abantu babibona mu masegonda make.`] },
   { who: 'admin', q: [`Give someone access`, `Guha umuntu uburenganzira`], a: [
-    `1. Open **Manage**, **Team**, tap **Give someone access**.\n2. Choose the role and the shifts. Everyone works shifts, admins too.\n3. Send the message on WhatsApp. It holds a link and a PIN that work once, within 7 days.`,
-    `1. Fungura **Gucunga**, **Itsinda**, ukande **Ha umuntu uburenganzira**.\n2. Hitamo uruhare n’amasaha. Buri wese akora mu masaha, n’abayobozi.\n3. Ohereza ubutumwa kuri WhatsApp. Burimo link na PIN bikora rimwe, mu minsi 7.`] },
+    `1. Open **Manage**, **Team**, tap **Give someone access**.\n2. Choose the role and the shifts. Everyone works shifts, admins too.\n3. Keep the password or type your own, then send the message on WhatsApp. They sign in with their phone number and that password.`,
+    `1. Fungura **Gucunga**, **Itsinda**, ukande **Ha umuntu uburenganzira**.\n2. Hitamo uruhare n’amasaha. Buri wese akora mu masaha, n’abayobozi.\n3. Rekeraho ijambo ry’ibanga cyangwa wandike irindi, hanyuma wohereze ubutumwa kuri WhatsApp. Yinjiza nimero ye n’iryo jambo ry’ibanga.`] },
   { who: 'admin', q: [`Who can do what?`, `Ni nde ukora iki?`], a: [
     `**Volunteer**: deliver food, check bookings in, book and order for people.\n**Desk and cashier**: bookings, orders, payments and reports.\n**Hotel**: rooms only. Room payments, room numbers and check-in. Sees no church money, other guests or pastor requests.\n**Pastor**: pastoral requests.\n**Admin**: everything, except reading what a pastoral request says.\nOne person can have several roles. Give only what they need.`,
     `**Umukorerabushake**: gushyikiriza amafunguro, kwakira abafashe imyanya, gufatira no gutumiriza abandi.\n**Ibiro n’umubitsi**: abafashe imyanya, komande, ubwishyu na raporo.\n**Hoteli**: ibyumba gusa. Ubwishyu bw’ibyumba, nimero zabyo no kwakira abashyitsi. Ntibona amafaranga y’itorero, abandi bashyitsi cyangwa ubusabe bw’abapasiteri.\n**Pasiteri**: ubusabe bwo kuganira.\n**Umuyobozi**: byose, uretse gusoma ibyanditswe mu busabe bw’abapasiteri.\nUmuntu umwe ashobora kugira inshingano nyinshi. Muhe izo akeneye gusa.`] },
@@ -163,8 +163,8 @@ const TOPICS: Topic[] = [
     `Open the order or person and tap **Delete** or **Remove**. Deleting a person deletes their orders and payments too.`,
     `Fungura komande cyangwa umuntu, ukande **Siba** cyangwa **Kuraho**. Gusiba umuntu bisiba na komande n’ubwishyu bwe.`] },
   { who: 'admin', q: [`A team link doesn’t open, or a phone is lost`, `Link y’itsinda idafunguka, cyangwa telefoni yatakaye`], a: [
-    `Open the person in **Team** and tap **Make a new link and PIN**. This also stops any older unused link and clears their password. Lost or stolen phone: turn **Access** off at once, make a new link when they have a phone again, then turn access back on. The last admin can’t be removed.`,
-    `Fungura uwo muntu muri **Itsinda**, ukande **Kora link na PIN bishya**. Bihagarika na link ya kera itarakoreshwa, bigasiba n’ijambo ry’ibanga rye. Telefoni yatakaye cyangwa yibwe: zimya **Uburenganzira** ako kanya, umukorere link nshya abonye indi telefoni, hanyuma wongere ufungure. Umuyobozi wa nyuma ntashobora gukurwamo.`] },
+    `Open the person in **Team**, tap **Give a new password**, then **Save**. Send it to them. The old password stops and their old phone is signed out, so do the same for a lost or stolen phone. To stop someone completely, turn **Access** off. The last admin can’t be removed.`,
+    `Fungura uwo muntu muri **Itsinda**, ukande **Tanga ijambo ry’ibanga rishya**, hanyuma **Bika**. Rimwoherereze. Irya kera rirahagarara na telefoni ye ya kera igasohoka, bityo ubigenze utyo no kuri telefoni yatakaye cyangwa yibwe. Guhagarika umuntu burundu, zimya **Uburenganzira**. Umuyobozi wa nyuma ntashobora gukurwamo.`] },
   { who: 'admin', q: [`Something looks wrong`, `Hari ikitagenda`], a: [
     `**No internet on one phone**: it’s that phone; work waits and sends later.\n**No internet on every phone**: open /api/health on the app’s address. If it doesn’t say ok, call whoever runs the server.\n**Too many tries**: wait 10 minutes.\n**The whole app is down**: write orders on paper with name, place and amount, and add them later under **Guests**.`,
     `**Nta interineti kuri telefoni imwe**: ni iyo telefoni; ibyakozwe birategereza bikoherezwa nyuma.\n**Nta interineti kuri telefoni zose**: fungura /api/health kuri aderesi ya porogaramu. Niba itanditse ok, hamagara ushinzwe seriveri.\n**Wagerageje kenshi**: tegereza iminota 10.\n**Porogaramu yose yahagaze**: andika komande ku rupapuro, izina, ahantu n’amafaranga, uzazongeremo nyuma muri **Abashyitsi**.`] },

@@ -44,7 +44,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   useEffect(() => { if (signedIn) void (office ? loadAdmin() : Promise.resolve()).then(keepForOffline).catch(() => undefined); }, [signedIn, office]);
 
   if (section === 'join') return <Join invite={invite} />;
-  if (!staffToken || staffError) return <main class="full blue"><span class="empty-icon"><Icon name="people" size={34} /></span><h1>{t('Team only')}</h1>{staffError && <p>{t(staffError)}</p>}<SignIn /><p>{t('First time, or forgot your password? Ask an admin for a link.')}</p><a class="btn text" href="#/">{t('Back to home')}</a></main>;
+  if (!staffToken || staffError) return <main class="full blue"><span class="empty-icon"><Icon name="people" size={34} /></span><h1>{t('Team only')}</h1>{staffError && <p>{t(staffError)}</p>}<SignIn /><p>{t('Forgot your password? Ask an admin for a new one.')}</p><a class="btn text" href="#/">{t('Back to home')}</a></main>;
   if (!staff) return <ShellSkeleton>{offline ? <Empty icon="offline" title={t('No internet')} text={t('Connect to the internet once to open the team screens.')} /> : <Skeleton tiles={4} />}</ShellSkeleton>;
 
   const pages = pagesFor(staff);
@@ -104,15 +104,19 @@ function Join({ invite }: { invite: string }) {
     await refreshStaff();
     location.replace('#/team');
   };
+  const form = (
+    <form class="form wide" onSubmit={submit} noValidate>
+      <Field label="PIN" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin} onValue={setPin} />
+      {error && <p class="error" role="alert">{error}</p>}
+      <Button kind={me ? 'light' : 'main'} type="submit">{t('Start')}</Button>
+    </form>
+  );
   return (
     <main class="full blue">
-      <LangSwitch /><h1>{t('Welcome to the team')}</h1><p>{t('Enter the PIN that came with your link. You only do this once on this phone.')}</p>
-      {me && <div class="card stack wide"><p><b>{t('You’re already signed in as {name}.', { name: me.name })}</b></p><a class="btn main" href="#/team">{t('Open the team screens')}</a></div>}
-      <form class="form wide" onSubmit={submit} noValidate>
-        <Field label="PIN" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={pin} onValue={setPin} />
-        {error && <p class="error" role="alert">{error}</p>}
-        <Button kind={me ? 'light' : 'main'} type="submit">{t('Start')}</Button>
-      </form>
+      <LangSwitch /><h1>{t('Welcome to the team')}</h1>
+      {me ? <><div class="card stack wide"><p><b>{t('You’re already signed in as {name}.', { name: me.name })}</b></p><a class="btn main" href="#/team">{t('Open the team screens')}</a></div>
+        <details class="wide"><summary>{t('This link is for someone else')}</summary>{form}</details></>
+        : <><p>{t('Enter the PIN that came with your link. You only do this once on this phone.')}</p>{form}<a class="btn text" href="#/team">{t('Sign in with a password')}</a></>}
     </main>
   );
 }
