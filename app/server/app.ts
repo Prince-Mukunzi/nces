@@ -249,9 +249,17 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     const [guest, order] = [await guestId(pool, request), id.parse(request.params.id)];
     const mine = () => readOrders(pool, 'o.id = $1 and o.guest_id = $2', [order, guest]);
     if (!(await mine()).length) throw new Fail(404, 'missing', 'That order was not found.');
-    await lookForPayments(pool, order);
+    await lookForPayments(pool, { orderId: order });
     const [found] = await mine();
     return { status: found?.status, asked: found?.asked };
+  });
+
+  // Paypack's message only says where to look: Paypack itself is asked before anything is approved, so a forged one does nothing.
+  app.get('/api/paypack', async () => ({ ok: true }));
+  app.post('/api/paypack', async (request) => {
+    const told = z.object({ data: z.object({ ref: z.string().min(1).max(100) }) }).safeParse(request.body);
+    if (told.success) await lookForPayments(pool, { ref: told.data.data.ref });
+    return { ok: true };
   });
 
   app.post('/api/proofs', async (request) => {

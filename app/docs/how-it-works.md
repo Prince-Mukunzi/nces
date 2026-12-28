@@ -40,7 +40,7 @@ Changes are queued on the phone (`store.ts`) with an ID made there, and sent in 
 
 ## Payments
 
-With Paypack's keys set (`server/provider.ts`), the guest types a MoMo number, approves the prompt on their phone, and the order turns paid by itself. Each prompt is a row in `pay_requests`. Nothing is approved until Paypack itself says that exact amount was paid. The guest's screen asks every few seconds; if they close the app, the next phone that refreshes asks instead, for up to an hour. The money goes to the Paypack account, so it never shows on the church phone, and the payment keeps Paypack's reference. Rooms paid to the hotel never use it.
+With Paypack's keys set (`server/provider.ts`), the guest types a MoMo number, approves the prompt on their phone, and the order turns paid by itself. Each prompt is a row in `pay_requests`. Nothing is approved until Paypack itself says that exact amount was paid. Paypack also calls `/api/paypack` when a payment ends; that message is never trusted, it only makes the server ask Paypack at once. The guest's screen asks every few seconds; if they close the app, the next phone that refreshes asks instead, for up to an hour. The money goes to the Paypack account, so it never shows on the church phone, and the payment keeps Paypack's reference. Rooms paid to the hotel never use it.
 
 The other way, and the only one without keys: guests dial the church's MoMo code and paste the SMS they get (`shared/momo.ts` reads it). The desk pastes the church phone's "You have received" SMS. When both hold the same transaction ID the order is approved, whichever came first. Each ID pays once. Anything else waits for someone to approve it against the church phone.
 

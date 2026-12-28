@@ -48,7 +48,7 @@ async function signIn() {
 }
 
 async function paypack(path: string, init: RequestInit = {}) {
-  const go = async () => request(path, { ...init, headers: { authorization: `Bearer ${await signIn()}` } });
+  const go = async () => request(path, { ...init, headers: { authorization: `Bearer ${await signIn()}`, 'x-webhook-mode': 'production' } });
   try {
     return await go();
   } catch (error) {
@@ -101,14 +101,14 @@ export async function askToPay(pool: pg.Pool, guestId: string, asked: { id: stri
   }
 }
 
-/** Asks Paypack about open requests: one order's while its guest watches, or everyone's, so closing the app loses nothing. */
-export async function lookForPayments(pool: pg.Pool, orderId: string | null = null) {
+/** Asks Paypack about open requests: one it just told us about, one order's while its guest watches, or everyone's, so closing the app loses nothing. */
+export async function lookForPayments(pool: pg.Pool, { orderId = null, ref = null }: { orderId?: string | null; ref?: string | null } = {}) {
   if (!takesPayments()) return;
   // Claiming the rows first keeps many open screens from asking about the same request at once.
   const open = await rows<Asked>(pool, `update pay_requests set looked_at = now() where id in (
-      select id from pay_requests where status = 'waiting' and case when $1::uuid is null then ${UNSEEN} else order_id = $1 and looked_at < now() - interval '2 seconds' end
+      select id from pay_requests where status = 'waiting' and case when $2::text is not null then ref = $2 when $1::uuid is null then ${UNSEEN} else order_id = $1 and looked_at < now() - interval '2 seconds' end
       order by looked_at limit 10 for update skip locked)
-    returning id, order_id as "orderId", ref, amount, created_at < now() - interval '2 minutes' as old`, [orderId]);
+    returning id, order_id as "orderId", ref, amount, created_at < now() - interval '2 minutes' as old`, [orderId, ref]);
   await Promise.all(open.map(async (asked) => {
     const answer = await outcome(asked).catch(() => 'waiting');
     if (answer === 'failed') await pool.query(`update pay_requests set status = 'failed' where id = $1 and status = 'waiting'`, [asked.id]);

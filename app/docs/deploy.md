@@ -79,7 +79,7 @@ The test site has `VITE_TEST_SITE` set to `1` under Environment Variables, store
 
 The MoMo code on the test site is the church's real one. Check the steps, but don't enter a PIN.
 
-**MoMo requests in the app (Paypack).** Add `CLIENT_ID` and `CLIENT_SECRET` from Paypack under Environment Variables, marked **Sensitive**, then deploy again. Without both, guests dial the code themselves. Paypack has no pretend money: on the test site too, approving a request takes real money. To switch it off, remove one of them and deploy again.
+**MoMo requests in the app (Paypack).** Add `CLIENT_ID` and `CLIENT_SECRET` from Paypack under Environment Variables, marked **Sensitive**, then deploy again. Without both, guests dial the code themselves. Paypack has no pretend money: on the test site too, approving a request takes real money. In Paypack, open the application, add the webhook `https://your-address/api/paypack` with mode **Production** and status **Active**, tap **Ping**, then **Save**. Its secret key is not needed. To switch it off, remove one of them and deploy again.
 
 Payment screenshots and the map are kept in the database, so one backup holds everything.
 

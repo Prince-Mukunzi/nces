@@ -85,6 +85,21 @@ test('a guest who closes the app after approving still gets the place', async ()
   expect((await staffState(desk.token)).orders[0]).toMatchObject({ status: 'paid', confirmed: 10000 });
 });
 
+test('Paypack’s own message settles the order at once, and a forged one does nothing', async () => {
+  const token = await guest();
+  const order = await tent(token);
+  await ask(token, order);
+  const tell = (payload: object) => app.inject({ method: 'POST', url: '/api/paypack', payload });
+  const message = { event_kind: 'transaction:processed', data: { ref: 'ref-1', amount: 10000, status: 'successful' } };
+  expect((await app.inject({ method: 'HEAD', url: '/api/paypack' })).statusCode).toBe(200);
+  for (const forged of [message, { data: { ref: 'ref-99', status: 'successful' } }, { hello: 1 }]) expect((await tell(forged)).statusCode).toBe(200);
+  expect((await state(token)).orders[0]).toMatchObject({ status: 'unpaid', confirmed: 0 });
+
+  answers['ref-1'] = 'successful';
+  await Promise.all([tell(message), tell(message)]);
+  expect((await state(token)).orders[0]).toMatchObject({ status: 'paid', confirmed: 10000 });
+});
+
 test('money approved after someone else took the place is never lost', async () => {
   const [late, other] = [await guest(), await guest('Someone Else')];
   const order = await tent(late);
