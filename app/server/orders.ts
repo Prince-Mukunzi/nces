@@ -55,18 +55,18 @@ async function release(db: Db, order: Pick<Row, 'id' | 'kind'>) {
   for (const line of lines) await db.query('update dishes set stock = stock + $2 where id = $1', [line.dish_id, line.qty]);
 }
 
-const retake = (db: Db, order: Pick<Row, 'id' | 'kind'>) =>
+const retake = (db: Db, order: Pick<Row, 'id' | 'kind'>, moved = false) =>
   savepoint(db, async () => {
     if (order.kind === 'food') await takeStock(db, order.id);
     else {
       await db.query('update stays set live = true where order_id = $1', [order.id]);
-      await roomsFit(db, order.id);
+      if (!moved) await roomsFit(db, order.id);
     }
   });
 
-/** Runs after the stays are saved. Locking the types first makes people asking at the same moment take turns. */
+/** Numbered rooms count too, so people who booked a type before the numbers came still get a room. Runs after the stays are saved. Locking the types first makes people asking at the same moment take turns. */
 async function roomsFit(db: Db, orderId: string) {
-  const asked = await rows<{ type: string; slots: Slots }>(db, 'select room_type as type, json_build_array(lower(slots), upper(slots)) as slots from stays where order_id = $1 and unit_id is null', [orderId]);
+  const asked = await rows<{ type: string; slots: Slots }>(db, 'select room_type as type, json_build_array(lower(slots), upper(slots)) as slots from stays where order_id = $1 and room_type in (select name from room_types)', [orderId]);
   if (!asked.length) return;
   await db.query('select 1 from room_types order by name for update');
   const [event, types] = [await readEvent(db), await readRoomTypes(db)];
@@ -159,7 +159,8 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
   }
 
   const units = await rows<{ id: string; kind: StayKind; label: string; priceHalf: number | null; priceFull: number; open: boolean }>(db,
-    'select id, kind, label, price_half as "priceHalf", price_full as "priceFull", open from units where id = any($1) and not gone order by id for share', [input.stays.flatMap((s) => ('unitId' in s ? s.unitId : []))]);
+    `select u.id, u.kind, u.label, u.price_half as "priceHalf", case when u.kind = 'room' then coalesce(r.price, u.price_full) else u.price_full end as "priceFull", u.open
+      from units u left join room_types r on r.name = u.label where u.id = any($1) and not u.gone order by u.id for share of u`, [input.stays.flatMap((s) => ('unitId' in s ? s.unitId : []))]);
   const types = input.kind === 'room' ? await readRoomTypes(db) : [];
   const times = choices(event, input.kind, now);
   const stays: { unitId: string | null; type: string; slots: Slots; price: number }[] = [];
@@ -167,7 +168,7 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
     const { slots } = wanted;
     const type = 'roomType' in wanted ? types.find((r) => r.name === wanted.roomType) : undefined;
     const unit = 'unitId' in wanted ? units.find((u) => u.id === wanted.unitId) : type && { id: null, kind: 'room' as const, label: type.name, priceHalf: null, priceFull: type.price, open: true };
-    if (!unit || unit.kind !== input.kind || !unit.open) throw new Fail(409, 'closed', 'That one is not open for booking.');
+    if (!unit || unit.kind !== input.kind || !unit.open || (unit.kind === 'room' && !unit.priceFull)) throw new Fail(409, 'closed', 'That one is not open for booking.');
     const price = stayPrice(unit, slots);
     if (price === null || !times.some((c) => c.slots[0] === slots[0] && c.slots[1] === slots[1])) throw new Fail(409, 'too_late', 'That time is no longer available.');
     stays.push({ unitId: unit.id, type: unit.kind === 'room' ? unit.label : '', slots, price });
@@ -198,7 +199,7 @@ export async function moveStay(db: Db, orderId: string, unitId: string, stayId?:
   const stay = await one<{ id: number }>(db, 'select id from stays where order_id = $1 and ($2::int is null or id = $2) order by id limit 1', [orderId, stayId ?? null]);
   if (!unit || unit.kind !== order.kind || !stay) throw new Fail(409, 'closed', 'Pick one of the same kind.');
   await orTaken(db.query(`update stays set unit_id = $2, live = true, room_type = case when $3 = '' then room_type else $3 end where id = $1`, [stay.id, unitId, unit.kind === 'room' ? unit.label : '']), 'Someone just booked that one. Pick another.');
-  if (order.status === 'stuck' && await retake(db, order)) await settle(db, { ...order, status: 'checking' });
+  if (order.status === 'stuck' && await retake(db, order, true)) await settle(db, { ...order, status: 'checking' });
 }
 
 export async function deleteOrder(db: Db, orderId: string) {

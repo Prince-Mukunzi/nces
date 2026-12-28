@@ -8,7 +8,7 @@
 
 **Order or book**
 1. On the home page choose **Order food**, **Book a tent** or **Get a room**. You can book these before the event. Food opens when the event starts. You can ask for a pastor earlier; one will call you.
-2. For tents and rooms, tap as many as you need, up to 10. Places that are taken are not shown. Grey ones marked **Morning only** or **Afternoon only** are free for that half only; change the time to pick them. For a room, choose the type; the hotel gives the number later and it shows in the app.
+2. For tents and rooms, tap as many as you need, up to 10. Places that are taken are not shown. Grey ones marked **Morning only** or **Afternoon only** are free for that half only; change the time to pick them. For a room, tap the type, then the room number you want.
 3. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
 
 **Pay**
@@ -40,7 +40,7 @@ If the app asks for your MoMo number, type it, tap **Pay**, and approve the requ
 
 **Gutumiza cyangwa gufata umwanya**
 1. Ku rupapuro rw'ibanze hitamo **Tumiza amafunguro**, **Fata ihema** cyangwa **Fata icyumba**. Ibi wabifata na mbere. Amafunguro afungurwa igikorwa gitangiye. Ushobora gusaba pasiteri mbere yaho; azaguhamagara.
-2. Ku mahema n'ibyumba, kanda ibyo ukeneye byose, kugeza ku 10. Ibyafashwe ntibigaragara. **Mu gitondo gusa** cyangwa **Nyuma ya saa sita gusa** bivuga ko ari icyo gice gisigaye; hindura isaha ubone kuhafata. Ku cyumba, hitamo ubwoko; nimero itangwa na hoteli nyuma.
+2. Ku mahema n'ibyumba, kanda ibyo ukeneye byose, kugeza ku 10. Ibyafashwe ntibigaragara. **Mu gitondo gusa** cyangwa **Nyuma ya saa sita gusa** bivuga ko ari icyo gice gisigaye; hindura isaha ubone kuhafata. Ku cyumba, kanda ubwoko, hanyuma ukande nimero y'icyumba ushaka.
 3. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
 
 **Kwishyura**

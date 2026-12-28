@@ -35,3 +35,21 @@ test('umbrellas are retired, except one that is still booked', async () => {
   expect((await pool.query('select name, gone from units where id = any($1) order by name', [[free, booked, tent]])).rows)
     .toEqual([{ name: 'T98', gone: false }, { name: 'U08', gone: true }, { name: 'U09', gone: false }]);
 });
+
+test('the hotel list keeps rooms already added, bookings and counts an admin set', async () => {
+  const [kept, short, who, order] = [uuid(), uuid(), uuid(), uuid()];
+  await pool.query(`delete from migrations where name like '016%'`);
+  await pool.query(`delete from units where kind = 'room'`);
+  await pool.query(`delete from room_types where name = 'Double room'`);
+  await pool.query(`update room_types set rooms = case name when 'Triple room' then 7 end`);
+  await pool.query(`insert into units (id, kind, name, label, price_full, open) values ($1, 'room', 'ROOM 110', 'Twin room', 35000, false), ($2, 'room', 'R501', 'Single room', 30000, true)`, [kept, short]);
+  await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, 'z', 'Early Booking', '+250780000010', 'ACDEG')`, [who]);
+  await pool.query(`insert into orders (id, guest_id, kind, total, status) values ($1, $2, 'room', 35000, 'paid')`, [order, who]);
+  await pool.query(`insert into stays (order_id, slots, price, room_type) values ($1, int4range(0, 2), 35000, 'Twin room')`, [order]);
+  expect(await migrate(pool)).toEqual(['016_hotel_rooms.sql']);
+  const { rows } = await pool.query<{ id: string; name: string; open: boolean }>(`select id, name, open from units where kind = 'room' and not gone`);
+  expect(rows).toHaveLength(59);
+  expect(rows.filter((r) => /110|501/.test(r.name)).sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ id: short, name: 'R501', open: true }, { id: kept, name: 'ROOM 110', open: false }]);
+  expect((await pool.query('select name, rooms from room_types order by sort')).rows).toEqual([{ name: 'Single room', rooms: 14 }, { name: 'Twin room', rooms: 25 }, { name: 'Double room', rooms: 0 }, { name: 'Triple room', rooms: 7 }]);
+  expect((await pool.query('select live, room_type from stays where order_id = $1', [order])).rows).toEqual([{ live: true, room_type: 'Twin room' }]);
+});

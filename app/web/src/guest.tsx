@@ -7,7 +7,7 @@ import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { SavePass, Ticket } from './pass.tsx';
 import { enqueue, now, problem, profileJob, queued, refresh, saveProfile, send, setCart, setHere, setSignedOut, startAgain, store, useClock, useStore, uuid, type NewJob } from './store.ts';
-import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, KindGlyph, LangSwitch, Logo, MomentPick, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
+import { Button, buzz, Chevron, Chips, dishIcon, Empty, Field, go, Head, icons, KindGlyph, LangSwitch, Logo, MomentPick, roomNumber, rwf, Select, Sheet, Skeleton, when } from './ui.tsx';
 
 const TOPICS: [Topic, string][] = [['prayer', 'Prayer'], ['counselling', 'Counselling'], ['family', 'Family'], ['other', 'Something else'], ['private', 'I’d rather not say']];
 const PARTIES: [Party, string][] = [['alone', 'Just me'], ['couple', 'A couple'], ['family', 'A family']];
@@ -17,7 +17,7 @@ export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Umbrel
 export const TOPIC_NAMES = Object.fromEntries(TOPICS) as Record<Topic, string>;
 export const PARTY_NAMES = Object.fromEntries(PARTIES) as Record<Party, string>;
 export const noNumber = (o: Order) => o.stays.some((s) => !s.unitId);
-export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : noNumber(o) ? placesOf(o.stays, (s) => (s.unitId ? s.unit : t(s.unit))) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
+export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : noNumber(o) ? placesOf(o.stays, (s) => (s.unitId ? s.unit : t(s.unit))) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.kind === 'room' ? o.place?.split(', ').map(roomNumber).join(', ') : o.place}`);
 
 export function statusOf(o: Order): string {
   if (o.status === 'unpaid') return t('Waiting for payment');
@@ -179,7 +179,7 @@ export function PlacePick({ title, all, orders, here, value, onPick }: { title: 
       <Select label={t('Another place')} hint={t('Choose the code on the sign')} value={quick.some((u) => u.id === value) ? null : value} onPick={onPick} groups={[
         { options: [{ value: value?.startsWith(ROOM) ? value : ROOM, label: t('Hotel room, type the number') }] },
         { title: t('Shared places'), options: units.filter((u) => u.kind === 'hall' || u.kind === 'desk').map((u) => ({ value: u.id, label: label(u) })) },
-        ...PLACES.map(([kind, title]) => ({ title: t(title), codes: true, options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: u.name })) })),
+        ...PLACES.map(([kind, title]) => ({ title: t(title), codes: true, options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: kind === 'room' ? roomNumber(u.name) : u.name })) })),
       ]} />
       {value?.startsWith(ROOM) && <Field label={t('Hotel room number')} name="room" maxLength={12} autoComplete="off" value={value.slice(ROOM.length)} onValue={(v) => onPick(ROOM + v)} hint={t('It is on the door or your key.')} />}
     </div>
