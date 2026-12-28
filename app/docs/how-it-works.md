@@ -40,9 +40,13 @@ Changes are queued on the phone (`store.ts`) with an ID made there, and sent in 
 
 ## Payments
 
-Guests dial the church's MoMo code and paste the SMS they get (`shared/momo.ts` reads it). The desk pastes the church phone's "You have received" SMS. When both hold the same transaction ID the order is approved, whichever came first. Each ID pays once. Anything else waits for someone to approve it against the church phone.
+With Paypack's keys set (`server/provider.ts`), the guest types a MoMo number, approves the prompt on their phone, and the order turns paid by itself. Each prompt is a row in `pay_requests`. Nothing is approved until Paypack itself says that exact amount was paid. Paypack also calls `/api/paypack` when a payment ends; that message is never trusted, it only makes the server ask Paypack at once. The guest's screen asks every few seconds; if they close the app, the next phone that refreshes asks instead, for up to an hour. The money goes to the Paypack account, so it never shows on the church phone, and the payment keeps Paypack's reference. Rooms paid to the hotel never use it.
 
-The `pay_requests` table is empty and unused; it was made for a payment company that was not connected.
+Admins can also send that money out (`withdraw` in `server/provider.ts`, table `withdrawals`). The server checks the role and the admin's password each time, sends one at a time, and never repeats one by itself: when Paypack's answer is lost it stays unsure until an admin looks in Paypack.
+
+An admin's refund is one step (`/api/staff/orders/:id/refund`): it cancels the order, which frees the place, and records the money in `refunds`. When Paypack sends it, a withdrawal with the same id is saved in the same transaction; if Paypack refuses or fails, the refund is removed and the money shows as still owed.
+
+The other way, and the only one without keys: guests dial the church's MoMo code and tap **I've paid**. That claim holds their place but approves nothing: the desk finds the money on the church phone and approves it by hand. The `receipts` table is from an earlier version and is no longer used.
 
 ## Security
 

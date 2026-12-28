@@ -1,5 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { forHotel, HOTEL } from '../../shared/money.ts';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
@@ -8,8 +9,8 @@ import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PasteSheet, PaymentCard, PaymentSheet } from './money.tsx';
-import { received, toHotel } from './today.tsx';
+import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, WithdrawSheet } from './money.tsx';
+import { received, usesHotel } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
@@ -32,28 +33,40 @@ export default function Admin({ section, item, staff }: { section: string; item:
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
-type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'ended';
-const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['ended', 'Cancelled or expired']];
-const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : o.status === show);
+type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'refunded' | 'ended';
+const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['refunded', 'Refunded'], ['ended', 'Cancelled or expired']];
+const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : show === 'refunded' ? o.refunded > 0 : o.status === show);
 const amountOf = (o: StaffOrder) => (backOf(o) > 0 ? t('{amount} to give back', { amount: rwf(backOf(o)) }) : partPaid(o) ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(o.total));
 
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Show | null>(null);
-  const [pasting, setPasting] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [recording, setRecording] = useState(false);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
-  const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
-  const count = (show: Show) => (show === 'check' ? waiting.length : staff.orders.filter((o) => fits(o, show)).length);
+  const ofHotel = (id: string) => staff.orders.some((o) => o.id === id && forHotel(o.kind));
+  const opened = staff.payments.find((p) => p.id === item)?.orderId ?? item;
+  const hotel = item === 'hotel' || ofHotel(opened);
+  const checking = staff.payments.filter((p) => p.status === 'checking');
+  const waiting = checking.filter((p) => ofHotel(p.orderId) === hotel).reverse();
+  const orders = staff.orders.filter((o) => forHotel(o.kind) === hotel);
+  const count = (show: Show) => (show === 'check' ? waiting.length : orders.filter((o) => fits(o, show)).length);
   const show = picked ?? (waiting.length ? 'check' : 'all');
-  const list = staff.orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
+  const list = orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
   const order = staff.orders.find((o) => o.id === item);
   const payment = staff.payments.find((p) => p.id === item);
-  const close = () => go('#/team/orders');
+  const close = () => go(hotel ? '#/team/orders/hotel' : '#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste church SMS')}</Button></PageHead>
-      {pasting && <PasteSheet onClose={() => setPasting(false)} />}
+      <PageHead title={t('Payments')}><Button onClick={() => setRecording(true)}><Icon name="payments" />{t('Record a payment')}</Button>{admin && staff.event.payInApp && !hotel && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
+      <div class="stat-grid sides">{(usesHotel(staff) ? [false, true] : [false]).map((side) => {
+        const n = checking.filter((p) => ofHotel(p.orderId) === side).length;
+        return <button type="button" class={`stat ${side === hotel ? 'on' : ''}`} key={String(side)} aria-pressed={side === hotel} onClick={() => { setPicked(null); go(side ? '#/team/orders/hotel' : '#/team/orders'); }}>
+          <span class="row between"><b>{side ? HOTEL : t('Church')}</b><Icon name={side ? 'room' : 'payments'} /></span><span class="big">{rwf(received(staff, side))}</span><small>{n ? t('{n} to check', { n }) : t(side ? 'Rooms only' : 'Tents and food')}</small></button>;
+      })}</div>
+      {recording && <RecordSheet staff={staff} hotel={hotel} onClose={() => setRecording(false)} />}
+      {withdrawing && <WithdrawSheet staff={staff} onClose={() => setWithdrawing(false)} />}
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
       {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
@@ -111,9 +124,9 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
           </div>;
         })}</section>}
       {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
-      {sure === 'cancel' ? <><p>{order.confirmed ? t('Give back {amount} yourself. The app doesn’t move money.', { amount: rwf(order.confirmed) }) : t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
+      {sure === 'cancel' ? <><p>{t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
         : sure === 'delete' ? <><p>{t('This deletes the order and its payments from every list and report. It can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, delete it')}</Button></>
-        : <div class="row wrap">{!ended && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
+        : <div class="row wrap">{!ended && !order.confirmed && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
     </Sheet>
   );
 }
@@ -333,7 +346,8 @@ function EventPage({ staff }: { staff: StaffState }) {
       <h2>{t('Shifts')}</h2><p class="muted">{t('Shifts are for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
       {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
       {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && staff.team.some((m) => m.shifts.length) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
-      <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}{text('MoMo Pay code for rooms', 'roomPayCode', 'If the hotel takes the money for rooms. Empty means the code above.')}{text('Account name for rooms', 'roomPayName')}</div>
+      <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
+      <h2>{HOTEL}</h2><div class="grid">{text('MoMo Pay code for rooms', 'roomPayCode', 'Room money goes only here, never to the church. If empty, guests pay at the hotel reception.')}{text('Account name for rooms', 'roomPayName')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
     </form>

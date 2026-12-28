@@ -85,18 +85,21 @@ function Account({ staff, onClose }: { staff: StaffState; onClose: () => void })
 
 function PasswordForm({ has }: { has: boolean }) {
   const [password, setPassword] = useState('');
+  const [current, setCurrent] = useState('');
   const save = async (e: Event) => {
     e.preventDefault();
-    if (!await act('PUT', '/password', { password })) return;
+    if (!await act('PUT', '/password', { password, current })) return;
     setPassword('');
+    setCurrent('');
     say(t('Password saved'));
   };
   return (
     <details open={!has}><summary>{t(has ? 'Change my password' : 'Set a password')}</summary>
       <form class="form" onSubmit={save}>
         <p class="muted">{t('Sign in at {address} with your phone number and this password. Signing in on another phone signs this one out.', { address: `${location.host}/admin` })}</p>
+        {has && <Field label={t('Current password')} name="password" type="password" autoComplete="current-password" maxLength={100} value={current} onValue={setCurrent} />}
         <Field label={t('New password')} name="new-password" type="password" autoComplete="new-password" maxLength={100} hint={t('At least 8 characters, with at least one letter. Not your MoMo PIN.')} value={password} onValue={setPassword} />
-        <Button type="submit" disabled={!password}>{t('Save')}</Button>
+        <Button type="submit" disabled={!password || (has && !current)}>{t('Save')}</Button>
       </form></details>
   );
 }

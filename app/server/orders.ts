@@ -220,37 +220,20 @@ export async function cancelOrder(db: Db, orderId: string, guestId?: string) {
   await setStatus(db, orderId, 'cancelled');
 }
 
-export type Proof = { id: string; orderId: string; txid: string | null; message: string; image: Buffer | null };
-
-export async function submitProof(db: Db, guestId: string, proof: Proof) {
-  const order = await lockOrder(db, proof.orderId);
+/** A guest says they paid. Someone looks for the money before anything is approved. */
+export async function claimPaid(db: Db, guestId: string, claim: { id: string; orderId: string }) {
+  const order = await lockOrder(db, claim.orderId);
   if (!order || order.guest_id !== guestId) throw new Fail(404, 'missing', 'That order was not found.');
-  if (await one(db, 'select 1 from payments where id = $1', [proof.id])) return;
+  if (await one(db, 'select 1 from payments where id = $1', [claim.id])) return;
   if (order.status === 'paid') throw new Fail(409, 'paid', 'This is already paid.');
 
-  const sent = await one<{ n: number }>(db, 'select count(*)::int as n from payments where order_id = $1', [proof.orderId]);
+  const sent = await one<{ n: number }>(db, 'select count(*)::int as n from payments where order_id = $1', [claim.orderId]);
   if ((sent?.n ?? 0) >= MAX_PROOFS) throw new Fail(429, 'too_many', 'Too many tries. Wait a few minutes and try again.');
-
-  if (!proof.txid && await one(db, `select 1 from payments where order_id = $1 and status = 'checking'`, [proof.orderId])) return;
-  if (proof.txid && await one(db, `select 1 from payments where txid = $1 and status <> 'rejected'`, [proof.txid])) {
-    throw new Fail(409, 'txid_used', 'That transaction ID was already used. Check the number.');
-  }
-  await db.query(`insert into payments (id, order_id, method, txid, message, image, status) values ($1, $2, 'momo', $3, $4, $5, 'checking')`,
-    [proof.id, proof.orderId, proof.txid, proof.message, proof.image]);
+  if (await one(db, `select 1 from payments where order_id = $1 and status = 'checking'`, [claim.orderId])) return;
+  await db.query(`insert into payments (id, order_id, method, status) values ($1, $2, 'momo', 'checking')`, [claim.id, claim.orderId]);
 
   const held = holds(order.status) || (order.status === 'expired' && await mayHold(db, order) && await retake(db, order));
   await setStatus(db, order.id, held ? 'checking' : 'stuck');
-  if (proof.txid) await matchReceipt(db, proof.txid);
-}
-
-export async function matchReceipt(db: Db, txid: string): Promise<boolean> {
-  const match = await one<{ id: string; amount: number; added_by: string | null }>(db, `
-    select p.id, r.amount, r.added_by from receipts r join payments p on p.txid = r.txid and p.status = 'checking'
-    where r.txid = $1 and r.payment_id is null`, [txid]);
-  if (!match) return false;
-  await db.query('update receipts set payment_id = $2 where txid = $1', [txid, match.id]);
-  await confirmPayment(db, match.id, match.amount, match.added_by);
-  return true;
 }
 
 async function settle(db: Db, order: Row) {
@@ -294,27 +277,26 @@ export async function rejectPayment(db: Db, paymentId: string, reason: string, s
 
 const reopened = (db: Db, order: Row) => (order.status === 'expired' || order.status === 'cancelled' ? retake(db, order) : Promise.resolve(false));
 
-export type Received = { id: string; method: 'cash' | 'momo'; amount: number; txid: string | null; image: Buffer | null };
+export type Received = { id: string; method: 'cash' | 'momo'; amount: number };
 
 export async function recordPayment(db: Db, orderId: string, received: Received, staffId: string) {
   const order = await lockOrder(db, orderId);
   if (!order) throw new Fail(404, 'missing', 'That order was not found.');
-  const { txid } = received;
-  const again = await one<{ order_id: string; status: string }>(db, `select order_id, status from payments where id = $1 or (order_id = $2 and txid = $3 and status = 'confirmed')`, [received.id, orderId, txid]);
-  if (again) return;
+  if (await one(db, 'select 1 from payments where id = $1', [received.id])) return;
   if (!holds(order.status) && !await reopened(db, order)) throw new Fail(409, 'taken', 'This is no longer held. Make a new booking.');
-
-  const receipt = txid ? await one<{ amount: number; payment_id: string | null }>(db, 'select amount, payment_id from receipts where txid = $1 for update', [txid]) : undefined;
-  if (receipt?.payment_id) throw new Fail(409, 'txid_used', 'That money was already matched to another order.');
-  const amount = receipt?.amount ?? received.amount;
-  const sent = txid ? await one<{ id: string }>(db, `update payments set status = 'confirmed', amount = $3, checked_by = $4, checked_at = now(), image = coalesce(image, $5)
-    where order_id = $1 and txid = $2 and status = 'checking' returning id`, [orderId, txid, amount, staffId, received.image]) : undefined;
-  if (!sent) {
-    await db.query(`insert into payments (id, order_id, method, txid, image, status, amount, checked_by, checked_at) values ($1, $2, $3, $4, $5, 'confirmed', $6, $7, now())`,
-      [received.id, orderId, received.method, txid, received.image, amount, staffId]);
-  }
-  if (receipt) await db.query('update receipts set payment_id = $2 where txid = $1', [txid, sent?.id ?? received.id]);
+  await db.query(`insert into payments (id, order_id, method, status, amount, checked_by, checked_at) values ($1, $2, $3, 'confirmed', $4, $5, now())`,
+    [received.id, orderId, received.method, received.amount, staffId]);
   await settle(db, { ...order, status: 'checking' });
+}
+
+/** Money Paypack says has arrived. It is always recorded, even when the order has ended meanwhile. */
+export async function payByRequest(db: Db, request: { id: string; orderId: string; ref: string; amount: number }) {
+  const order = await lockOrder(db, request.orderId);
+  const done = await db.query(`update pay_requests set status = 'paid' where id = $1 and status <> 'paid'`, [request.id]);
+  if (!order || !done.rowCount) return;
+  await db.query(`insert into payments (id, order_id, method, txid, status, amount, checked_at) values ($1, $2, 'momo', $3, 'confirmed', $4, now())`, [request.id, order.id, request.ref, request.amount]);
+  if (order.status === 'expired' && !await retake(db, order)) return setStatus(db, order.id, 'stuck');
+  await settle(db, { ...order, status: order.status === 'expired' ? 'checking' : order.status });
 }
 
 export async function undoPayment(db: Db, paymentId: string) {
@@ -326,7 +308,6 @@ export async function undoPayment(db: Db, paymentId: string) {
     if (!holds(order.status)) throw new Fail(409, 'closed', 'That order is no longer active.');
     if (await one(db, 'select 1 from refunds where order_id = $1', [order.id])) throw new Fail(409, 'late', 'Money was already given back for this order.');
     if (await one(db, `select 1 from orders where id = $1 and stage <> 'new'`, [order.id])) throw new Fail(409, 'late', 'This order is already being used, so its payment stays.');
-    await db.query('update receipts set payment_id = null where payment_id = $1', [paymentId]);
     if (payment.method === 'cash') {
       await db.query(`update payments set status = 'rejected', reason = 'Recorded by mistake' where id = $1`, [paymentId]);
     } else await db.query(`update payments set status = 'checking', amount = null, checked_by = null, checked_at = null where id = $1`, [paymentId]);

@@ -1,17 +1,18 @@
 import type { Db } from './db.ts';
 import { one, rows } from './db.ts';
 import { Fail } from './auth.ts';
+import { takesPayments } from './provider.ts';
 import type { Care, CareStats, Dish, EventInfo, Line, Message, Order, OrderKind, OrderStatus, Pastor, RoomType, Stage, StaffOrder, Stay, Topic, Unit } from '../shared/types.ts';
 
 export async function readEvent(db: Db): Promise<EventInfo> {
-  const event = await one<EventInfo>(db, `
+  const event = await one<Omit<EventInfo, 'payInApp'>>(db, `
     select name, motto, church, first_day as "firstDay", days, nights, to_char(day_starts, 'HH24:MI') as "dayStarts", to_char(midday, 'HH24:MI') as midday,
       to_char(day_ends, 'HH24:MI') as "dayEnds", pay_code as "payCode", pay_name as "payName", pay_dial as "payDial", room_pay_code as "roomPayCode", room_pay_name as "roomPayName", help_phone as "helpPhone",
       hold_minutes as "holdMinutes", shift_hours as "shiftHours", shifts, map_version as "mapVersion", rooms, show_food as "showFood", show_tent as "showTent",
       show_room as "showRoom", show_care as "showCare"
     from event`);
   if (!event) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
-  return { ...event, ...(process.env.VITE_TEST_SITE === '1' ? { openEarly: true } : {}) };
+  return { ...event, payInApp: takesPayments(), ...(process.env.VITE_TEST_SITE === '1' ? { openEarly: true } : {}) };
 }
 
 export const readDishes = (db: Db) =>
@@ -31,9 +32,9 @@ export const readRoomTypes = (db: Db) =>
     from room_types r left join stays s on s.room_type = r.name group by r.name order by r.sort, r.name`);
 
 type OrderRow = {
-  id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number;
+  id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number; refunded: number;
   status: OrderStatus; stage: Stage; place: string | null; direction: string | null; hasPhoto: boolean; paidAt: Date | null; expiresAt: Date | null; createdAt: Date; lines: Line[];
-  stays: Stay[]; rejected: string | null; usher: string | null; usherId: string | null;
+  stays: Stay[]; rejected: string | null; asked: Order['asked']; usher: string | null; usherId: string | null;
 };
 
 export async function readOrders(db: Db, where: string, args: unknown[] = []): Promise<StaffOrder[]> {
@@ -43,7 +44,9 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
       o.expires_at as "expiresAt", o.created_at as "createdAt", o.usher_id as "usherId", st.name as usher,
       ((select coalesce(sum(p.amount), 0) from payments p where p.order_id = o.id and p.status = 'confirmed')
         - (select coalesce(sum(f.amount), 0) from refunds f where f.order_id = o.id))::int as confirmed,
+      (select coalesce(sum(f.amount), 0)::int from refunds f where f.order_id = o.id) as refunded,
       (select p.reason from payments p where p.order_id = o.id order by p.created_at desc limit 1) as rejected,
+      (select json_build_object('status', r.status, 'digits', right(r.phone, 3), 'at', r.created_at) from pay_requests r where r.order_id = o.id order by r.created_at desc limit 1) as asked,
       (select coalesce(json_agg(json_build_object('dishId', l.dish_id, 'name', l.name, 'price', l.price, 'qty', l.qty) order by l.name), '[]')
         from order_lines l where l.order_id = o.id) as lines,
       coalesce(b.stays, '[]') as stays

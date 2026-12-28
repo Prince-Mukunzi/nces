@@ -1,6 +1,6 @@
 # ADEPR Ntora 48 Hours of Prayer app
 
-Installable web app (PWA) for the church's "48 Hours End of the Year Thanksgiving Prayers", DOVE Hotel, Kigali: 30 Dec 2026 05:00 to 1 Jan 2027 05:00. Go-live Sun 27 Dec 2026. Guests book tents and rooms, order food, pay with MoMo and ask for a pastor. The team (volunteers, desk and cashier, pastors, admins) runs it from `#/team`. Everything is managed by the church: no hotel API, no MTN merchant API.
+Installable web app (PWA) for the church's "48 Hours End of the Year Thanksgiving Prayers", DOVE Hotel, Kigali: 30 Dec 2026 05:00 to 1 Jan 2027 05:00. Go-live Sun 27 Dec 2026. Guests book tents and rooms, order food, pay with MoMo and ask for a pastor. The team (volunteers, desk and cashier, pastors, admins) runs it from `#/team`. Everything is managed by the church: no hotel API, no MTN merchant API. Paypack sends MoMo prompts when its keys are set.
 
 Code is in `app/`. `mockups/` and `brand/` are early references, not the product.
 
@@ -12,7 +12,7 @@ Node 24 (native TS, no build step for the server), Fastify 5, PostgreSQL, zod, P
 - `TEST_DATABASE_URL=postgres://.../church_test npm test` (tests wipe that database; never point at real data). Tests fake the clock: `test/helpers.ts` `DURING`.
 - `npm run cli -- seed | admin "Name" 078... | link "Name" | forget --yes`
 
-Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shifts, MoMo parsing, `web/src/` UI, `docs/` role guides, `test/`. Read `docs/how-it-works.md` before changing sync, offline or security.
+Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shifts, `web/src/` UI, `docs/` role guides, `test/`. Read `docs/how-it-works.md` before changing sync, offline or security.
 
 ## Release (live data, be careful)
 
@@ -33,7 +33,11 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 - Umbrellas are no longer offered: never show them to guests. `igitaka` survives only as an internal kind, so an old booking still has a name.
 - Rooms are booked and paid by type (`room_types`: single, twin, triple), capped by count per type and `event.rooms` in total. Such a stay has no `unit_id` until an admin gives it a room number. Counts and numbers come from the hotel; never invent them.
 - Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.
-- Pay: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone shows a copy button after the tap. The amount appears once, on that button. The guest then pastes the MoMo SMS (everything else is folded under **Other options**); no screenshots. The desk pastes the church phone's SMS and matching transaction IDs approve themselves; the rest is approved by hand against the church phone. A guest's SMS alone never approves anything. There is no payment provider. Keep the words on these screens few. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
+- Pay in the app: with `CLIENT_ID` and `CLIENT_SECRET` set, Paypack (`server/provider.ts`) sends a MoMo prompt and only its own answer marks an order paid. Never for rooms. It is real money on the test site too. The dial way below stays under **Other options**.
+- Room money belongs to DOVE Hotel (`forHotel` in `shared/money.ts`): paid by hand to the hotel's code or reception, never through Paypack or the church's code, and never added to church totals.
+- Withdrawing from Paypack is for admins only, with their password each time. Never send one twice or queue it: only a clear refusal means nothing was sent.
+- Refunds are for admins only, in one step: it cancels the order, frees the place, and sends the money from Paypack or records it.
+- Pay without it: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone shows a copy button after the tap. The amount appears once, on that button. The guest then taps **I've paid**, which approves nothing: the desk approves by hand against the church phone. No SMS pasting and no screenshots, for guests or the desk. Keep the words on these screens few. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
 - Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
 - Clearing test data is its own admin page and closes once the event starts.
 - Never ask anyone for a MoMo PIN, anywhere in copy.

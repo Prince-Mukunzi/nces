@@ -24,7 +24,7 @@ export function statusOf(o: Order): string {
   if (o.status === 'checking') return t('Checking your payment');
   if (o.status === 'stuck') return t('Come to the information desk');
   if (o.status === 'expired') return t('Not paid in time');
-  if (o.status === 'cancelled') return t('Cancelled');
+  if (o.status === 'cancelled') return t(o.refunded && !o.confirmed ? 'Refunded' : 'Cancelled');
   return t({ new: o.kind === 'food' ? 'Paid, finding a volunteer' : 'Confirmed', accepted: 'Being prepared', onway: 'On its way', delivered: 'Delivered', in: 'Checked in', out: 'Finished' }[o.stage]);
 }
 export const stepOf = (o: Order) => (o.status !== 'paid' ? 0 : { new: 1, accepted: 2, onway: 3, delivered: 4, in: 4, out: 4 }[o.stage]);

@@ -4,7 +4,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 
 ## Before the event
 
-1. **Manage, Settings.** Check the dates, times, MoMo code, account name and help phone number. Guests can call that number from the home, payment and recovery screens. Send a small real payment to the code to be sure. If the hotel takes the money for rooms, fill in **MoMo Pay code for rooms** and its account name, and send a small payment there too.
+1. **Manage, Settings.** Check the dates, times, MoMo code, account name and help phone number. Guests can call that number from the home, payment and recovery screens. Send a small real payment to the code to be sure. Under **DOVE Hotel**, fill in the hotel's MoMo Pay code and account name, and send a small payment there too. Room money goes only there. Without a code, guests are told to pay at the hotel reception.
 2. **Manage, Places.** Under **Rooms**, tap **Change** to check the prices, how many rooms there are of each type, and the total. Guests book by type. When the hotel gives the numbers, add them (for a row, the first number and how many), then give each paid booking its room. Write a short direction for every tent, room and hall. Add the site map.
 3. **Menu.** Check prices. Set a stock number only for food that can run out.
 4. **Manage, Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. **Use this wording for everyone** keeps your words for the next person.
@@ -26,7 +26,9 @@ One person can have several roles. Give only what they need.
 
 - On a computer, every page is in the menu on the left. On a phone, the buttons are at the bottom: **Home**, **Guests**, **Payments** and **Manage**.
 - **Home** shows what needs you, the totals, and every tent and room. Tap a free one to book it, or a booked one to see who has it.
-- **Payments, Needs help.** Someone paid late and lost their place. Open the order and move it to another tent or room of the same kind. To give money back, do it on the church phone, then cancel the order.
+- **Payments, Needs help.** Someone paid late and lost their place. Open the order and move it to another tent or room of the same kind. To give the money back instead, use **Refund**.
+- **Refund.** Only admins can. Open the order in **Payments**, tap **Refund**, then choose **Send from Paypack**, **Cash** or **MoMo, by hand**. It cancels the booking and opens the place for others at once. If Paypack refuses, the money stays under **To give back**. **Look in Paypack** means the answer got lost: check there, and tap **It was not sent** only if it really wasn't.
+- **Withdraw.** In **Payments**, admins can send money from the church's Paypack account to a MoMo number. It asks for your password each time, can't be taken back, and the list shows who sent what. **Look in Paypack** means the answer got lost: check there before sending again.
 - **An order nobody takes.** Open it and give it to a volunteer.
 - **Manage, Pastor requests.** You see each open request without the name or topic, how long it has waited, and the pastor the guest asked for. Give it to a pastor if nobody has taken it.
 - **Food ran out.** Turn the item off in **Menu**.

@@ -14,7 +14,7 @@ const settled = <T extends Order>(order: T, confirmed: number): Partial<T> => {
 };
 
 type Body = {
-  stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; txid: string | null; reason: string; open: boolean;
+  stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; reason: string; open: boolean;
   status: StaffState['care'][number]['status']; meetAt: string | null; meetPlace: string; units: StaffState['units'];
   total: number; types: { name: string; price: number; rooms: number | null }[];
   text: string; placeId: string | null; until: string | null;
@@ -39,18 +39,12 @@ const RULES: [RegExp, Rule][] = [
     return unit ? { orders: edit(s.orders, id, (o) => { const stays = o.stays.map((stay, i) => ((stayId === undefined ? i === 0 : stay.id === stayId) ? { ...stay, unitId, unit: unit.name, held: true } : stay)); return { stays, place: [...new Set(stays.map((stay) => stay.unit))].join(', ') }; }) } : {};
   }],
   [/^orders\/([^/]+)$/, (s, id) => ({ orders: without(s.orders, id), payments: s.payments.filter((p) => p.orderId !== id) })],
-  [/^orders\/([^/]+)\/payment$/, (s, id, { amount, txid }) => ({ orders: edit(s.orders, id, (o) => settled(o, o.confirmed + amount)), receipts: s.receipts.filter((r) => r.txid !== txid) })],
-  [/^orders\/([^/]+)\/refund$/, (s, orderId, body) => {
-    const { id, method: by, amount } = body as unknown as { id: string; method: 'cash' | 'momo'; amount: number };
-    if (s.refunds.some((f) => f.id === id)) return {};
-    return { orders: edit(s.orders, orderId, (o) => ({ confirmed: o.confirmed - amount })), refunds: [{ id, orderId, method: by, amount, by: s.me.name, createdAt: new Date().toISOString() }, ...s.refunds] };
-  }],
+  [/^orders\/([^/]+)\/payment$/, (s, id, { amount }) => ({ orders: edit(s.orders, id, (o) => settled(o, o.confirmed + amount)) })],
   [/^refunds\/([^/]+)$/, (s, id) => {
     const gone = s.refunds.find((f) => f.id === id);
     return gone ? { refunds: without(s.refunds, id), orders: edit(s.orders, gone.orderId, (o) => ({ confirmed: o.confirmed + gone.amount })) } : {};
   }],
   [/^payments\/([^/]+)\/confirm$/, (s, id, { amount }) => approve(s, id, amount)],
-  [/^payments\/([^/]+)\/match$/, (s, id, { txid }) => ({ ...approve(s, id, s.receipts.find((r) => r.txid === txid)?.amount ?? 0), receipts: s.receipts.filter((r) => r.txid !== txid) })],
   [/^payments\/([^/]+)\/reject$/, (s, id, { reason }) => payment(s, id, { status: 'rejected', reason }, (o) => (o.status === 'checking' ? { status: 'unpaid', rejected: reason } : {}))],
   [/^payments\/([^/]+)\/undo$/, (s, id) => payment(s, id, { status: 'checking', amount: null, checkedBy: '', checkedAt: null }, (o, p) => (p.status === 'confirmed' ? { confirmed: o.confirmed - (p.amount ?? 0), status: 'checking' } : {}))],
   [/^stays\/([^/]+)$/, (s, id, { stage }) => ({
