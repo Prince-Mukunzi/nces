@@ -17,6 +17,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 | --- | --- | --- |
 | Volunteer | Deliver food, check bookings in, book and order for people | Phone list, payments, pastoral requests |
 | Desk and cashier | All of that except delivering, plus payments, orders, reports | Pastoral requests |
+| Hotel | Rooms only: check room payments, add and give room numbers, check guests in | Church money, tents, food, other guests, guests' codes, pastoral requests. Cannot refund or change prices |
 | Pastor | Answer pastoral requests | Booking list, payments |
 | Admin | Everything in the app | What a pastoral request is about, and who asked |
 

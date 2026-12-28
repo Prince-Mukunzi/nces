@@ -16,7 +16,7 @@ export const roomChoices = (stay: Stay, free: Unit[]) => [
   { title: t('Other types'), codes: true, options: free.filter((u) => u.label !== stay.unit).map((u) => ({ value: u.id, label: u.name })) },
 ].filter((g) => g.options.length > 0);
 
-export function RoomDesk({ staff, freeFor }: { staff: StaffState; freeFor: (stay: Stay) => Unit[] }) {
+export function RoomDesk({ staff, fixed, freeFor }: { staff: StaffState; fixed: boolean; freeFor: (stay: Stay) => Unit[] }) {
   const [edit, setEdit] = useState<{ total: string; types: { name: string; price: string; rooms: string }[] } | null>(null);
   const begin = () => setEdit({ total: String(staff.event.rooms), types: staff.roomTypes.map((r) => ({ name: r.name, price: String(r.price), rooms: r.rooms === null ? '' : String(r.rooms) })) });
   const save = async (e: Event) => {
@@ -30,7 +30,7 @@ export function RoomDesk({ staff, freeFor }: { staff: StaffState; freeFor: (stay
   return (
     <>
       <section class="card stack">
-        <div class="row between wrap"><h2>{t('Room types and prices')}</h2><Button kind="light" class="small" onClick={begin}>{t('Change')}</Button></div>
+        <div class="row between wrap"><h2>{t('Room types and prices')}</h2>{!fixed && <Button kind="light" class="small" onClick={begin}>{t('Change')}</Button>}</div>
         <dl class="facts">{staff.roomTypes.map((r) => <><dt>{t(r.name)}</dt><dd>{rwf(r.price)}, {r.rooms === null ? t('number not set') : r.rooms === 1 ? t('1 room') : t('{n} rooms', { n: r.rooms })}</dd></>)}<dt>{t('All rooms together')}</dt><dd>{staff.event.rooms}</dd></dl>
       </section>
       {waiting.length > 0 && <section class="stack"><h2>{t('Paid, waiting for a room number')}</h2>

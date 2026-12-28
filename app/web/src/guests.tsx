@@ -64,7 +64,7 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
   return (
     <Sheet title={guest.name} onClose={onClose}>
       <div class="row wrap about">{guest.code ? <Tag>{guest.code}</Tag> : <small>{t('The code appears once this is sent.')}</small>}{office && <Phone number={guest.phone} />}{guest.addedBy && <small>{t('Added by')} {guest.addedBy}</small>}</div>
-      {guest.stays.map((s) => <StayRow key={s.orderId} stay={s} guest={guest} />)}
+      {guest.stays.map((s) => <StayRow key={s.orderId} stay={s} name={guest.name} />)}
       {unpaid.map((o) => <details class="card" key={o.id} open={unpaid.length === 1}><summary><b>{t('{amount} to pay', { amount: rwf(o.total - o.confirmed) })}</b><br /><small>{titleOf(o)}</small></summary>
         {office ? <OrderMoney order={o} staff={staff} /> : <VolunteerPay order={o} guestId={guest.id} staff={staff} />}</details>)}
       {rest.length > 0 && <section class="stack"><h3>{t('Food and bookings')}</h3>{rest.slice(0, 6).map((o) => office
@@ -79,8 +79,8 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
   );
 }
 
-export function StayRow({ stay, guest }: { stay: StaffGuest['stays'][number]; guest: StaffGuest }) {
-  const move = (stage: typeof stay.stage, done: string, undo?: () => void) => void change('POST', `/stays/${stay.orderId}`, { stage }, { label: `${guest.name}: ${done}`, done, ...(undo ? { undo } : {}) });
+export function StayRow({ stay, name }: { stay: Pick<StaffGuest['stays'][number], 'orderId' | 'label'> & { stage: string }; name: string }) {
+  const move = (stage: string, done: string, undo?: () => void) => void change('POST', `/stays/${stay.orderId}`, { stage }, { label: `${name}: ${done}`, done, ...(undo ? { undo } : {}) });
   const next = stay.stage === 'new' ? 'in' : 'out';
   return <span class="row between stay"><small>{stay.label}</small>{stay.stage === 'out' ? <small>{t('Finished')}</small>
     : <Button kind={stay.stage === 'new' ? 'main' : 'light'} class="small" onClick={() => move(next, t(next === 'in' ? 'Checked in' : 'Finished'), () => move(stay.stage, t('Undone')))}>{t(stay.stage === 'new' ? 'Check in' : 'Leaving')}</Button>}</span>;
@@ -125,7 +125,7 @@ export function Guests({ staff, open }: { staff: StaffState; open: string }) {
           { label: t('Code'), spot: 'sub', cell: (g) => g.code, sort: (g) => g.code },
           ...(office ? [{ label: t('Phone'), cell: (g: StaffGuest) => <Phone number={g.phone} /> }] : []),
           { label: t('To pay'), spot: 'side', cell: (g) => { const due = toPay.get(g.id); return due ? <Tag tone="warm">{t('{amount} to pay', { amount: rwf(due) })}</Tag> : null; }, sort: (g) => toPay.get(g.id) ?? 0 },
-          { label: t('Booked'), spot: 'sub', cell: (g) => g.stays.length > 0 && <span class="stack">{g.stays.map((s) => <StayRow key={s.orderId} stay={s} guest={g} />)}</span>, sort: (g) => g.stays[0]?.label ?? '~' },
+          { label: t('Booked'), spot: 'sub', cell: (g) => g.stays.length > 0 && <span class="stack">{g.stays.map((s) => <StayRow key={s.orderId} stay={s} name={g.name} />)}</span>, sort: (g) => g.stays[0]?.label ?? '~' },
         ]} />
       {open === 'scan' && canScan() && <Scanner onClose={close} onCode={scanned} />}
       {chosen && <GuestSheet key={chosen.id} guest={chosen} staff={staff} onClose={close} />}

@@ -85,7 +85,7 @@ function PlaceSheet({ staff, open, onClose }: { staff: StaffState; open: Open; o
         return <article class="card stack" key={stay.id}>
           <div><b class="big-name">{order.guest}</b><br />{!mine && <>{slotsLabel(staff.event, open.kind, stay.slots, lang())}<br /></>}<small>{statusOf(order)}</small></div>
           <Phone number={order.phone} />
-          {mine && guest && <StayRow stay={mine} guest={guest} />}
+          {mine && guest && <StayRow stay={mine} name={guest.name} />}
           <Button kind="light" onClick={() => { onClose(); go(`#/team/guests/${order.guestId}`); }}>{t(order.status === 'unpaid' ? 'Take the payment' : 'Open their page')}</Button>
         </article>;
       })}

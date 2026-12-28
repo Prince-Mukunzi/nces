@@ -1,12 +1,13 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { forHotel, HOTEL } from '../../shared/money.ts';
+import { forHotel, HOTEL, hotelOnly } from '../../shared/money.ts';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
 import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
+import { StayRow } from './guests.tsx';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, WithdrawSheet } from './money.tsx';
@@ -24,6 +25,7 @@ const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocati
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
   if (section === 'menu') return <Menu staff={staff} />;
+  if (section === 'rooms') return <Locations staff={staff} first="room" only />;
   if (section === 'locations') return <Locations key={item} staff={staff} first={item} />;
   if (section === 'clear') return <ClearPage staff={staff} />;
   if (section === 'signs') return <Signs staff={staff} />;
@@ -47,7 +49,8 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const needle = find.trim().toLowerCase();
   const ofHotel = (id: string) => staff.orders.some((o) => o.id === id && forHotel(o.kind));
   const opened = staff.payments.find((p) => p.id === item)?.orderId ?? item;
-  const hotel = item === 'hotel' || ofHotel(opened);
+  const limited = hotelOnly(staff.me.roles);
+  const hotel = limited || item === 'hotel' || ofHotel(opened);
   const checking = staff.payments.filter((p) => p.status === 'checking');
   const waiting = checking.filter((p) => ofHotel(p.orderId) === hotel).reverse();
   const orders = staff.orders.filter((o) => forHotel(o.kind) === hotel);
@@ -60,7 +63,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   return (
     <>
       <PageHead title={t('Payments')}><Button onClick={() => setRecording(true)}><Icon name="payments" />{t('Record a payment')}</Button>{admin && staff.event.payInApp && !hotel && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
-      <div class="stat-grid sides">{(usesHotel(staff) ? [false, true] : [false]).map((side) => {
+      <div class="stat-grid sides">{(limited ? [true] : usesHotel(staff) ? [false, true] : [false]).map((side) => {
         const n = checking.filter((p) => ofHotel(p.orderId) === side).length;
         return <button type="button" class={`stat ${side === hotel ? 'on' : ''}`} key={String(side)} aria-pressed={side === hotel} onClick={() => { setPicked(null); go(side ? '#/team/orders/hotel' : '#/team/orders'); }}>
           <span class="row between"><b>{side ? HOTEL : t('Church')}</b><Icon name={side ? 'room' : 'payments'} /></span><span class="big">{rwf(received(staff, side))}</span><small>{n ? t('{n} to check', { n }) : t(side ? 'Rooms only' : 'Tents and food')}</small></button>;
@@ -101,6 +104,7 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
   const [moving, setMoving] = useState<number | null>(null);
   const run = (path: string, body: object, done: string) => change('POST', `/orders/${order.id}/${path}`, body, { label: `${orderRef(order.number)}: ${done}`, done });
   const food = order.kind === 'food';
+  const limited = hotelOnly(staff.me.roles);
   const ended = order.status === 'cancelled' || order.status === 'expired';
   const free = (u: Unit, slots: Slots) => u.kind === order.kind && u.open && !u.busy.some((b) => overlaps(b, slots)) && !order.stays.some((s) => s.unitId === u.id && overlaps(s.slots, slots));
   const remove = async () => { if (await change('DELETE', `/orders/${order.id}`, {}, { label: `${t('Delete')}: ${orderRef(order.number)}`, done: t('{name} removed', { name: orderRef(order.number) }) })) onClose(); };
@@ -109,12 +113,13 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
       <div class={`kind-line ${kindTone(order.kind)}`}><Icon name={order.kind} />{t(food ? 'Food order' : 'Place booking')}</div>
       <div class="row between wrap"><span class="amount">{rwf(order.total)}</span>{orderTag(order)}</div>
       <dl class="facts"><dt>{t(food ? 'Order' : 'Booked')}</dt><dd><b>{titleOf(order)}</b></dd><dt>{t(food ? 'Bring it to' : 'For when')}</dt><dd>{food ? order.place : staysLabel(staff.event, order, lang())}</dd>
-        <dt>{t('Guest')}</dt><dd><a href={`#/team/guests/${order.guestId}`}>{order.guest}</a></dd>{order.usher && <><dt>{t('Volunteer')}</dt><dd>{order.usher}</dd></>}<dt>{t('Asked')}</dt><dd>{when(order.createdAt)}</dd></dl>
+        <dt>{t('Guest')}</dt><dd>{limited ? order.guest : <a href={`#/team/guests/${order.guestId}`}>{order.guest}</a>}</dd>{order.usher && <><dt>{t('Volunteer')}</dt><dd>{order.usher}</dd></>}<dt>{t('Asked')}</dt><dd>{when(order.createdAt)}</dd></dl>
       <Phone number={order.phone} />
       {order.status === 'stuck' && <p class="card yellow">{t(order.stays.length > 1 ? 'They paid after the hold ended and someone else has at least one of these places. Move those, or cancel and give the money back.' : 'They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
       <OrderMoney order={order} staff={staff} />
+      {limited && order.status === 'paid' && <StayRow stay={{ orderId: order.id, label: t(order.stage === 'new' ? 'Not here yet' : order.stage === 'out' ? 'Left' : 'Checked in'), stage: order.stage }} name={order.guest} />}
       {order.hasPhoto && <DeliveryPhoto id={order.id} />}
-      {admin && !food && !ended && <section class="stack"><h3>{t(noNumber(order) ? 'Give a room number' : 'Move to another place')}</h3>
+      {(admin || limited) && !food && !ended && <section class="stack"><h3>{t(noNumber(order) ? 'Give a room number' : 'Move to another place')}</h3>
         {order.stays.map((s) => {
           const lost = order.status === 'stuck' && !s.held && !!staff.units.find((u) => u.id === s.unitId)?.busy.some((b) => overlaps(b, s.slots));
           const open = moving === s.id || order.stays.length === 1;
@@ -126,7 +131,7 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
       {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
       {sure === 'cancel' ? <><p>{t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
         : sure === 'delete' ? <><p>{t('This deletes the order and its payments from every list and report. It can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, delete it')}</Button></>
-        : <div class="row wrap">{!ended && !order.confirmed && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
+        : <div class="row wrap">{!limited && !ended && !order.confirmed && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
     </Sheet>
   );
 }
@@ -166,7 +171,8 @@ function Menu({ staff }: { staff: StaffState }) {
 
 type Draft = Omit<Unit, 'busy'> & { many: string };
 
-function Locations({ staff, first }: { staff: StaffState; first: string }) {
+/** `only` keeps hotel staff to rooms, without prices or how many there are. */
+function Locations({ staff, first, only = false }: { staff: StaffState; first: string; only?: boolean }) {
   const [kind, setKind] = useState<UnitKind>(first === 'room' ? 'room' : 'tent');
   const [unit, setUnit] = useState<Draft | null>(null);
   const [find, setFind] = useState('');
@@ -202,9 +208,9 @@ function Locations({ staff, first }: { staff: StaffState; first: string }) {
   const set = (change: Partial<Draft>) => unit && setUnit({ ...unit, ...change });
   return (
     <>
-      <PageHead title={t('Places')} about={t('Tents, rooms and shared places')}><label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label><Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
-      <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} /><Filters label={t('Places')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} /></div>
-      {kind === 'room' && <RoomDesk staff={staff} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
+      <PageHead title={t(only ? 'Rooms' : 'Places')} about={t(only ? 'Room numbers and who gets them' : 'Tents, rooms and shared places')}>{!only && <label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>}<Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
+      <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} />{!only && <Filters label={t('Places')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} />}</div>
+      {kind === 'room' && <RoomDesk staff={staff} fixed={only} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
       <DataView name="locations" rows={units.filter((u) => `${u.name} ${u.label} ${u.direction}`.toLowerCase().includes(find.trim().toLowerCase()))} id={(u) => u.id} narrowed={!!find.trim() && units.length > 0} onOpen={(u) => setUnit({ ...u, many: '1' })}
         empty={{ icon: kind, title: t(kind === 'room' ? 'No rooms yet' : 'Nothing here yet.'), text: t(kind === 'room' ? 'Guests already book by room type. Add the room numbers when the hotel gives them, then give each booking its room.' : 'Add the first one, or many at once.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
           { label: t('Code'), spot: 'main', cell: (u) => <span class="row"><Glyph name={u.kind} /><b>{u.name}</b></span>, sort: (u) => u.name },

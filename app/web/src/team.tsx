@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { hotelOnly } from '../../shared/money.ts';
 import { orderRef, shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts';
 import type { Stage, StaffOrder, StaffState } from '../../shared/types.ts';
 import { Book } from './book.tsx';
@@ -23,7 +24,7 @@ addWords(rwTeam);
 const loadAdmin = () => import('./admin.tsx');
 const Admin = lazy(loadAdmin);
 const Guide = lazy(() => import('./help.tsx').then((m) => ({ default: m.Guide })));
-const ADMIN = new Set(['orders', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'clear']);
+const ADMIN = new Set(['orders', 'rooms', 'menu', 'locations', 'people', 'reports', 'event', 'signs', 'clear']);
 
 // The first visit loads these files before the service worker is in charge, so ask for them again once it is.
 async function keepForOffline() {
@@ -37,7 +38,7 @@ async function keepForOffline() {
 
 export default function Team({ section, item, invite }: { section: string; item: string; invite: string }) {
   const { staff, staffToken, staffError, offline } = useStore();
-  const office = staff?.me.roles.some((role) => role === 'admin' || role === 'money');
+  const office = staff?.me.roles.some((role) => role === 'admin' || role === 'money' || role === 'hotel');
   const signedIn = !!staff;
   useRing(staff);
   useEffect(() => { if (signedIn) void (office ? loadAdmin() : Promise.resolve()).then(keepForOffline).catch(() => undefined); }, [signedIn, office]);
@@ -49,7 +50,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   const pages = pagesFor(staff);
   // Payments live inside Orders, so their old links land there.
   const asked = section === 'payments' ? 'orders' : section;
-  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? 'deliver' : staff.me.roles.includes('care') ? 'care' : 'guests';
+  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? 'deliver' : staff.me.roles.includes('care') ? 'care' : hotelOnly(staff.me.roles) ? 'orders' : 'guests';
   const current = pages.find((page) => page.key === asked)?.key ?? first;
   const note = toast();
   const wanted = booking();
