@@ -7,7 +7,6 @@ export const rwTeam: Record<string, string> = {
   "Tap a free place to book it, or a booked one to see who has it.": "Kanda ahari ubusa uhafate, cyangwa ahafashwe urebe uwahafashe.",
   "This one is closed for booking.": "Aha harafunze, ntihafatwa.",
   "{amount} not paid yet": "{amount} ataririshyurwa",
-  "{n} free": "{n} biri ubusa",
   "{n} to check in": "{n} bataragera",
   "{n} to deliver": "{n} yo gutanga",
   "Places to rest": "Aho kuruhukira",
@@ -455,4 +454,5 @@ export const rwTeam: Record<string, string> = {
   "Send this to {name}": "Oherereza {name} ibi",
   "This link is for someone else": "Iyi link ni iy’undi muntu",
   "Sign in with a password": "Injira ukoresheje ijambo ry’ibanga",
+  "Set a price first. Guests can’t book it yet.": "Banza ushyireho igiciro. Abashyitsi ntibarabasha kugifata.",
 };

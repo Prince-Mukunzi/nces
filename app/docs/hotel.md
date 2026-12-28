@@ -11,9 +11,9 @@
 
 **Paid at reception.** Tap **Record a payment**, pick the order, choose **Cash** or **MoMo**, check the amount and tap **Save**.
 
-**Add room numbers.** Open **Rooms**, tap **Add**, choose the type and write the number, such as R101. For a row, give the first number and how many.
+**Rooms.** All 59 are in the app and guests choose their own number. Switch **Open** off for one that can't be used. To add one, open **Rooms**, tap **Add**, choose the type and write the number, such as R101. For a row, give the first number and how many.
 
-**Give a guest their room.** In **Rooms**, under **Paid, waiting for a room number**, choose a room. The guest sees it in the app.
+**Give a guest their room.** Only for those who booked before the numbers were in the app. In **Rooms**, under **Paid, waiting for a room number**, choose a room. The guest sees it in the app.
 
 **Check in.** Open the order in **Payments** and tap **Check in**. Tap **Leaving** when they go.
 
@@ -30,7 +30,7 @@
 
 **Uwishyuriye kuri resepusiyo.** Kanda **Andika ubwishyu**, uhitemo komande, uhitemo **Amafaranga mu ntoki** cyangwa **MoMo**, urebe umubare ukande **Bika**.
 
-**Kongeraho nimero z'ibyumba.** Fungura **Ibyumba**, kanda **Ongeraho**, uhitemo ubwoko, wandike nimero, nka R101. Ku byinshi, tanga nimero ya mbere n'umubare.
+**Ibyumba.** Byose uko ari 59 biri muri porogaramu, kandi umushyitsi yihitiramo nimero. Icyumba kidakoreshwa, zimya **Harafunguye**. Kongeraho ikindi, fungura **Ibyumba**, kanda **Ongeraho**, uhitemo ubwoko, wandike nimero, nka R101. Ku byinshi, tanga nimero ya mbere n'umubare.
 
 **Guha umushyitsi icyumba.** Muri **Ibyumba**, ahanditse **Byishyuwe, bitegereje nimero y'icyumba**, hitamo icyumba. Umushyitsi akibona muri porogaramu.
 

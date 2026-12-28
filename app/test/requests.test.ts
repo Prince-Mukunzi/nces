@@ -223,7 +223,7 @@ test('rooms are booked by type, capped, and numbered later', async () => {
   vi.setSystemTime(Date.parse('2026-12-23T09:00:00+02:00'));
   const book = (token: string, roomType: string, slots: number[], price: number, id = uuid()) => call(token, 'POST', '/orders', { id, kind: 'room', stays: [{ roomType, slots }], total: price });
   const types = (single: number | null) => [{ name: 'Single room', price: 30000, rooms: single }, { name: 'Twin room', price: 35000, rooms: null }];
-  expect((await state(one)).roomTypes.map((r) => [r.name, r.price])).toEqual([['Single room', 30000], ['Twin room', 35000], ['Triple room', 40000]]);
+  expect((await state(one)).roomTypes.map((r) => [r.name, r.price])).toEqual([['Single room', 30000], ['Twin room', 35000], ['Double room', 0], ['Triple room', 40000]]);
   expect((await call(admin.token, 'PUT', '/staff/rooms', { total: 2, types: types(1) })).status).toBe(200);
 
   const id = uuid();
@@ -242,6 +242,34 @@ test('rooms are booked by type, capped, and numbered later', async () => {
   expect((await call(admin.token, 'POST', `/staff/orders/${id}/move`, { unitId })).status).toBe(200);
   expect((await state(one)).orders[0]).toMatchObject({ place: 'R101', stays: [{ unitId }] });
   expect((await call(admin.token, 'GET', '/staff/reports/allocation')).status).toBe(200);
+});
+
+test('guests choose their own room, once each, at the price of its type', async () => {
+  const [admin, one, two] = [await member('admin'), await guest(), await guest()];
+  vi.setSystemTime(Date.parse('2026-12-28T09:00:00+02:00'));
+  const { units, event, roomTypes } = await state(one);
+  const rooms = units.filter((u) => u.kind === 'room');
+  expect([rooms.length, event.rooms]).toEqual([59, 59]);
+  expect(['Single room', 'Twin room', 'Double room', 'Triple room'].map((n) => rooms.filter((u) => u.label === n).length)).toEqual([14, 25, 11, 9]);
+  const idOf = (n: number) => rooms.find((u) => u.name === `ROOM ${n}`)?.id ?? '';
+  const pick = (token: string, n: number, slots: number[], total: number) => call(token, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ unitId: idOf(n), slots }], total });
+
+  const race = await Promise.all([pick(one, 501, [0, 4], 60000), pick(two, 501, [2, 4], 30000)]);
+  expect(race.map((r) => r.status).sort()).toEqual([200, 409]);
+  await pool.query('delete from orders');
+
+  // Doubles have no price yet, so nobody gets one for free.
+  expect((await pick(one, 401, [0, 2], 0)).body['code']).toBe('closed');
+  expect((await call(one, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ roomType: 'Double room', slots: [0, 2] }], total: 0 })).body['code']).toBe('closed');
+  const types = roomTypes.map(({ name, price, rooms: count }) => ({ name, price, rooms: count }));
+  expect((await call(admin.token, 'PUT', '/staff/rooms', { total: 59, types: types.map((r) => (r.name === 'Double room' ? { ...r, price: 38000, rooms: 11 } : r.name === 'Single room' ? { ...r, rooms: 1 } : r)) })).status).toBe(200);
+  expect((await pick(one, 401, [0, 4], 76000)).status).toBe(200);
+  expect((await state(two)).units.find((u) => u.id === idOf(401))).toMatchObject({ priceFull: 38000, busy: [[0, 4]] });
+
+  // Someone who booked a type without a number still has a room kept for them.
+  expect((await call(two, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ roomType: 'Single room', slots: [0, 2] }], total: 30000 })).status).toBe(200);
+  expect((await pick(one, 503, [0, 2], 30000)).body['code']).toBe('taken');
+  expect((await pick(one, 503, [2, 4], 30000)).status).toBe(200);
 });
 
 test('a late payment for a full room type waits for help', async () => {

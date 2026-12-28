@@ -20,10 +20,10 @@ export const readDishes = (db: Db) =>
 
 export const readUnits = (db: Db) =>
   rows<Unit>(db, `
-    select u.id, u.kind, u.name, u.label, u.direction, u.sleeps, u.price_half as "priceHalf", u.price_full as "priceFull", u.open,
+    select u.id, u.kind, u.name, u.label, u.direction, u.sleeps, u.price_half as "priceHalf", case when u.kind = 'room' then coalesce(r.price, u.price_full) else u.price_full end as "priceFull", u.open,
       coalesce(json_agg(json_build_array(lower(s.slots), upper(s.slots)) order by lower(s.slots)) filter (where s.live), '[]') as busy
-    from units u left join stays s on s.unit_id = u.id
-    where not u.gone group by u.id
+    from units u left join stays s on s.unit_id = u.id left join room_types r on r.name = u.label
+    where not u.gone group by u.id, r.price
     order by u.kind, length(u.name), u.name`);
 
 export const readRoomTypes = (db: Db) =>

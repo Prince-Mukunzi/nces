@@ -134,6 +134,9 @@ export function Count({ label, value, max, onValue }: { label: string; value: nu
   );
 }
 
+/** "ROOM 501" and "R501" are both room 501. */
+export const roomNumber = (name: string) => name.replace(/^r(oom)?[ .-]*(?=\d)/i, '');
+
 type FieldProps = {
   label: string; value: string; onValue: (v: string) => void; hint?: string; type?: 'text' | 'tel' | 'number' | 'date' | 'search' | 'password';
   name?: string; autoComplete?: string; autoCapitalize?: 'none'; spellcheck?: boolean; inputMode?: 'tel' | 'numeric'; placeholder?: string; maxLength?: number; min?: string | number; max?: string | number;
