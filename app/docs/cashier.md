@@ -23,7 +23,7 @@ A guest saying they paid proves nothing. Only the church phone counts.
 
 **Not really paid?** A booking waiting to be checked never expires by itself. Check the queue often and reject what never reached the church phone.
 
-**Cash.** Open the person in **Guests**, or the order in **Payments**, and tap **Received ... in cash**. Count the money first. For MoMo, see it on the church phone, then tap **Received ... by MoMo**.
+**Cash, or MoMo by hand.** In **Payments**, tap **Record a payment**, pick the order, choose **Cash** or **MoMo**, check the amount and tap **Save**. Count cash first, and see MoMo on the church phone first. The same buttons are on each order.
 
 **An order says Needs help.** The guest paid late and the place was taken. Only an admin can move it to another tent or room.
 
@@ -56,7 +56,7 @@ Kuba umushyitsi avuze ko yishyuye nta cyo byemeza. Hemerwa ibiri kuri telefoni y
 
 **Abatarishyuye.** Umwanya utegereje kugenzurwa ntuvaho wonyine. Reba kenshi ibitegereje, wange ibitarageze kuri telefoni y'itorero.
 
-**Amafaranga mu ntoki.** Fungura komande muri **Ubwishyu**, ukande **Nakiriye ... mu ntoki**. Banza uyabare. Kuri MoMo, banza uyabone kuri telefoni y'itorero, ukande **Nakiriye ... kuri MoMo**.
+**Amafaranga mu ntoki, cyangwa MoMo.** Muri **Ubwishyu**, kanda **Andika ubwishyu**, uhitemo komande, uhitemo **Amafaranga mu ntoki** cyangwa **MoMo**, urebe umubare ukande **Bika**. Banza ubare ayo mu ntoki; aya MoMo banza uyabone kuri telefoni y'itorero. Ayo mahitamo ari no kuri buri komande.
 
 **Komande yanditseho Ikeneye ubufasha.** Uwishyuye yatinze, umwanya ufatwa n'undi. Umuyobozi ni we wenyine uyimurira ahandi.
 

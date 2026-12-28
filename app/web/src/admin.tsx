@@ -8,7 +8,7 @@ import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, WithdrawSheet } from './money.tsx';
+import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, WithdrawSheet } from './money.tsx';
 import { received, toHotel } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
@@ -41,6 +41,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Show | null>(null);
   const [withdrawing, setWithdrawing] = useState(false);
+  const [recording, setRecording] = useState(false);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
   const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
@@ -52,7 +53,8 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}>{admin && staff.event.payInApp && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
+      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}><Button onClick={() => setRecording(true)}><Icon name="payments" />{t('Record a payment')}</Button>{admin && staff.event.payInApp && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
+      {recording && <RecordSheet staff={staff} onClose={() => setRecording(false)} />}
       {withdrawing && <WithdrawSheet staff={staff} onClose={() => setWithdrawing(false)} />}
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
       {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>

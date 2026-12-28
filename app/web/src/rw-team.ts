@@ -439,4 +439,7 @@ export const rwTeam: Record<string, string> = {
   "Choose the food": "Hitamo ibiryo",
   "Choose a time and place": "Hitamo igihe n’ahantu",
   "Look for the money on the church phone.": "Shaka amafaranga kuri telefoni y’itorero.",
+  "Record a payment": "Andika ubwishyu",
+  "No unpaid order found.": "Nta komande itarishyurwa ibonetse.",
+  "How did they pay?": "Bishyuye bate?",
 };

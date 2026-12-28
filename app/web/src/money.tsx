@@ -5,7 +5,8 @@ import type { StaffOrder, StaffPayment, StaffRefund, StaffState, Withdrawals } f
 import { change, helperToken, say } from './desk.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { Tag } from './list.tsx';
+import { titleOf } from './guest.tsx';
+import { SearchBox, Tag } from './list.tsx';
 import { Claim, dialOf, paysHotel, payTo } from './pay.tsx';
 import { now, problem, queued, refreshStaff, send, store, uuid } from './store.ts';
 import { Button, Chips, Field, Phone, rwf, Sheet, when } from './ui.tsx';
@@ -85,6 +86,50 @@ const record = (order: StaffOrder, method: 'cash' | 'momo', amount: number) => {
   const id = uuid();
   return change('POST', `/orders/${order.id}/payment`, { id, method, amount }, { also: id, label: `${orderRef(order.number)}: ${rwf(amount)}`, done: t('{amount} added to {order}', { amount: rwf(amount), order: orderRef(order.number) }) });
 };
+
+/** A guest who already tapped "I've paid" has a payment waiting. Approving that one keeps the money from counting twice. */
+const receive = (order: StaffOrder, staff: StaffState, method: 'cash' | 'momo', amount: number) => {
+  const claim = method === 'momo' && staff.payments.find((p) => p.orderId === order.id && p.status === 'checking');
+  return claim ? change('POST', `/payments/${claim.id}/confirm`, { amount }, { label: `${orderRef(order.number)}: ${t('Approved')}`, done: t('Approved') }) : record(order, method, amount);
+};
+
+/** Money that came by hand: cash at the desk, or MoMo found on the church phone. */
+export function RecordSheet({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
+  const [find, setFind] = useState('');
+  const [picked, setPicked] = useState('');
+  const [method, setMethod] = useState<'cash' | 'momo' | null>(null);
+  const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
+  const needle = find.trim().toLowerCase();
+  const open = staff.orders.filter((o) => owes(o) && o.status !== 'cancelled');
+  const list = open.filter((o) => (needle || o.status !== 'expired') && `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle)).slice(0, 8);
+  const order = open.find((o) => o.id === picked);
+  const due = order ? order.total - order.confirmed : 0;
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!order || !method) return;
+    setBusy(true);
+    if (await receive(order, staff, method, Number(amount))) onClose();
+    else setBusy(false);
+  };
+  return (
+    <Sheet title={t('Record a payment')} onClose={onClose}>
+      {!order ? <>
+        <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
+        {list.map((o) => <button type="button" class="room" key={o.id} onClick={() => { setPicked(o.id); setAmount(String(o.total - o.confirmed)); }}><Icon name={o.kind} /><span class="grow"><b>{o.guest}</b><br /><small>{titleOf(o)}, {orderRef(o.number)}</small></span><b>{rwf(o.total - o.confirmed)}</b></button>)}
+        {!list.length && <p>{t('No unpaid order found.')}</p>}
+      </> : <form class="form" onSubmit={save}>
+        <p><b>{order.guest}</b><br />{titleOf(order)}, {orderRef(order.number)}</p>
+        <Chips<'cash' | 'momo'> label={t('How did they pay?')} value={method} onPick={setMethod} options={[{ value: 'cash', label: t('Cash') }, { value: 'momo', label: 'MoMo' }]} />
+        <Field label={t('How much did we receive?')} name="amount" inputMode="numeric" autoComplete="off" maxLength={8} value={amount} onValue={(v) => setAmount(digits(v))} />
+        {Number(amount) > due && <p class="card yellow">{t('{amount} to give back', { amount: rwf(Number(amount) - due) })}</p>}
+        {method === 'momo' && <p>{paysHotel(staff.event, order.kind) ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') }) : t('For MoMo, first find the money on the church phone.')}</p>}
+        <Button type="submit" disabled={busy || !method || !Number(amount)}><Icon name="tick" />{t('Save')}</Button>
+        <Button kind="text" disabled={busy} onClick={() => { setPicked(''); setMethod(null); }}>{t('Back')}</Button>
+      </form>}
+    </Sheet>
+  );
+}
 
 export const backOf = (o: StaffOrder) => toGiveBack(o.status, o.total, o.confirmed);
 export const partPaid = (o: StaffOrder) => o.status === 'unpaid' && o.confirmed > 0;
