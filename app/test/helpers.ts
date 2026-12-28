@@ -53,8 +53,3 @@ export async function member(...roles: Role[]) {
 }
 
 export const uuid = randomUUID;
-export const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
-export const sms = (txid: string, amount: number, from = 'Alice TESTER') =>
-  `You have received ${amount} RWF from ${from} (*********123) at 2026-12-30 08:30:37 . Balance:145979 RWF. FT Id: ${txid}`;
-export const paid = (txid: string, amount: number) =>
-  `TxId:${txid}*S*Your payment of ${amount.toLocaleString('en-US')} RWF to ADEPR PAROISSE NTORA 828766 was completed at 2026-12-30 08:30:37.  Balance: 125,979 RWF. Fee 0 RWF.*EN#`;

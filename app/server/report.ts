@@ -60,7 +60,6 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; kind: string; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
       select o.number, g.name as guest, g.phone, p.method, p.txid, o.kind, o.total, p.amount, p.status, p.reason, s.name as by, p.created_at, p.image is not null as image
       from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id left join staff s on s.id = p.checked_by order by p.created_at`);
-    const loose = await rows<{ txid: string; amount: number; sender: string; created_at: Date }>(db, 'select txid, amount, sender, created_at from receipts where payment_id is null order by created_at');
     const back = await rows<{ number: number; guest: string; method: string; amount: number; by: string | null; created_at: Date }>(db, `
       select o.number, g.name as guest, f.method, f.amount, s.name as by, f.created_at
       from refunds f join orders o on o.id = f.order_id join guests g on g.id = o.guest_id left join staff s on s.id = f.staff_id order by f.created_at`);
@@ -76,7 +75,6 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
         rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
       { title: 'Money given back', columns: ['Order', 'When', 'Guest', 'Method', 'Amount (RWF)', 'By'],
         rows: back.map((f) => [orderRef(f.number), at(f.created_at), f.guest, f.method === 'cash' ? 'Cash' : 'MoMo', f.amount, f.by ?? '']) },
-      { title: 'Money without an order', columns: ['Transaction ID', 'Amount (RWF)', 'From', 'Added'], rows: loose.map((r) => [r.txid, r.amount, r.sender, at(r.created_at)]) },
     ];
   }
 

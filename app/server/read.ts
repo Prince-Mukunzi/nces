@@ -32,7 +32,7 @@ export const readRoomTypes = (db: Db) =>
     from room_types r left join stays s on s.room_type = r.name group by r.name order by r.sort, r.name`);
 
 type OrderRow = {
-  id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number;
+  id: string; number: number; guestId: string; guest: string; phone: string; code: string; kind: OrderKind; total: number; confirmed: number; refunded: number;
   status: OrderStatus; stage: Stage; place: string | null; direction: string | null; hasPhoto: boolean; paidAt: Date | null; expiresAt: Date | null; createdAt: Date; lines: Line[];
   stays: Stay[]; rejected: string | null; asked: Order['asked']; usher: string | null; usherId: string | null;
 };
@@ -44,6 +44,7 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
       o.expires_at as "expiresAt", o.created_at as "createdAt", o.usher_id as "usherId", st.name as usher,
       ((select coalesce(sum(p.amount), 0) from payments p where p.order_id = o.id and p.status = 'confirmed')
         - (select coalesce(sum(f.amount), 0) from refunds f where f.order_id = o.id))::int as confirmed,
+      (select coalesce(sum(f.amount), 0)::int from refunds f where f.order_id = o.id) as refunded,
       (select p.reason from payments p where p.order_id = o.id order by p.created_at desc limit 1) as rejected,
       (select json_build_object('status', r.status, 'digits', right(r.phone, 3), 'at', r.created_at) from pay_requests r where r.order_id = o.id order by r.created_at desc limit 1) as asked,
       (select coalesce(json_agg(json_build_object('dishId', l.dish_id, 'name', l.name, 'price', l.price, 'qty', l.qty) order by l.name), '[]')

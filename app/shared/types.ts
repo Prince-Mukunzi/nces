@@ -63,6 +63,7 @@ export type Order = {
   kind: OrderKind;
   total: number;
   confirmed: number;
+  refunded: number;
   status: OrderStatus;
   stage: Stage;
   place: string;
@@ -120,11 +121,12 @@ export type StaffPayment = {
   checkedBy: string;
   checkedAt: string | null;
   txid: string | null;
+  /** The number that approved it, when it was paid in the app. */
+  paidFrom: string;
   message: string;
   hasImage: boolean;
   createdAt: string;
 };
-export type StaffReceipt = { txid: string; amount: number; sender: string; createdAt: string };
 export type StaffCare = Care & { topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
 export type CareTicket = { id: string; status: CareStatus; wanted: string | null; wants: string; staffId: string | null; helper: string; createdAt: string };
 export type CareStats = {
@@ -143,10 +145,10 @@ export type Report = { title: string; columns: string[]; rows: (string | number)
 export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
 
 export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
-export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string };
+export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string; sending: 'waiting' | 'sent' | null };
 
 /** `unsure`: Paypack never said how it ended, so an admin has to look there. */
-export type Withdrawals = { balance: number | null; list: { id: string; phone: string; amount: number; status: 'waiting' | 'sent' | 'failed' | 'unsure'; reason: string; by: string; createdAt: string }[] };
+export type Withdrawals = { balance: number | null; list: { id: string; phone: string; amount: number; status: 'waiting' | 'sent' | 'failed' | 'unsure'; reason: string; by: string; order: number | null; createdAt: string }[] };
 
 export type StaffState = {
   me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean; hasPassword: boolean };
@@ -158,7 +160,8 @@ export type StaffState = {
   guests: StaffGuest[];
   orders: StaffOrder[];
   payments: StaffPayment[];
-  receipts: StaffReceipt[];
+  /** Always empty. App versions from before SMS was removed crash without it. */
+  receipts: never[];
   refunds: StaffRefund[];
   care: StaffCare[];
   careWaiting: number;

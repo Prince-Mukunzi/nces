@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import type { Activity } from '../shared/types.ts';
-import { app, call, DURING, guest, member, paid, pool, reset, staffState, state, uuid } from './helpers.ts';
+import { app, call, DURING, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
 afterAll(async () => { await app.close(); await pool.end(); });
@@ -50,7 +50,7 @@ test('when only some tents of a late payment are gone, moving those is enough', 
   await call(late, 'POST', '/orders', body);
   await pool.query(`update orders set expires_at = now() - interval '1 minute'`);
   await call(quick, 'POST', '/orders', await tents(quick, 1));
-  await call(late, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000001', image: `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}` });
+  await call(late, 'POST', '/proofs', { id: uuid(), orderId: body.id });
   const stuck = (await state(late)).orders[0];
   expect(stuck?.status).toBe('stuck');
   const gone = stuck?.stays.find((s) => s.unit === 'T01');
@@ -252,7 +252,7 @@ test('a late payment for a full room type waits for help', async () => {
   await call(late, 'POST', '/orders', { id, ...body });
   await pool.query(`update orders set expires_at = now() - interval '1 minute'`);
   expect((await call(quick, 'POST', '/orders', { id: uuid(), ...body })).status).toBe(200);
-  await call(late, 'POST', '/proofs', { id: uuid(), orderId: id, message: paid('88877766655', 30000) });
+  await call(late, 'POST', '/proofs', { id: uuid(), orderId: id });
   expect((await state(late)).orders[0]?.status).toBe('stuck');
 });
 

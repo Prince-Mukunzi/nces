@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test, vi } from 'vitest';
 import { tx } from '../server/db.ts';
 import { expireHolds } from '../server/orders.ts';
-import { JPEG, app, call, guest, member, paid, pool, reset, sms, staffState, state, uuid } from './helpers.ts';
+import { app, call, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
 afterAll(async () => { await app.close(); await pool.end(); });
@@ -60,36 +60,14 @@ test('the server sets the price, not the phone', async () => {
   expect((await call(token, 'POST', '/orders', await tentOrder(token, [0, 2], 5000))).body['code']).toBe('price_changed');
 });
 
-test('payment is confirmed when the same ID arrives on the church phone, in either order', async () => {
-  const money = await member('money');
+test('a claim to have paid is not money, and is only for your own order', async () => {
   const [a, b] = [await guest(), await guest()];
   const first = await tentOrder(a);
   await call(a, 'POST', '/orders', first);
-  await call(a, 'POST', '/proofs', { id: uuid(), orderId: first.id, message: paid('900000001', 10000), image: JPEG });
-  expect((await order(a))?.status).toBe('checking');
-  const pasted = await call(money.token, 'POST', '/staff/receipts', { text: `${sms('900000001', 10000)}\n${sms('900000002', 10000)}` });
-  expect(pasted.body).toEqual({ found: 2, added: 2, matched: 1 });
-  expect((await order(a))?.status).toBe('paid');
-
-  const second = await tentOrder(b, [0, 2], 10000, 1);
-  await call(b, 'POST', '/orders', second);
-  await call(b, 'POST', '/proofs', { id: uuid(), orderId: second.id, message: '900000002', image: JPEG });
-  expect((await order(b))?.status).toBe('paid');
-  expect((await call(money.token, 'POST', '/staff/receipts', { text: sms('900000001', 10000) })).body).toEqual({ found: 1, added: 0, matched: 0 });
-});
-
-test('one transaction ID cannot pay twice, and junk is refused', async () => {
-  const [a, b] = [await guest(), await guest()];
-  const [first, second] = [await tentOrder(a), await tentOrder(b, [0, 2], 10000, 1)];
-  await call(a, 'POST', '/orders', first);
-  await call(b, 'POST', '/orders', second);
-  const tries = await Promise.all([
-    call(a, 'POST', '/proofs', { id: uuid(), orderId: first.id, message: '900000003', image: JPEG }),
-    call(b, 'POST', '/proofs', { id: uuid(), orderId: second.id, message: '900000003', image: JPEG }),
-  ]);
-  expect(tries.map((t) => t.status).sort()).toEqual([200, 409]);
-  expect((await call(b, 'POST', '/proofs', { id: uuid(), orderId: second.id, message: 'I paid', image: JPEG })).body['code']).toBe('no_txid');
-  expect((await call(b, 'POST', '/proofs', { id: uuid(), orderId: first.id, message: '900000009', image: JPEG })).status).toBe(404);
+  expect((await call(b, 'POST', '/proofs', { id: uuid(), orderId: first.id })).status).toBe(404);
+  // A phone on the old version may still send an SMS it had queued. It counts as a claim, never as proof.
+  expect((await call(a, 'POST', '/proofs', { id: uuid(), orderId: first.id, message: 'You have received 10000 RWF. FT Id: 900000001' })).status).toBe(200);
+  expect(await order(a)).toMatchObject({ status: 'checking', confirmed: 0 });
 });
 
 test('paying too little keeps the booking and asks for the rest', async () => {
@@ -97,11 +75,12 @@ test('paying too little keeps the booking and asks for the rest', async () => {
   const token = await guest();
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
-  await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000004', image: JPEG });
-  await call(money.token, 'POST', '/staff/receipts', { text: sms('900000004', 4000) });
+  const [some, rest] = [uuid(), uuid()];
+  await call(token, 'POST', '/proofs', { id: some, orderId: body.id });
+  await call(money.token, 'POST', `/staff/payments/${some}/confirm`, { amount: 4000 });
   expect(await order(token)).toMatchObject({ status: 'unpaid', confirmed: 4000, expiresAt: null });
-  await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000005', image: JPEG });
-  await call(money.token, 'POST', '/staff/receipts', { text: sms('900000005', 6000) });
+  await call(token, 'POST', '/proofs', { id: rest, orderId: body.id });
+  await call(money.token, 'POST', `/staff/payments/${rest}/confirm`, { amount: 6000 });
   expect((await order(token))?.status).toBe('paid');
 });
 
@@ -114,12 +93,13 @@ test('late payment gets the tent back if free, and is flagged for help if not', 
   await call(unlucky, 'POST', '/orders', second);
   await expireAll();
   await call(other, 'POST', '/orders', await tentOrder(other, [0, 2], 10000, 1));
-  await call(late, 'POST', '/proofs', { id: uuid(), orderId: first.id, message: '900000006', image: JPEG });
-  await call(unlucky, 'POST', '/proofs', { id: uuid(), orderId: second.id, message: '900000007', image: JPEG });
+  await call(late, 'POST', '/proofs', { id: uuid(), orderId: first.id });
+  const claim = uuid();
+  await call(unlucky, 'POST', '/proofs', { id: claim, orderId: second.id });
   expect((await order(late))?.status).toBe('checking');
   expect((await order(unlucky))?.status).toBe('stuck');
 
-  await call(admin.token, 'POST', '/staff/receipts', { text: sms('900000007', 10000) });
+  await call(admin.token, 'POST', `/staff/payments/${claim}/confirm`, { amount: 10000 });
   expect((await order(unlucky))?.status).toBe('stuck');
   const spare = (await state(late)).units.filter((u) => u.kind === 'tent')[5];
   expect((await call(admin.token, 'POST', `/staff/orders/${second.id}/move`, { unitId: spare?.id })).status).toBe(200);
@@ -132,10 +112,10 @@ test('a rejected payment tells the guest why and lets them try again', async () 
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
   const proof = uuid();
-  await call(token, 'POST', '/proofs', { id: proof, orderId: body.id, message: '900000008', image: JPEG });
+  await call(token, 'POST', '/proofs', { id: proof, orderId: body.id });
   await call(money.token, 'POST', `/staff/payments/${proof}/reject`, { reason: 'We did not receive it' });
   expect(await order(token)).toMatchObject({ status: 'unpaid', rejected: 'We did not receive it' });
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000008', image: JPEG })).status).toBe(200);
+  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id })).status).toBe(200);
 });
 
 test('staff only see and do what their role allows', async () => {
@@ -221,8 +201,8 @@ test('a guest only says they paid, and the desk approves it', async () => {
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
   const claim = uuid();
-  expect((await call(token, 'POST', '/proofs', { id: claim, orderId: body.id, message: '' })).status).toBe(200);
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '' })).status).toBe(200);
+  expect((await call(token, 'POST', '/proofs', { id: claim, orderId: body.id })).status).toBe(200);
+  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id })).status).toBe(200);
   expect((await order(token))?.status).toBe('checking');
   const waiting = (await staffState(money.token)).payments.filter((p) => p.orderId === body.id);
   expect(waiting).toMatchObject([{ id: claim, status: 'checking', txid: null }]);
@@ -237,16 +217,6 @@ test('the desk records MoMo money without a transaction ID', async () => {
   await call(token, 'POST', '/orders', body);
   expect((await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'momo', amount: 10000 })).status).toBe(200);
   expect((await order(token))?.status).toBe('paid');
-});
-
-test('the whole MoMo message is enough proof, a bare number needs the screenshot', async () => {
-  const token = await guest();
-  const body = await tentOrder(token);
-  await call(token, 'POST', '/orders', body);
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '900000010' })).body['code']).toBe('no_image');
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: '', image: JPEG })).body['code']).toBe('no_txid');
-  expect((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: paid('900000010', 10000) })).status).toBe(200);
-  expect((await order(token))?.status).toBe('checking');
 });
 
 test('every report runs', async () => {
@@ -316,37 +286,26 @@ test('a volunteer helping someone does not see their phone number', async () => 
   expect((await staffState(money.token)).guests[0]?.phone).toMatch(/^\+250/);
 });
 
-test('loose money can be attached to an order, once, and an approval can be undone', async () => {
+test('an approval can be undone, then rejected', async () => {
   const money = await member('money');
-  const [a, b] = [await guest('One'), await guest('Two')];
-  const [first, second] = [await tentOrder(a), await tentOrder(b, [0, 2], 10000, 1)];
-  await call(a, 'POST', '/orders', first);
-  await call(b, 'POST', '/orders', second);
-  await call(money.token, 'POST', '/staff/receipts', { text: sms('700000001', 10000) });
-  const attach = { id: uuid(), method: 'momo', amount: 10000, txid: '700000001' };
-  expect((await call(money.token, 'POST', `/staff/orders/${first.id}/payment`, attach)).status).toBe(200);
-  expect((await call(money.token, 'POST', `/staff/orders/${first.id}/payment`, attach)).status).toBe(200);
-  expect((await order(a))?.status).toBe('paid');
-  expect((await staffState(money.token)).receipts).toEqual([]);
-  expect((await call(money.token, 'POST', `/staff/orders/${second.id}/payment`, { ...attach, id: uuid() })).body['code']).toBe('txid_used');
-
-  const payment = (await staffState(money.token)).payments[0];
-  expect(payment).toMatchObject({ status: 'confirmed', amount: 10000, checkedBy: 'Staff money' });
-  expect((await call(money.token, 'POST', `/staff/payments/${payment?.id}/undo`)).status).toBe(200);
-  expect((await order(a))?.status).toBe('checking');
-  expect((await staffState(money.token)).receipts).toHaveLength(1);
-  await call(money.token, 'POST', `/staff/payments/${payment?.id}/reject`, { reason: 'This is for a different order' });
-  expect((await call(money.token, 'POST', `/staff/orders/${second.id}/payment`, { ...attach, id: uuid() })).status).toBe(200);
-  expect([(await order(a))?.status, (await order(b))?.status]).toEqual(['unpaid', 'paid']);
+  const token = await guest();
+  const [body, claim] = [await tentOrder(token), uuid()];
+  await call(token, 'POST', '/orders', body);
+  await call(token, 'POST', '/proofs', { id: claim, orderId: body.id });
+  await call(money.token, 'POST', `/staff/payments/${claim}/confirm`, { amount: 10000 });
+  expect((await staffState(money.token)).payments[0]).toMatchObject({ status: 'confirmed', amount: 10000, checkedBy: 'Staff money' });
+  expect((await call(money.token, 'POST', `/staff/payments/${claim}/undo`)).status).toBe(200);
+  expect((await order(token))?.status).toBe('checking');
+  await call(money.token, 'POST', `/staff/payments/${claim}/reject`, { reason: 'This is for a different order' });
+  expect((await order(token))?.status).toBe('unpaid');
 });
 
-test('recording money the guest already sent proof for approves that proof', async () => {
+test('an approval stays once the guest has checked in', async () => {
   const money = await member('money');
   const token = await guest();
   const body = await tentOrder(token);
   await call(token, 'POST', '/orders', body);
-  await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: paid('700000002', 10000) });
-  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'momo', amount: 10000, txid: '700000002' });
+  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'momo', amount: 10000 });
   expect((await staffState(money.token)).payments.map((p) => p.status)).toEqual(['confirmed']);
   await pool.query(`update orders set stage = 'in'`);
   const id = (await staffState(money.token)).payments[0]?.id;
@@ -393,7 +352,7 @@ test('fake proofs cannot hold every tent', async () => {
     const wanted = await tentOrder(token, [0, 2], 10000, i);
     if (i < 6) {
       expect((await call(token, 'POST', '/orders', wanted)).status).toBe(200);
-      await call(token, 'POST', '/proofs', { id: uuid(), orderId: wanted.id, message: paid(`9000000${i}`, 10000) });
+      await call(token, 'POST', '/proofs', { id: uuid(), orderId: wanted.id });
     } else expect((await call(token, 'POST', '/orders', wanted)).body['code']).toBe('too_many');
   }
   const big = await guest();
@@ -403,28 +362,37 @@ test('fake proofs cannot hold every tent', async () => {
   expect((await call(big, 'POST', '/orders', { id: uuid(), kind: 'tent', stays: stays.slice(8), total: 30000 })).body['code']).toBe('too_many');
 });
 
-test('extra and cancelled money can be given back, once, and never more than is held', async () => {
-  const [buyer, desk] = [await guest(), await member('money')];
+test('extra and cancelled money can be given back by an admin, once, and never more than is held', async () => {
+  const [buyer, desk, admin] = [await guest(), await member('money'), await member('admin')];
   const wanted = await tentOrder(buyer);
   await call(buyer, 'POST', '/orders', wanted);
   await call(desk.token, 'POST', `/staff/orders/${wanted.id}/payment`, { id: uuid(), method: 'cash', amount: 60000 });
-  const give = (amount: number, id = uuid()) => call(desk.token, 'POST', `/staff/orders/${wanted.id}/refund`, { id, method: 'cash', amount });
+  const give = (amount: number, id = uuid(), over: object = {}, token = admin.token) => call(token, 'POST', `/staff/orders/${wanted.id}/refund`, { id, method: 'cash', amount, ...over });
   const held = async () => (await staffState(desk.token)).orders[0]?.confirmed;
 
+  expect((await give(50000, uuid(), {}, desk.token)).status).toBe(403);
+  expect((await call(desk.token, 'POST', `/staff/orders/${wanted.id}/cancel`, {})).status).toBe(403);
   expect((await give(60000)).body['code']).toBe('too_much');
   const id = uuid();
   expect((await give(50000, id)).status).toBe(200);
   expect((await give(50000, id)).status).toBe(200);
   expect(await held()).toBe(10000);
+  expect((await order(buyer))?.status).toBe('paid');
 
-  await call(desk.token, 'POST', `/staff/orders/${wanted.id}/cancel`, {});
-  expect((await give(10000)).status).toBe(200);
-  expect(await held()).toBe(0);
+  expect((await give(10001, uuid(), { cancel: true })).body['code']).toBe('too_much');
+  expect((await order(buyer))?.status).toBe('paid');
+  const other = await guest();
+  const again = { ...wanted, id: uuid() };
+  expect((await call(other, 'POST', '/orders', again)).status).not.toBe(200);
+  expect((await give(10000, uuid(), { cancel: true })).status).toBe(200);
+  expect(await order(buyer)).toMatchObject({ status: 'cancelled', confirmed: 0, refunded: 60000 });
+  expect((await call(other, 'POST', '/orders', again)).status).toBe(200);
   const report = await call(desk.token, 'GET', '/staff/reports/payments');
   expect(JSON.stringify(report.body)).toContain('["Approved less given back","",0]');
 
-  expect((await call(desk.token, 'DELETE', `/staff/refunds/${id}`)).status).toBe(200);
-  expect(await held()).toBe(50000);
+  expect((await call(desk.token, 'DELETE', `/staff/refunds/${id}`)).status).toBe(403);
+  expect((await call(admin.token, 'DELETE', `/staff/refunds/${id}`)).status).toBe(200);
+  expect((await order(buyer))?.confirmed).toBe(50000);
 });
 
 test('a phone whose bookings moved away is told so', async () => {

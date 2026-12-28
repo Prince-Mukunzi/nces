@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Withdrawals } from '../shared/types.ts';
-import { app, call, member, pool, reset, uuid } from './helpers.ts';
+import { app, call, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 const GOOD = 'umusozi mwiza';
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
@@ -83,4 +83,68 @@ test('a refusal sends nothing, but a lost answer is never called a failure', asy
     expect((await look()).list[0]?.status).toBe('unsure');
   }
   expect(sent).toHaveLength(3);
+});
+
+async function paidTent() {
+  const token = await guest();
+  const unit = (await state(token)).units.find((u) => u.kind === 'tent');
+  const [id, body] = [uuid(), { kind: 'tent', stays: [{ unitId: unit?.id, slots: [0, 2] }], total: 10000 }];
+  expect((await call(token, 'POST', '/orders', { id, ...body })).status).toBe(200);
+  await call(admin, 'POST', `/staff/orders/${id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
+  const rebook = async () => (await call(await guest(), 'POST', '/orders', { id: uuid(), ...body })).status;
+  const mine = async () => (await state(token)).orders[0];
+  const refund = (over: object = {}, who = admin) => call(who, 'POST', `/staff/orders/${id}/refund`, { id: uuid(), method: 'paypack', amount: 10000, cancel: true, phone: '0781234567', password: GOOD, ...over });
+  return { rebook, mine, refund };
+}
+
+test('a refund sends the money once, cancels the booking and opens the place', async () => {
+  const { rebook, mine, refund } = await paidTent();
+  expect((await refund({}, (await member('money')).token)).status).toBe(403);
+  expect((await refund({ password: 'wrong one' })).body['code']).toBe('password');
+  expect((await refund({ amount: 10001 })).body['code']).toBe('too_much');
+  expect(await mine()).toMatchObject({ status: 'paid', confirmed: 10000 });
+  expect(sent).toEqual([]);
+  expect(await rebook()).not.toBe(200);
+
+  const id = uuid();
+  expect((await refund({ id })).status).toBe(200);
+  expect((await refund({ id })).status).toBe(200);
+  expect((await refund()).body['code']).toBe('too_much');
+  expect(sent).toEqual([{ amount: 10000, number: '0781234567' }]);
+  expect(await mine()).toMatchObject({ status: 'cancelled', confirmed: 0, refunded: 10000 });
+  expect(await rebook()).toBe(200);
+  expect((await staffState(admin)).refunds).toMatchObject([{ id, sending: 'waiting' }]);
+  expect((await call(admin, 'DELETE', `/staff/refunds/${id}`)).body['code']).toBe('sent');
+
+  ended = 'successful';
+  await call('x'.repeat(30), 'POST', '/paypack', { data: { ref: 'out-1' } });
+  expect((await staffState(admin)).refunds).toMatchObject([{ id, sending: 'sent' }]);
+});
+
+test('when Paypack refuses or fails, the money goes back to being owed', async () => {
+  const { mine, refund } = await paidTent();
+  cashout = () => json({ message: 'insufficient balance' }, 400);
+  expect((await refund()).body['code']).toBe('refused');
+  expect(await mine()).toMatchObject({ status: 'cancelled', confirmed: 10000, refunded: 0 });
+
+  cashout = () => json({ ref: 'out-1' });
+  expect((await refund()).status).toBe(200);
+  ended = 'failed';
+  await pool.query(`update withdrawals set looked_at = now() - interval '1 minute'`);
+  await staffState(admin);
+  expect(await mine()).toMatchObject({ confirmed: 10000, refunded: 0 });
+  expect((await refund({ method: 'cash' })).status).toBe(200);
+  expect(await mine()).toMatchObject({ confirmed: 0, refunded: 10000 });
+});
+
+test('a refund with a lost answer is settled by an admin who looked', async () => {
+  const { mine, refund } = await paidTent();
+  cashout = () => { throw new Error('timeout'); };
+  const id = uuid();
+  expect((await refund({ id })).status).toBe(200);
+  expect((await call(admin, 'DELETE', `/staff/refunds/${id}`)).body['code']).toBe('sent');
+  await pool.query(`update withdrawals set created_at = created_at - interval '3 minutes'`);
+  expect((await call(admin, 'DELETE', `/staff/refunds/${id}`)).status).toBe(200);
+  expect(await mine()).toMatchObject({ confirmed: 10000, refunded: 0 });
+  expect((await look()).list[0]?.status).toBe('failed');
 });

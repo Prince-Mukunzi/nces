@@ -26,7 +26,8 @@ One person can have several roles. Give only what they need.
 
 - On a computer, every page is in the menu on the left. On a phone, the buttons are at the bottom: **Home**, **Guests**, **Payments** and **Manage**.
 - **Home** shows what needs you, the totals, and every tent and room. Tap a free one to book it, or a booked one to see who has it.
-- **Payments, Needs help.** Someone paid late and lost their place. Open the order and move it to another tent or room of the same kind. To give money back, do it on the church phone, then cancel the order.
+- **Payments, Needs help.** Someone paid late and lost their place. Open the order and move it to another tent or room of the same kind. To give the money back instead, use **Refund**.
+- **Refund.** Only admins can. Open the order in **Payments**, tap **Refund**, then choose **Send from Paypack**, **Cash** or **MoMo, by hand**. It cancels the booking and opens the place for others at once. If Paypack refuses, the money stays under **To give back**. **Look in Paypack** means the answer got lost: check there, and tap **It was not sent** only if it really wasn't.
 - **Withdraw.** In **Payments**, admins can send money from the church's Paypack account to a MoMo number. It asks for your password each time, can't be taken back, and the list shows who sent what. **Look in Paypack** means the answer got lost: check there before sending again.
 - **An order nobody takes.** Open it and give it to a volunteer.
 - **Manage, Pastor requests.** You see each open request without the name or topic, how long it has waited, and the pastor the guest asked for. Give it to a pastor if nobody has taken it.

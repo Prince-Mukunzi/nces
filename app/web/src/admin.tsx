@@ -8,7 +8,7 @@ import { statusOf, noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PasteSheet, PaymentCard, PaymentSheet, WithdrawSheet } from './money.tsx';
+import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, WithdrawSheet } from './money.tsx';
 import { received, toHotel } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
@@ -32,15 +32,14 @@ export default function Admin({ section, item, staff }: { section: string; item:
 }
 
 const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
-type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'ended';
-const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['ended', 'Cancelled or expired']];
-const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : o.status === show);
+type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'refunded' | 'ended';
+const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['refunded', 'Refunded'], ['ended', 'Cancelled or expired']];
+const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : show === 'refunded' ? o.refunded > 0 : o.status === show);
 const amountOf = (o: StaffOrder) => (backOf(o) > 0 ? t('{amount} to give back', { amount: rwf(backOf(o)) }) : partPaid(o) ? t('Paid {paid} of {total}', { paid: rwf(o.confirmed), total: rwf(o.total) }) : rwf(o.total));
 
 function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<Show | null>(null);
-  const [pasting, setPasting] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
@@ -53,9 +52,8 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const close = () => go('#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}><Button onClick={() => setPasting(true)}><Icon name="paste" />{t('Paste church SMS')}</Button>{admin && staff.event.payInApp && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
+      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}>{admin && staff.event.payInApp && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
       {withdrawing && <WithdrawSheet staff={staff} onClose={() => setWithdrawing(false)} />}
-      {pasting && <PasteSheet onClose={() => setPasting(false)} />}
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
       {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
           : <Empty icon="done" title={t('All payments are checked.')} text={t('New ones appear here by themselves.')} />
@@ -113,9 +111,9 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
           </div>;
         })}</section>}
       {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
-      {sure === 'cancel' ? <><p>{order.confirmed ? t('Give back {amount} yourself. The app doesn’t move money.', { amount: rwf(order.confirmed) }) : t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
+      {sure === 'cancel' ? <><p>{t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
         : sure === 'delete' ? <><p>{t('This deletes the order and its payments from every list and report. It can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, delete it')}</Button></>
-        : <div class="row wrap">{!ended && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
+        : <div class="row wrap">{!ended && !order.confirmed && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
     </Sheet>
   );
 }

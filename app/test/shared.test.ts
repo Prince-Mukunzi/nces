@@ -1,24 +1,9 @@
 import { expect, test } from 'vitest';
-import { cleanPhone, readAmount, readReceipts, readTxid } from '../shared/momo.ts';
+import { cleanPhone } from '../shared/momo.ts';
 import { choices, shiftLabel, shiftNow, stayPrice, phaseOf } from '../shared/time.ts';
-import { paid, sms } from './helpers.ts';
 
 const event = { firstDay: '2026-12-30', days: 2, nights: 2, dayStarts: '05:00', midday: '12:00', dayEnds: '19:00' };
 const at = (clock: string) => new Date(`2026-12-${clock}:00+02:00`).getTime();
-
-test('reads the transaction ID from a message or a bare number', () => {
-  expect(readTxid(paid('14782390112', 5000))).toBe('14782390112');
-  expect(readTxid(' 1478 2390112 ')).toBe('14782390112');
-  expect(readTxid("Wishyuye 5,000 RWF kuri ADEPR. Ikiguzi: 0 RWF. Nimero y'igikorwa: 11223344556.")).toBe('11223344556');
-  expect(readTxid('I paid already')).toBeNull();
-  expect(readAmount(paid('14782390112', 10000))).toBe(10000);
-});
-
-test('reads many receipts from one paste and ignores everything else', () => {
-  const found = readReceipts(`${sms('111111111', 5000)}\n${sms('222222222', 10000, 'Brenda TESTER')}\n\nYour payment of 900 RWF to SHOP has been completed. TxId: 333333333`);
-  expect(found.map((r) => [r.txid, r.amount, r.sender])).toEqual([['111111111', 5000, 'Alice TESTER'], ['222222222', 10000, 'Brenda TESTER']]);
-  expect(readReceipts('Wakiriye 8,000 RWF avuye kuri ALICE (*123). TxId: 55667788990.')[0]).toMatchObject({ amount: 8000, txid: '55667788990', sender: 'ALICE' });
-});
 
 test('accepts the ways people type Rwandan numbers', () => {
   for (const typed of ['0781234567', '+250 781 234 567', '250781234567', '781234567', '00250781234567']) expect(cleanPhone(typed)).toBe('+250781234567');
@@ -40,13 +25,6 @@ test('prices', () => {
   const room = { kind: 'room' as const, priceHalf: null, priceFull: 30000 };
   expect([stayPrice(tent, [0, 1]), stayPrice(tent, [2, 4]), stayPrice(room, [0, 2]), stayPrice(room, [0, 4])]).toEqual([5000, 10000, 30000, 60000]);
   expect(stayPrice(room, [0, 1])).toBeNull();
-});
-
-test('a transfer to a phone number has no ID, so it is not accepted as one', () => {
-  const transfer = '*165*S*4000 RWF transferred to Alice TESTER (250780000000) at 2026-12-19 21:16:46 .Fee: 100RWF.Balance: 125979RWF.Dial *182*1*3# and send money abroad *RW#';
-  expect(readTxid(transfer)).toBeNull();
-  expect(readAmount(transfer)).toBe(4000);
-  expect(readReceipts(transfer)).toEqual([]);
 });
 
 test('eight prayer shifts of six hours from 5 AM', () => {

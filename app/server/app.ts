@@ -5,7 +5,7 @@ import compress from '@fastify/compress';
 import Fastify, { type FastifyRequest } from 'fastify';
 import type pg from 'pg';
 import { z } from 'zod';
-import { cleanPhone, isWholeMessage, readTxid } from '../shared/momo.ts';
+import { cleanPhone } from '../shared/momo.ts';
 import { bookingLabel, phaseOf, type Lang } from '../shared/time.ts';
 import type { GuestState, Me, Message, StaffOrder } from '../shared/types.ts';
 import { Fail, helperOf, limiter, newCode, readJpeg, secretOf } from './auth.ts';
@@ -13,7 +13,7 @@ import { codeOf, one, tx, type Db } from './db.ts';
 import { phoneOrNone } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
-import { cancelOrder, createOrder, duringEvent, placeOf, submitProof } from './orders.ts';
+import { cancelOrder, claimPaid, createOrder, duringEvent, placeOf } from './orders.ts';
 import { askToPay, checkKeys, keyShapes, lookForPayments } from './provider.ts';
 import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
@@ -33,8 +33,7 @@ const orderInput = z.discriminatedUnion('kind', [
   }),
   z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), stays: z.array(z.union([z.object({ unitId: id, slots }), z.object({ roomType: z.string().max(60), slots })])).min(1).max(10), total: z.int().min(0) }),
 ]);
-const jpeg = z.string().max(900_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/);
-const proofInput = z.object({ id, orderId: id, message: z.string().max(1500), image: jpeg.nullable().default(null) });
+const claimInput = z.object({ id, orderId: id });
 const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), room, note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null) });
 
 const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
@@ -69,10 +68,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     if (error instanceof z.ZodError) return reply.status(400).send({ code: 'invalid', message: 'Something is missing or not filled in correctly.' });
     const code = codeOf(error);
     if (code === '23505') {
-      const usedTxid = error instanceof Error && 'constraint' in error && error.constraint === 'payments_txid';
-      return reply.status(409).send(usedTxid
-        ? { code: 'txid_used', message: 'That transaction ID was already used. Check the number.' }
-        : { code: 'exists', message: 'That name is already used.' });
+      return reply.status(409).send({ code: 'exists', message: 'That name is already used.' });
     }
     if (code === '23503') return reply.status(409).send({ code: 'missing', message: 'That is no longer there. Refresh and try again.' });
     const status = error instanceof Error && 'statusCode' in error && typeof error.statusCode === 'number' ? error.statusCode : 500;
@@ -267,14 +263,8 @@ export async function buildApp(pool: pg.Pool, options: Options) {
   });
 
   app.post('/api/proofs', async (request) => {
-    const body = proofInput.parse(request.body);
-    // An empty message is a guest saying they paid; the desk looks for it on the church phone.
-    const claim = !body.message.trim() && !body.image;
-    const txid = claim ? null : readTxid(body.message);
-    if (!txid && !claim) throw new Fail(400, 'no_txid', 'We could not find a transaction ID in that. Paste the whole MoMo message.');
-    if (!claim && !body.image && !isWholeMessage(body.message)) throw new Fail(400, 'no_image', 'Paste the whole MoMo message, or add the screenshot too.');
-    const image = body.image ? readJpeg(body.image) : null;
-    await tx(pool, async (db) => submitProof(db, await guestId(db, request), { id: body.id, orderId: body.orderId, txid, message: body.message, image }));
+    const body = claimInput.parse(request.body);
+    await tx(pool, async (db) => claimPaid(db, await guestId(db, request), body));
     return { ok: true };
   });
 

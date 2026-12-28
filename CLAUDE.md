@@ -12,7 +12,7 @@ Node 24 (native TS, no build step for the server), Fastify 5, PostgreSQL, zod, P
 - `TEST_DATABASE_URL=postgres://.../church_test npm test` (tests wipe that database; never point at real data). Tests fake the clock: `test/helpers.ts` `DURING`.
 - `npm run cli -- seed | admin "Name" 078... | link "Name" | forget --yes`
 
-Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shifts, MoMo parsing, `web/src/` UI, `docs/` role guides, `test/`. Read `docs/how-it-works.md` before changing sync, offline or security.
+Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shifts, `web/src/` UI, `docs/` role guides, `test/`. Read `docs/how-it-works.md` before changing sync, offline or security.
 
 ## Release (live data, be careful)
 
@@ -35,7 +35,8 @@ Layout: `server/` API, `server/migrations/NNN_*.sql`, `shared/` types, time, shi
 - Tents: half day or full day pricing, up to 10 places per order, held a few minutes while unpaid. Hide taken places unless part of the day is free; then grey them out until that part is chosen. Double booking is blocked by a database constraint.
 - Pay in the app: with `CLIENT_ID` and `CLIENT_SECRET` set, Paypack (`server/provider.ts`) sends a MoMo prompt and only its own answer marks an order paid. Never for rooms paid to the hotel. It is real money on the test site too. The dial way below stays under **Other options**.
 - Withdrawing from Paypack is for admins only, with their password each time. Never send one twice or queue it: only a clear refusal means nothing was sent.
-- Pay without it: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone shows a copy button after the tap. The amount appears once, on that button. The guest then pastes the MoMo SMS (everything else is folded under **Other options**); no screenshots. The desk pastes the church phone's SMS and matching transaction IDs approve themselves; the rest is approved by hand against the church phone. A guest's SMS alone never approves anything. Keep the words on these screens few. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
+- Refunds are for admins only, in one step: it cancels the order, frees the place, and sends the money from Paypack or records it.
+- Pay without it: one button dials `event.pay_dial` (`*182*8*1*{code}*{amount}#`) with the amount filled in. Some iPhones ignore such links, so iPhone shows a copy button after the tap. The amount appears once, on that button. The guest then taps **I've paid**, which approves nothing: the desk approves by hand against the church phone. No SMS pasting and no screenshots, for guests or the desk. Keep the words on these screens few. The amount-in-dial format is not officially confirmed by MTN: test a real payment.
 - Pastoral topics and notes reach pastors only. Admins see that a request exists, not what it says. Reports hold counts.
 - Clearing test data is its own admin page and closes once the event starts.
 - Never ask anyone for a MoMo PIN, anywhere in copy.

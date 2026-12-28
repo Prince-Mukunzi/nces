@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { buildApp } from '../server/app.ts';
-import { app, call, guest, JPEG, member, paid, pool, reset, staffState, state, uuid } from './helpers.ts';
+import { app, call, guest, member, pool, reset, staffState, state, uuid } from './helpers.ts';
 
 beforeEach(reset);
 afterAll(async () => { await app.close(); await pool.end(); });
@@ -117,12 +117,17 @@ test('an invite stops working after a week', async () => {
   expect((await call('x'.repeat(30), 'POST', '/staff/join', { invite: String(body['link']).split('/').at(-1), pin: body['pin'] })).status).toBe(410);
 });
 
-test('one order cannot be filled with endless screenshots', async () => {
+test('one order cannot be claimed endlessly', async () => {
+  const money = await member('money');
   const token = await guest();
   const body = await tent(token);
   await call(token, 'POST', '/orders', body);
   const sent = [];
-  for (let i = 0; i < 13; i++) sent.push((await call(token, 'POST', '/proofs', { id: uuid(), orderId: body.id, message: paid(String(910000000 + i), 10000), image: JPEG })).status);
+  for (let i = 0; i < 13; i++) {
+    const claim = uuid();
+    sent.push((await call(token, 'POST', '/proofs', { id: claim, orderId: body.id })).status);
+    await call(money.token, 'POST', `/staff/payments/${claim}/reject`, { reason: 'We did not receive it' });
+  }
   expect(sent.slice(0, 12).every((s) => s === 200)).toBe(true);
   expect(sent[12]).toBe(429);
 });

@@ -11,7 +11,8 @@ const BUILD = (process.env.VERCEL_DEPLOYMENT_ID ?? randomUUID()).slice(-12);
 export type Revision = { everything: string; shared: string; late: boolean };
 export const REVISION = `r.everything::text as everything, r.shared::text as shared,
   exists (select 1 from orders where status = 'unpaid' and expires_at < now())
-    or exists (select 1 from pay_requests where status = 'waiting' and ${UNSEEN}) as late`;
+    or exists (select 1 from pay_requests where status = 'waiting' and ${UNSEEN})
+    or exists (select 1 from withdrawals where status = 'waiting' and ref <> '' and ${UNSEEN}) as late`;
 
 const readShared = async (db: Db) => {
   const [event, dishes, units, roomTypes, pastors, messages] = await Promise.all([readEvent(db), readDishes(db), readUnits(db), readRoomTypes(db), readPastors(db), readMessages(db)]);

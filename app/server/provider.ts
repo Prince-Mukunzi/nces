@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { z } from 'zod';
 import { Fail } from './auth.ts';
-import { one, rows, tx } from './db.ts';
+import { one, rows, tx, type Db } from './db.ts';
 import { limit } from './limit.ts';
 import type { Withdrawals } from '../shared/types.ts';
 import { payByRequest } from './orders.ts';
@@ -130,6 +130,7 @@ export async function askToPay(pool: pg.Pool, guestId: string, asked: { id: stri
 /** Asks Paypack about open requests: one it just told us about, one order's while its guest watches, or everyone's, so closing the app loses nothing. */
 export async function lookForPayments(pool: pg.Pool, { orderId = null, ref = null }: { orderId?: string | null; ref?: string | null } = {}) {
   if (!takesPayments()) return;
+  if (!orderId) await lookForPayouts(pool, ref ? { ref } : {});
   // Claiming the rows first keeps many open screens from asking about the same request at once.
   const open = await rows<Asked>(pool, `update pay_requests set looked_at = now() where id in (
       select id from pay_requests where status = 'waiting' and case when $2::text is not null then ref = $2 when $1::uuid is null then ${UNSEEN} else order_id = $1 and looked_at < now() - interval '2 seconds' end
@@ -144,16 +145,18 @@ export async function lookForPayments(pool: pg.Pool, { orderId = null, ref = nul
 
 export const UNSEEN = `looked_at < now() - interval '10 seconds' and created_at > now() - interval '1 hour'`;
 
-/** Sends money out of the Paypack account. It is asked for once: after a lost answer it stays unsure, and is never sent again by itself. */
-export async function withdraw(pool: pg.Pool, staffId: string, asked: { id: string; phone: string; amount: number }) {
+/** Sends money out of the Paypack account. It is asked for once: after a lost answer it stays unsure, and is never sent again by itself.
+ * A refund does its own bookkeeping in `refund`, saved together with the withdrawal. */
+export async function withdraw(pool: pg.Pool, staffId: string, asked: { id: string; phone: string; amount: number }, refund?: (db: Db) => Promise<void>) {
   if (!takesPayments()) throw new Fail(409, 'no_provider', 'Withdrawing is not ready yet.');
   await signIn().catch((cause: unknown) => { throw Object.assign(new Fail(502, 'provider', 'Paypack did not answer, so nothing was sent. Try again in a moment.'), { cause }); });
   const isNew = await tx(pool, async (db) => {
     await db.query('lock table withdrawals in share row exclusive mode');
     if (await one(db, 'select 1 from withdrawals where id = $1', [asked.id])) return false;
-    if (await one(db, `select 1 from withdrawals where status = 'waiting' and created_at > now() - interval '2 minutes'`)) throw new Fail(409, 'busy', 'Another withdrawal is still going through. Wait a moment.');
+    if (!refund && await one(db, `select 1 from withdrawals w where status = 'waiting' and created_at > now() - interval '2 minutes' and not exists (select 1 from refunds where id = w.id)`)) throw new Fail(409, 'busy', 'Another withdrawal is still going through. Wait a moment.');
     await db.query('insert into withdrawals (id, staff_id, phone, amount) values ($1, $2, $3, $4)', [asked.id, staffId, asked.phone, asked.amount]);
-    await db.query(`insert into audit (staff_id, action, detail) values ($1, 'money_withdrawn', $2)`, [staffId, { amount: asked.amount }]);
+    if (refund) await refund(db);
+    else await db.query(`insert into audit (staff_id, action, detail) values ($1, 'money_withdrawn', $2)`, [staffId, { amount: asked.amount }]);
     return true;
   });
   if (!isNew) return;
@@ -163,22 +166,35 @@ export async function withdraw(pool: pg.Pool, staffId: string, asked: { id: stri
   } catch (error) {
     // Only a clear no means nothing left the account. A server error or silence may have come after the money did.
     if (!(error instanceof Refused) || error.status >= 500) return;
-    await pool.query(`update withdrawals set status = 'failed', reason = $2 where id = $1`, [asked.id, error.message]);
+    await notSent(pool, asked.id, error.message);
     throw Object.assign(new Fail(502, 'refused', 'Paypack refused, so nothing was sent. The reason is in the list.'), { cause: error });
   }
 }
 
+/** The money never left, so a refund goes back to being owed. */
+export const notSent = (pool: pg.Pool, id: string, reason: string) => tx(pool, async (db) => {
+  const ended = await db.query(`update withdrawals set status = 'failed', reason = $2 where id = $1 and status = 'waiting'`, [id, reason]);
+  if (ended.rowCount) await db.query('delete from refunds where id = $1', [id]);
+});
+
+async function lookForPayouts(pool: pg.Pool, { ref = null, all = false }: { ref?: string | null; all?: boolean }) {
+  const open = await rows<{ id: string; ref: string }>(pool, `update withdrawals set looked_at = now() where id in (
+      select id from withdrawals where status = 'waiting' and ref <> '' and ($2 or case when $1::text is not null then ref = $1 else ${UNSEEN} end)
+      order by looked_at limit 10 for update skip locked)
+    returning id, ref`, [ref, all]);
+  await Promise.all(open.map(async (out) => {
+    const done = await eventOf(out.ref, 'CASHOUT').catch(() => undefined);
+    if (done?.status === 'failed') await notSent(pool, out.id, 'Paypack said it failed.');
+    if (done?.status?.startsWith('success')) await pool.query(`update withdrawals set status = 'sent' where id = $1 and status = 'waiting'`, [out.id]);
+  }));
+}
+
 export async function readWithdrawals(pool: pg.Pool): Promise<Withdrawals> {
-  const open = await rows<{ id: string; ref: string }>(pool, `select id, ref from withdrawals where status = 'waiting' and ref <> '' order by created_at desc limit 5`);
   const [balance] = await Promise.all([
     paypack('merchants/me').then((me) => z.object({ balance: z.number() }).parse(me).balance, () => null),
-    ...open.map(async ({ id, ref }) => {
-      const done = await eventOf(ref, 'CASHOUT').catch(() => undefined);
-      const status = done?.status === 'failed' ? 'failed' : done?.status?.startsWith('success') ? 'sent' : null;
-      if (status) await pool.query(`update withdrawals set status = $2 where id = $1 and status = 'waiting'`, [id, status]);
-    }),
+    lookForPayouts(pool, { all: true }),
   ]);
-  const list = await rows<Withdrawals['list'][number]>(pool, `select w.id, w.phone, w.amount, w.reason, s.name as by, w.created_at as "createdAt",
+  const list = await rows<Withdrawals['list'][number]>(pool, `select w.id, w.phone, w.amount, w.reason, s.name as by, (select o.number from refunds f join orders o on o.id = f.order_id where f.id = w.id) as "order", w.created_at as "createdAt",
       case when w.status = 'waiting' and w.created_at < now() - interval '2 minutes' then 'unsure' else w.status end as status
     from withdrawals w join staff s on s.id = w.staff_id order by w.created_at desc limit 100`);
   return { balance, list };

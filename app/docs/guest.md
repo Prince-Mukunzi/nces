@@ -17,10 +17,10 @@ If the app asks for your MoMo number, type it, tap **Pay**, and approve the requ
 
 1. Tap **Pay**. The amount is already filled in. If nothing opens on an iPhone, tap **Nothing opened? Copy the code**, then paste it in the Phone app and call.
 2. Check the name before you type your PIN. It must match the name the app shows.
-3. Copy the SMS MoMo sends you, paste it in the app and tap **Send**. No SMS? Open **Other options** and tap **I’ve paid, but have no SMS**.
-4. We check it, and the order changes to paid by itself.
+3. Come back to the app and tap **I’ve paid**.
+4. We check it, and the order changes to paid.
 
-**Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, paste the SMS on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
+**Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, tap **I already paid** on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
 
 **Receive food.** Stay near the place you chose. When it arrives, tap **I received it**.
 
@@ -49,10 +49,10 @@ Niba porogaramu igusabye nimero ya MoMo, yandike, ukande **Ishyura**, hanyuma we
 
 1. Kanda **Ishyura**. Amafaranga aba yamaze kwandikwamo. Niba nta cyafungutse kuri iPhone, kanda **Nta cyafungutse? Kopora kode**, uyishyire aho bahamagarira, uhamagare.
 2. Reba izina mbere yo kwandika PIN. Rigomba kuba ari ryo porogaramu ikwereka.
-3. Kopora SMS MoMo ikoherereje, uyishyire muri porogaramu ukande **Ohereza**. Nta SMS ufite? Fungura **Ubundi buryo** ukande **Nishyuye, ariko nta SMS mfite**.
+3. Garuka muri porogaramu ukande **Nishyuye**.
 4. Turabigenzura, komande igahinduka iyishyuwe ubwayo.
 
-**Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, shyira SMS kuri urwo rupapuro.
+**Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, kanda **Namaze kwishyura** kuri urwo rupapuro.
 
 **Kwakira amafunguro.** Guma hafi y'aho wahisemo. Nibikugeraho, kanda **Nabibonye**.
 
