@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { shiftNow, shiftStart } from '../../shared/time.ts';
+import { forHotel } from '../../shared/money.ts';
 import type { Message, StaffState, StayKind, Unit } from '../../shared/types.ts';
 import { dayOfShift, partOf } from './charts.tsx';
 import { book, change } from './desk.ts';
@@ -82,13 +83,13 @@ function Waiting({ staff }: { staff: StaffState }) {
   );
 }
 
-/** Room money that went to the hotel's own code, so it never shows on the church phone. */
-export const toHotel = (staff: StaffState) => {
-  const rooms = new Set(staff.orders.filter((o) => o.kind === 'room').map((o) => o.id));
-  return staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' && p.method === 'momo' && rooms.has(p.orderId) ? p.amount ?? 0 : 0), 0);
+/** Money approved for one side, less what was given back. Church and hotel money are never added together. */
+export const received = (staff: StaffState, hotel: boolean) => {
+  const rooms = new Set(staff.orders.filter((o) => forHotel(o.kind)).map((o) => o.id));
+  const sum = (list: { orderId: string; amount: number | null }[]) => list.reduce((n, p) => n + (rooms.has(p.orderId) === hotel ? p.amount ?? 0 : 0), 0);
+  return sum(staff.payments.filter((p) => p.status === 'confirmed')) - sum(staff.refunds);
 };
-
-export const received = (staff: StaffState) => staff.payments.reduce((sum, p) => sum + (p.status === 'confirmed' ? p.amount ?? 0 : 0), 0) - staff.refunds.reduce((sum, f) => sum + f.amount, 0);
+export const usesHotel = (staff: StaffState) => staff.event.showRoom || staff.orders.some((o) => forHotel(o.kind));
 
 type Stat = { label: string; icon: IconName; big: string; of?: number; used?: number; note: string; to?: string; row?: StayKind };
 
@@ -98,11 +99,12 @@ function Stats({ staff }: { staff: StaffState }) {
   const paid = orders.filter((o) => o.status === 'paid');
   const stays = paid.filter((o) => o.kind !== 'food');
   const food = paid.filter((o) => o.kind === 'food');
-  const owed = orders.filter((o) => o.status === 'unpaid' || o.status === 'checking').reduce((sum, o) => sum + o.total - o.confirmed, 0);
+  const owed = (hotel: boolean) => orders.filter((o) => forHotel(o.kind) === hotel && (o.status === 'unpaid' || o.status === 'checking')).reduce((sum, o) => sum + o.total - o.confirmed, 0);
   const stats: Stat[] = [
     ...places,
     { label: 'Guests', icon: 'guests', big: String(staff.guests.length), note: t('{n} to check in', { n: stays.filter((o) => o.stage === 'new').length }), to: 'guests' },
-    { label: 'Money received', icon: 'payments', big: rwf(received(staff)), note: t('{amount} not paid yet', { amount: rwf(owed) }), to: 'orders' },
+    { label: 'Church money', icon: 'payments', big: rwf(received(staff, false)), note: t('{amount} not paid yet', { amount: rwf(owed(false)) }), to: 'orders' },
+    ...(usesHotel(staff) ? [{ label: 'DOVE Hotel rooms', icon: 'room' as const, big: rwf(received(staff, true)), note: t('{amount} not paid yet', { amount: rwf(owed(true)) }), to: 'orders/hotel' }] : []),
     { label: 'Food orders', icon: 'food', big: String(food.length), note: t('{n} to deliver', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' },
   ];
   return (

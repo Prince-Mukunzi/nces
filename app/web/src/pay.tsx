@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
+import { forHotel, HOTEL } from '../../shared/money.ts';
 import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { EventInfo, Order, OrderKind } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
@@ -118,7 +119,7 @@ function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: E
   const copyRow = (key: string, label: string, value: string) => (
     <div class="row between"><span>{label}<br /><b class="dial">{value}</b></span><Button kind="light" class="small" onClick={() => copy(key, value)}>{t(copied === key ? 'Copied' : 'Copy')}</Button></div>
   );
-  const inApp = event.payInApp && !paysHotel(event, order.kind) && due >= 100;
+  const inApp = event.payInApp && !forHotel(order.kind) && due >= 100;
   const byHand = (
     <>
       {code ? <section class="stack">
@@ -126,7 +127,7 @@ function Dial({ order, event, due, minutes, onCancel }: { order: Order; event: E
         {/* Some iPhones ignore links that dial * and #, and the page cannot tell. */}
         {isApple && tapped && <Button kind="light" class="wide" onClick={() => void copy('dial', dial)}>{t(copied === 'dial' ? 'Copied' : 'Nothing opened? Copy the code')}</Button>}
         <div class="row between"><small>{t(filled ? 'To {name}' : 'Type the amount. To {name}', { name })}</small>{!inApp && timer}</div>
-      </section> : <p class="card">{t('Pay {amount} at the information desk.', { amount: rwf(due) })}</p>}
+      </section> : <p class="card">{t(forHotel(order.kind) ? 'Pay {amount} at the DOVE Hotel reception.' : 'Pay {amount} at the information desk.', { amount: rwf(due) })}</p>}
       <Claim order={order} label={t('I’ve paid')} kind="light" />
       <Failed order={order} />
     </>
@@ -202,9 +203,7 @@ function AskToPay({ order, due }: { order: Order; due: number }) {
   );
 }
 
-/** Rooms are paid to the hotel once an admin adds its code. */
-export const paysHotel = (event: EventInfo, kind: OrderKind) => kind === 'room' && !!event.roomPayCode;
-export const payTo = (event: EventInfo, kind: OrderKind) => (paysHotel(event, kind) ? { code: event.roomPayCode, name: event.roomPayName } : { code: event.payCode, name: event.payName });
+export const payTo = (event: EventInfo, kind: OrderKind) => (forHotel(kind) ? { code: event.roomPayCode, name: event.roomPayName || HOTEL } : { code: event.payCode, name: event.payName });
 export const dialOf = (event: EventInfo, due: number, kind: OrderKind) => event.payDial.replace('{code}', payTo(event, kind).code).replace('{amount}', String(due));
 
 function Failed({ order }: { order: Pick<Order, 'id'> }) {

@@ -130,7 +130,7 @@ test('room money for the hotel is never taken through the church account', async
   const token = await guest();
   const id = uuid();
   const type = (await state(token)).roomTypes[0];
-  await pool.query(`update event set room_pay_code = '005701', show_room = true`);
+  await pool.query(`update event set show_room = true`);
   expect((await call(token, 'POST', '/orders', { id, kind: 'room', stays: [{ roomType: type?.name, slots: [0, 2] }], total: type?.price })).body).toEqual({ ok: true });
   expect((await ask(token, id)).body['code']).toBe('no_provider');
   expect(prompts).toEqual([]);

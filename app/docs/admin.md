@@ -4,7 +4,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 
 ## Before the event
 
-1. **Manage, Settings.** Check the dates, times, MoMo code, account name and help phone number. Guests can call that number from the home, payment and recovery screens. Send a small real payment to the code to be sure. If the hotel takes the money for rooms, fill in **MoMo Pay code for rooms** and its account name, and send a small payment there too.
+1. **Manage, Settings.** Check the dates, times, MoMo code, account name and help phone number. Guests can call that number from the home, payment and recovery screens. Send a small real payment to the code to be sure. Under **DOVE Hotel**, fill in the hotel's MoMo Pay code and account name, and send a small payment there too. Room money goes only there. Without a code, guests are told to pay at the hotel reception.
 2. **Manage, Places.** Under **Rooms**, tap **Change** to check the prices, how many rooms there are of each type, and the total. Guests book by type. When the hotel gives the numbers, add them (for a row, the first number and how many), then give each paid booking its room. Write a short direction for every tent, room and hall. Add the site map.
 3. **Menu.** Check prices. Set a stock number only for food that can run out.
 4. **Manage, Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. **Use this wording for everyone** keeps your words for the next person.

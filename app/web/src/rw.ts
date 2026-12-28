@@ -407,4 +407,6 @@ export const rw: Record<string, string> = {
   "I’ve paid": "Nishyuye",
   "I already paid": "Namaze kwishyura",
   "We couldn’t hold it any longer. Already paid? Tell us below.": "Ntitwashoboye gukomeza kuhakubikira. Waramaze kwishyura? Tubwire hano hasi.",
+  "Pay {amount} at the DOVE Hotel reception.": "Ishyura {amount} kuri resepusiyo ya DOVE Hotel.",
+  "This was paid to the hotel, so the hotel gives it back.": "Aya yishyuwe hoteli, bityo hoteli ni yo iyasubiza.",
 };

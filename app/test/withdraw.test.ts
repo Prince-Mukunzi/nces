@@ -148,3 +148,24 @@ test('a refund with a lost answer is settled by an admin who looked', async () =
   expect(await mine()).toMatchObject({ confirmed: 10000, refunded: 0 });
   expect((await look()).list[0]?.status).toBe('failed');
 });
+
+test('room money stays with the hotel: no Paypack refund, and its own totals', async () => {
+  const token = await guest();
+  await pool.query('update event set show_room = true');
+  const type = (await state(token)).roomTypes[0];
+  const id = uuid();
+  expect((await call(token, 'POST', '/orders', { id, kind: 'room', stays: [{ roomType: type?.name, slots: [0, 2] }], total: type?.price })).status).toBe(200);
+  await call(admin, 'POST', `/staff/orders/${id}/payment`, { id: uuid(), method: 'momo', amount: type?.price });
+  await paidTent();
+
+  const refund = (method: string) => call(admin, 'POST', `/staff/orders/${id}/refund`, { id: uuid(), method, amount: type?.price, cancel: true, phone: '0781234567', password: GOOD });
+  expect((await refund('paypack')).body['code']).toBe('hotel');
+  expect(sent).toEqual([]);
+  expect((await state(token)).orders[0]?.status).toBe('paid');
+
+  const tables = (await call(admin, 'GET', '/staff/reports/payments')).body as unknown as { title: string; rows: unknown[][] }[];
+  const approved = (title: string) => (JSON.stringify(tables).includes(title) ? Object.values(tables).flat().find((t) => t?.title === title)?.rows[0] : null);
+  expect(approved('Church money')).toEqual(['Approved', 1, 10000]);
+  expect(approved('DOVE Hotel rooms')).toEqual(['Approved', 1, type?.price]);
+  expect((await refund('cash')).status).toBe(200);
+});

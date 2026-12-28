@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { toGiveBack } from '../../shared/money.ts';
+import { forHotel, HOTEL, toGiveBack } from '../../shared/money.ts';
 import { orderRef } from '../../shared/time.ts';
 import type { StaffOrder, StaffPayment, StaffRefund, StaffState, Withdrawals } from '../../shared/types.ts';
 import { change, helperToken, say } from './desk.ts';
@@ -7,7 +7,7 @@ import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { titleOf } from './guest.tsx';
 import { SearchBox, Tag } from './list.tsx';
-import { Claim, dialOf, paysHotel, payTo } from './pay.tsx';
+import { Claim, dialOf, payTo } from './pay.tsx';
 import { now, problem, queued, refreshStaff, send, store, uuid } from './store.ts';
 import { Button, Chips, Field, Phone, rwf, Sheet, when } from './ui.tsx';
 
@@ -35,7 +35,7 @@ const methodOf = (p: StaffPayment) => (p.method === 'cash' ? t('Cash') : 'MoMo')
 
 export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
   const due = Math.max(0, payment.total - payment.confirmed);
-  const hotel = staff.orders.some((o) => o.id === payment.orderId && paysHotel(staff.event, o.kind));
+  const hotel = staff.orders.some((o) => o.id === payment.orderId && forHotel(o.kind));
   const [amount, setAmount] = useState(String(due || payment.total));
   const [mode, setMode] = useState<'' | 'reject' | 'other'>('');
   const run = (path: string, body: object, done: string) => change('POST', `/payments/${payment.id}/${path}`, body, { label: `${orderRef(payment.number)}: ${done}`, done });
@@ -48,7 +48,7 @@ export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: 
         <Phone number={payment.phone} />
         {payment.txid ? <p>{t('Transaction ID')}<br /><b class="dial">{payment.txid}</b></p>
           : !hotel && <p>{t('Look for the money on the church phone.')}</p>}
-        {hotel && <p class="card yellow">{t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') })}</p>}
+        {hotel && <p class="card yellow">{t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || HOTEL })}</p>}
         {due === 0 && <p class="error">{t('Already paid in full.')}</p>}
         {mode === 'reject' ? <div class="stack"><b>{t('Why?')}</b>
           {REASONS.map((reason) => <Button kind="light" class="small" key={reason} onClick={() => run('reject', { reason }, t('Rejected. The guest can send it again.'))}>{t(reason)}</Button>)}
@@ -94,14 +94,14 @@ const receive = (order: StaffOrder, staff: StaffState, method: 'cash' | 'momo', 
 };
 
 /** Money that came by hand: cash at the desk, or MoMo found on the church phone. */
-export function RecordSheet({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
+export function RecordSheet({ staff, hotel, onClose }: { staff: StaffState; hotel: boolean; onClose: () => void }) {
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState('');
   const [method, setMethod] = useState<'cash' | 'momo' | null>(null);
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const needle = find.trim().toLowerCase();
-  const open = staff.orders.filter((o) => owes(o) && o.status !== 'cancelled');
+  const open = staff.orders.filter((o) => owes(o) && o.status !== 'cancelled' && forHotel(o.kind) === hotel);
   const list = open.filter((o) => (needle || o.status !== 'expired') && `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle)).slice(0, 8);
   const order = open.find((o) => o.id === picked);
   const due = order ? order.total - order.confirmed : 0;
@@ -113,7 +113,7 @@ export function RecordSheet({ staff, onClose }: { staff: StaffState; onClose: ()
     else setBusy(false);
   };
   return (
-    <Sheet title={t('Record a payment')} onClose={onClose}>
+    <Sheet title={t(hotel ? 'Record a hotel payment' : 'Record a payment')} onClose={onClose}>
       {!order ? <>
         <SearchBox label={t('Find by order number, name or place')} value={find} onValue={setFind} />
         {list.map((o) => <button type="button" class="room" key={o.id} onClick={() => { setPicked(o.id); setAmount(String(o.total - o.confirmed)); }}><Icon name={o.kind} /><span class="grow"><b>{o.guest}</b><br /><small>{titleOf(o)}, {orderRef(o.number)}</small></span><b>{rwf(o.total - o.confirmed)}</b></button>)}
@@ -123,7 +123,7 @@ export function RecordSheet({ staff, onClose }: { staff: StaffState; onClose: ()
         <Chips<'cash' | 'momo'> label={t('How did they pay?')} value={method} onPick={setMethod} options={[{ value: 'cash', label: t('Cash') }, { value: 'momo', label: 'MoMo' }]} />
         <Field label={t('How much did we receive?')} name="amount" inputMode="numeric" autoComplete="off" maxLength={8} value={amount} onValue={(v) => setAmount(digits(v))} />
         {Number(amount) > due && <p class="card yellow">{t('{amount} to give back', { amount: rwf(Number(amount) - due) })}</p>}
-        {method === 'momo' && <p>{paysHotel(staff.event, order.kind) ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') }) : t('For MoMo, first find the money on the church phone.')}</p>}
+        {method && (hotel || method === 'momo') && <p>{hotel ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || HOTEL }) : t('For MoMo, first find the money on the church phone.')}</p>}
         <Button type="submit" disabled={busy || !method || !Number(amount)}><Icon name="tick" />{t('Save')}</Button>
         <Button kind="text" disabled={busy} onClick={() => { setPicked(''); setMethod(null); }}>{t('Back')}</Button>
       </form>}
@@ -149,7 +149,7 @@ function Refund({ order, staff }: { order: StaffOrder; staff: StaffState }) {
   const extra = backOf(order);
   const amount = part === 'all' ? order.confirmed : extra;
   const live = order.status !== 'cancelled' && order.status !== 'expired';
-  const hotel = paysHotel(staff.event, order.kind) && !from;
+  const hotel = forHotel(order.kind) && !from;
   const save = async (e: Event) => {
     e.preventDefault();
     setWrong('');
@@ -174,7 +174,7 @@ function Refund({ order, staff }: { order: StaffOrder; staff: StaffState }) {
     <form class="card out form" onSubmit={save}>
       <h3>{t('Refund {amount}', { amount: rwf(amount) })}</h3>
       {live && part === 'all' && <p>{order.kind === 'food' ? t('This cancels the order.') : t('This cancels the booking. {place} opens for others at once.', { place: order.place })}</p>}
-      {hotel && <p class="card yellow">{t('This was paid to the hotel. Ask {name} to give it back.', { name: staff.event.roomPayName || t('the hotel') })}</p>}
+      {hotel && <p class="card yellow">{t('This was paid to the hotel. Ask {name} to give it back.', { name: staff.event.roomPayName || HOTEL })}</p>}
       <Chips<Way> label={t('How do they get it?')} value={way} onPick={(next) => { setWay(next); setWrong(''); }} options={[
         ...(staff.event.payInApp && !hotel && amount >= 100 ? [{ value: 'paypack' as const, label: t('Send from Paypack') }] : []), { value: 'cash', label: t('Cash') }, { value: 'momo', label: t('MoMo, by hand') }]} />
       {way === 'paypack' && (staff.me.hasPassword ? <>
@@ -218,7 +218,7 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
       {claim ? <Button onClick={() => void change('POST', `/payments/${claim.id}/confirm`, { amount: due }, { label: `${orderRef(order.number)}: ${t('Approved')}`, done: t('Approved') })}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>
         : owes(order) && <Button onClick={() => void record(order, 'momo', due)}><Icon name="payments" />{t('Received {amount} by MoMo', { amount: rwf(due) })}</Button>}
       {owes(order) && <Button kind="light" onClick={() => void record(order, 'cash', due)}><Icon name="cash" />{t('Received {amount} in cash', { amount: rwf(due) })}</Button>}
-      {owes(order) && <small>{paysHotel(staff.event, order.kind) ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || t('the hotel') }) : t('For MoMo, first find the money on the church phone.')}</small>}
+      {owes(order) && <small>{forHotel(order.kind) ? t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || HOTEL }) : t('For MoMo, first find the money on the church phone.')}</small>}
     </section>
   );
 }

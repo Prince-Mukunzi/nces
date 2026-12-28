@@ -1,5 +1,6 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { forHotel, HOTEL } from '../../shared/money.ts';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
@@ -9,7 +10,7 @@ import { lang, t } from './i18n.ts';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
 import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, WithdrawSheet } from './money.tsx';
-import { received, toHotel } from './today.tsx';
+import { received, usesHotel } from './today.tsx';
 import { People } from './people.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
@@ -44,17 +45,27 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   const [recording, setRecording] = useState(false);
   const admin = staff.me.roles.includes('admin');
   const needle = find.trim().toLowerCase();
-  const waiting = staff.payments.filter((p) => p.status === 'checking').reverse();
-  const count = (show: Show) => (show === 'check' ? waiting.length : staff.orders.filter((o) => fits(o, show)).length);
+  const ofHotel = (id: string) => staff.orders.some((o) => o.id === id && forHotel(o.kind));
+  const opened = staff.payments.find((p) => p.id === item)?.orderId ?? item;
+  const hotel = item === 'hotel' || ofHotel(opened);
+  const checking = staff.payments.filter((p) => p.status === 'checking');
+  const waiting = checking.filter((p) => ofHotel(p.orderId) === hotel).reverse();
+  const orders = staff.orders.filter((o) => forHotel(o.kind) === hotel);
+  const count = (show: Show) => (show === 'check' ? waiting.length : orders.filter((o) => fits(o, show)).length);
   const show = picked ?? (waiting.length ? 'check' : 'all');
-  const list = staff.orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
+  const list = orders.filter((o) => fits(o, show) && (!needle || `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle))).sort((a, b) => Number(b.status === 'stuck') - Number(a.status === 'stuck'));
   const order = staff.orders.find((o) => o.id === item);
   const payment = staff.payments.find((p) => p.id === item);
-  const close = () => go('#/team/orders');
+  const close = () => go(hotel ? '#/team/orders/hotel' : '#/team/orders');
   return (
     <>
-      <PageHead title={t('Payments')} about={<><b>{t('{amount} approved so far', { amount: rwf(received(staff)) })}</b>{staff.event.roomPayCode && <><br /><small>{t('{amount} of it for rooms, by MoMo to the hotel', { amount: rwf(toHotel(staff)) })}</small></>}</>}><Button onClick={() => setRecording(true)}><Icon name="payments" />{t('Record a payment')}</Button>{admin && staff.event.payInApp && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
-      {recording && <RecordSheet staff={staff} onClose={() => setRecording(false)} />}
+      <PageHead title={t('Payments')}><Button onClick={() => setRecording(true)}><Icon name="payments" />{t('Record a payment')}</Button>{admin && staff.event.payInApp && !hotel && <Button kind="light" onClick={() => setWithdrawing(true)}><Icon name="cash" />{t('Withdraw')}</Button>}</PageHead>
+      <div class="stat-grid sides">{(usesHotel(staff) ? [false, true] : [false]).map((side) => {
+        const n = checking.filter((p) => ofHotel(p.orderId) === side).length;
+        return <button type="button" class={`stat ${side === hotel ? 'on' : ''}`} key={String(side)} aria-pressed={side === hotel} onClick={() => { setPicked(null); go(side ? '#/team/orders/hotel' : '#/team/orders'); }}>
+          <span class="row between"><b>{side ? HOTEL : t('Church')}</b><Icon name={side ? 'room' : 'payments'} /></span><span class="big">{rwf(received(staff, side))}</span><small>{n ? t('{n} to check', { n }) : t(side ? 'Rooms only' : 'Tents and food')}</small></button>;
+      })}</div>
+      {recording && <RecordSheet staff={staff} hotel={hotel} onClose={() => setRecording(false)} />}
       {withdrawing && <WithdrawSheet staff={staff} onClose={() => setWithdrawing(false)} />}
       <Filters label={t('Status')} value={show} onPick={setPicked} options={SHOWS.map(([value, label]) => ({ value, label: t(label), count: count(value) })).filter((o) => o.value === 'all' || o.value === show || o.count > 0)} />
       {show === 'check' ? waiting.length ? <div class="stack">{waiting.map((p) => <PaymentCard key={p.id} payment={p} staff={staff} />)}</div>
@@ -335,7 +346,8 @@ function EventPage({ staff }: { staff: StaffState }) {
       <h2>{t('Shifts')}</h2><p class="muted">{t('Shifts are for everyone on the team.')}</p><div class="grid">{number('Hours in a shift', 'shiftHours')}{number('Number of shifts', 'shifts')}</div>
       {e.shifts > 0 && e.shiftHours > 0 && <p class="card"><b>{t('From {from} to {to}', { from: moment(shiftStart(e, 1)), to: moment(shiftStart(e, e.shifts + 1)) })}</b></p>}
       {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && staff.team.some((m) => m.shifts.length) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
-      <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}{text('MoMo Pay code for rooms', 'roomPayCode', 'If the hotel takes the money for rooms. Empty means the code above.')}{text('Account name for rooms', 'roomPayName')}</div>
+      <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
+      <h2>{HOTEL}</h2><div class="grid">{text('MoMo Pay code for rooms', 'roomPayCode', 'Room money goes only here, never to the church. If empty, guests pay at the hotel reception.')}{text('Account name for rooms', 'roomPayName')}</div>
       <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
     </form>

@@ -1,5 +1,6 @@
+import { forHotel, HOTEL } from '../shared/money.ts';
 import { clockLabel, dateLabel, orderRef, placesOf, shiftNow, slotsLabel, staysLabel } from '../shared/time.ts';
-import type { Report, StayKind } from '../shared/types.ts';
+import type { OrderKind, Report, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { rows, type Db } from './db.ts';
 import { readEvent, readOrders, readUnits } from './read.ts';
@@ -57,24 +58,25 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   }
 
   if (name === 'payments') {
-    const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; kind: string; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
+    const list = await rows<{ number: number; guest: string; phone: string; method: string; txid: string | null; kind: OrderKind; total: number; amount: number | null; status: string; reason: string; by: string | null; created_at: Date; image: boolean }>(db, `
       select o.number, g.name as guest, g.phone, p.method, p.txid, o.kind, o.total, p.amount, p.status, p.reason, s.name as by, p.created_at, p.image is not null as image
       from payments p join orders o on o.id = p.order_id join guests g on g.id = o.guest_id left join staff s on s.id = p.checked_by order by p.created_at`);
-    const back = await rows<{ number: number; guest: string; method: string; amount: number; by: string | null; created_at: Date }>(db, `
-      select o.number, g.name as guest, f.method, f.amount, s.name as by, f.created_at
+    const back = await rows<{ number: number; guest: string; kind: OrderKind; method: string; amount: number; by: string | null; created_at: Date }>(db, `
+      select o.number, g.name as guest, o.kind, f.method, f.amount, s.name as by, f.created_at
       from refunds f join orders o on o.id = f.order_id join guests g on g.id = o.guest_id left join staff s on s.id = f.staff_id order by f.created_at`);
-    const event = await readEvent(db);
-    const toHotel = list.filter((p) => p.kind === 'room' && p.method === 'momo' && p.status === 'confirmed');
-    const returned = back.reduce((n, f) => n + f.amount, 0);
-    const count = (status: string) => [list.filter((p) => p.status === status).length, list.filter((p) => p.status === status).reduce((n, p) => n + (p.amount ?? 0), 0)];
+    const totals = (title: string, hotel: boolean) => {
+      const [mine, given] = [list.filter((p) => forHotel(p.kind) === hotel), back.filter((f) => forHotel(f.kind) === hotel)];
+      const returned = given.reduce((n, f) => n + f.amount, 0);
+      const count = (status: string): [number, number] => { const some = mine.filter((p) => p.status === status); return [some.length, some.reduce((n, p) => n + (p.amount ?? 0), 0)]; };
+      return { title, columns: ['Status', 'Payments', 'Amount (RWF)'], rows: [['Approved', ...count('confirmed')], ['Rejected', ...count('rejected')], ['Waiting', ...count('checking')], ['Given back', given.length, returned], ['Approved less given back', '', count('confirmed')[1] - returned]] };
+    };
+    const side = (kind: OrderKind) => (forHotel(kind) ? HOTEL : 'Church');
     return [
-      { title: 'Payment totals', columns: ['Status', 'Payments', 'Amount (RWF)'], rows: [['Approved', ...count('confirmed')], ['Rejected', ...count('rejected')], ['Waiting', ...count('checking')], ['Given back', back.length, returned],
-        ['Approved less given back', '', (count('confirmed')[1] ?? 0) - returned],
-        ...(event.roomPayCode ? [['Of the approved: hotel rooms by MoMo, paid to the hotel', toHotel.length, toHotel.reduce((n, p) => n + (p.amount ?? 0), 0)]] : [])] },
-      { title: 'Payments', columns: ['Order', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
-        rows: list.map((p) => [orderRef(p.number), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
-      { title: 'Money given back', columns: ['Order', 'When', 'Guest', 'Method', 'Amount (RWF)', 'By'],
-        rows: back.map((f) => [orderRef(f.number), at(f.created_at), f.guest, f.method === 'cash' ? 'Cash' : 'MoMo', f.amount, f.by ?? '']) },
+      totals('Church money', false), totals('DOVE Hotel rooms', true),
+      { title: 'Payments', columns: ['Order', 'Paid to', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
+        rows: list.map((p) => [orderRef(p.number), side(p.kind), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
+      { title: 'Money given back', columns: ['Order', 'Paid to', 'When', 'Guest', 'Method', 'Amount (RWF)', 'By'],
+        rows: back.map((f) => [orderRef(f.number), side(f.kind), at(f.created_at), f.guest, f.method === 'cash' ? 'Cash' : 'MoMo', f.amount, f.by ?? '']) },
     ];
   }
 

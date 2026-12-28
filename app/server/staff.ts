@@ -433,6 +433,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       const phone = cleanPhone(body.phone);
       if (!phone?.startsWith('+2507')) throw new Fail(400, 'phone', 'Use a Rwandan MoMo number.');
       if (body.amount < 100) throw new Fail(400, 'small', 'Paypack sends 100 RWF or more. Give it back in cash.');
+      if (await one(pool, `select 1 from orders o where o.id = $1 and o.kind = 'room' and not exists (select 1 from pay_requests r where r.order_id = o.id and r.status = 'paid')`, [orderId])) throw new Fail(409, 'hotel', 'This was paid to the hotel, so the hotel gives it back.');
       await checkPassword(me, body.password);
       await withdraw(pool, me.id, { id: body.id, phone, amount: body.amount }, save);
     }

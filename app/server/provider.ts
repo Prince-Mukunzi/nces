@@ -102,8 +102,8 @@ export async function askToPay(pool: pg.Pool, guestId: string, asked: { id: stri
   await limit(pool, 'ask-from', guestId, 20, 10);
   const amount = await tx(pool, async (db) => {
     const order = await one<{ status: string; due: number; hotel: boolean }>(db, `select o.status, o.total - ((select coalesce(sum(amount), 0) from payments where order_id = o.id and status = 'confirmed')
-        - (select coalesce(sum(amount), 0) from refunds where order_id = o.id))::int as due, o.kind = 'room' and e.room_pay_code <> '' as hotel
-      from orders o cross join event e where o.id = $1 and o.guest_id = $2 for update of o`, [asked.orderId, guestId]);
+        - (select coalesce(sum(amount), 0) from refunds where order_id = o.id))::int as due, o.kind = 'room' as hotel
+      from orders o where o.id = $1 and o.guest_id = $2 for update of o`, [asked.orderId, guestId]);
     if (!order) throw new Fail(404, 'missing', 'That order was not found.');
     if (order.status === 'paid' || order.due <= 0) throw new Fail(409, 'paid', 'This is already paid.');
     if (order.status !== 'unpaid') throw new Fail(409, 'taken', 'This is no longer held. Make a new booking.');
