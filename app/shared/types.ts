@@ -4,7 +4,7 @@ export type UnitKind = StayKind | 'hall' | 'desk';
 export type OrderKind = StayKind | 'food';
 export type OrderStatus = 'unpaid' | 'checking' | 'paid' | 'stuck' | 'expired' | 'cancelled';
 export type Stage = 'new' | 'accepted' | 'onway' | 'delivered' | 'in' | 'out';
-export type Role = 'usher' | 'care' | 'money' | 'admin';
+export type Role = 'usher' | 'care' | 'money' | 'hotel' | 'admin';
 export type Slots = [from: number, to: number];
 
 export type EventInfo = {

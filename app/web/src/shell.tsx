@@ -5,6 +5,7 @@ import type { Role, StaffState } from '../../shared/types.ts';
 import { act, say } from './desk.ts';
 import { lang, t } from './i18n.ts';
 import { Icon, type IconName } from './icons.tsx';
+import { needRooms } from './rooms.tsx';
 import { clearProblem, flush, now, store, useStore } from './store.ts';
 import { Button, Field, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 
@@ -13,7 +14,8 @@ const PAGES: Page[] = [
   { key: 'board', icon: 'home', label: 'Home', need: ['admin'], bar: ['admin'] },
   { key: 'deliver', icon: 'deliver', label: 'Deliver food', need: ['usher', 'admin'], bar: ['usher'], under: 'board', count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
   { key: 'guests', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
-  { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'admin'], bar: ['money', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
+  { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'hotel', 'admin'], bar: ['money', 'hotel', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
+  { key: 'rooms', icon: 'room', label: 'Rooms', need: ['hotel'], bar: ['hotel'], count: (s) => needRooms(s.orders).length },
   { key: 'care', icon: 'care', label: 'Pastor requests', need: ['care', 'admin'], bar: ['care'], under: 'manage', count: (s) => (s.me.roles.includes('care') ? s.care.filter((c) => c.status === 'new').length : s.careWaiting) },
   { key: 'manage', icon: 'event', label: 'Manage', need: ['admin'], bar: ['admin'] },
   { key: 'menu', icon: 'menu', label: 'Menu', need: ['admin'], under: 'manage' },
@@ -23,15 +25,16 @@ const PAGES: Page[] = [
   { key: 'event', icon: 'event', label: 'Settings', need: ['admin'], under: 'manage' },
   { key: 'signs', icon: 'signs', label: 'Print QR signs', need: ['admin'], under: 'event' },
   { key: 'clear', icon: 'remove', label: 'Clear test data', need: ['admin'], under: 'event' },
-  { key: 'help', icon: 'list', label: 'Help', need: ['usher', 'care', 'money', 'admin'] },
+  { key: 'help', icon: 'list', label: 'Help', need: ['usher', 'care', 'money', 'hotel', 'admin'] },
 ];
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
-const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', admin: 'Admin' }[role]);
+const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', hotel: 'Hotel', admin: 'Admin' }[role]);
 const allows = (roles: Role[], staff: StaffState) => roles.some((role) => staff.me.roles.includes(role));
 
-export const pagesFor = (staff: StaffState) => PAGES.filter((page) => allows(page.need, staff));
+// An admin has rooms under Places.
+export const pagesFor = (staff: StaffState) => PAGES.filter((page) => allows(page.need, staff) && !(page.key === 'rooms' && allows(['admin'], staff)));
 // An admin who is also a pastor reaches requests through Home and Manage, so a phone never gets more than five buttons.
-const barFor = (staff: StaffState) => PAGES.filter((page) => allows(page.bar ?? [], staff) && !(page.key === 'care' && allows(['admin'], staff)));
+const barFor = (staff: StaffState) => PAGES.filter((page) => allows(page.bar ?? [], staff) && !((page.key === 'care' || page.key === 'rooms') && allows(['admin'], staff)));
 
 export function Shell({ staff, current, children }: { staff: StaffState; current: string; children: ComponentChildren }) {
   const [account, setAccount] = useState(false);

@@ -11,6 +11,7 @@ const WHO: { value: Who; label: string }[] = [
   { value: 'guest', label: 'Guests' },
   { value: 'usher', label: 'Volunteers' },
   { value: 'money', label: 'Desk and cashier' },
+  { value: 'hotel', label: 'Hotel' },
   { value: 'care', label: 'Pastors' },
   { value: 'admin', label: 'Admins' },
 ];
@@ -107,6 +108,13 @@ const TOPICS: Topic[] = [
     `Look at the total at the top of **Payments** and compare it with the church phone and the cash box. Never share screenshots of the team screens: they show names and phone numbers.`,
     `Reba amafaranga yose ari hejuru muri **Ubwishyu**, uyagereranye n’ari kuri telefoni y’itorero n’ari mu isanduku. Ntugasangize abandi amafoto y’ekara z’itsinda: ziriho amazina na nimero.`] },
 
+  { who: 'hotel', q: [`How do I join the team?`, `Ninjira nte mu itsinda?`], a: JOIN },
+  { who: 'hotel', q: [`Check room payments`, `Kugenzura ubwishyu bw’ibyumba`], a: [
+    `1. Open **Payments**. Guests who say they paid are under **To check**.\n2. Look for the money in the hotel’s MoMo or cash, with the name and the amount.\n3. Tap **Approve**, or **Reject** if it never came.\nPaid at reception without telling the app? Tap **Record a payment**. A refund is made by a church admin.`,
+    `1. Fungura **Ubwishyu**. Abavuze ko bishyuye bari muri **Ibyo kugenzura**.\n2. Shaka amafaranga kuri MoMo ya hoteli cyangwa mu ntoki, urebe izina n’umubare.\n3. Kanda **Emeza**, cyangwa **Anga** niba ataraje.\nUwishyuriye kuri resepusiyo atabivuze muri porogaramu? Kanda **Andika ubwishyu**. Gusubiza amafaranga bikorwa n’umuyobozi wo mu itorero.`] },
+  { who: 'hotel', q: [`Room numbers and check-in`, `Nimero z’ibyumba no kwakira abashyitsi`], a: [
+    `1. Open **Rooms**, tap **Add**, choose the type and write the number, such as R101. For a row, give the first number and how many.\n2. Under **Paid, waiting for a room number**, choose a room for each guest. They see it in the app.\n3. When they arrive, open their order in **Payments** and tap **Check in**. Tap **Leaving** when they go.`,
+    `1. Fungura **Ibyumba**, kanda **Ongeraho**, uhitemo ubwoko, wandike nimero, nka R101. Ku byinshi, tanga nimero ya mbere n’umubare.\n2. Muri **Byishyuwe, bitegereje nimero y’icyumba**, hitamo icyumba cya buri mushyitsi. Akibona muri porogaramu.\n3. Uhageze, fungura komande ye muri **Ubwishyu** ukande **Yinjiye**.`] },
   { who: 'care', q: [`How do I join the team?`, `Ninjira nte mu itsinda?`], a: JOIN },
   { who: 'care', q: [`How do I meet someone?`, `Nahura nte n’umuntu?`], a: [
     `1. Open **Requests**. New requests appear by themselves, with the place, the time and what it is about.\n2. Tap **I’ll go**, check the time and place, then **Tell them I’m coming**.\n3. Plans changed? **Change time**. Can’t go? **I can’t go**, and it returns to the other pastors.\n4. Afterwards tap **We’ve met**, then **Close** when nothing is left to follow up.\n**No place yet** means they have no place yet: call them, then tap **I’ll go** and write the time and place you agreed.`,
@@ -134,8 +142,8 @@ const TOPICS: Topic[] = [
     `1. Open **Manage**, **Team**, tap **Give someone access**.\n2. Choose the role and the shifts. Everyone works shifts, admins too.\n3. Send the message on WhatsApp. It holds a link and a PIN that work once, within 7 days.`,
     `1. Fungura **Gucunga**, **Itsinda**, ukande **Ha umuntu uburenganzira**.\n2. Hitamo uruhare n’amasaha. Buri wese akora mu masaha, n’abayobozi.\n3. Ohereza ubutumwa kuri WhatsApp. Burimo link na PIN bikora rimwe, mu minsi 7.`] },
   { who: 'admin', q: [`Who can do what?`, `Ni nde ukora iki?`], a: [
-    `**Volunteer**: deliver food, check bookings in, book and order for people.\n**Desk and cashier**: bookings, orders, payments and reports.\n**Pastor**: pastoral requests.\n**Admin**: everything, except reading what a pastoral request says.\nOne person can have several roles. Give only what they need.`,
-    `**Umukorerabushake**: gushyikiriza amafunguro, kwakira abafashe imyanya, gufatira no gutumiriza abandi.\n**Ibiro n’umubitsi**: abafashe imyanya, komande, ubwishyu na raporo.\n**Pasiteri**: ubusabe bwo kuganira.\n**Umuyobozi**: byose, uretse gusoma ibyanditswe mu busabe bw’abapasiteri.\nUmuntu umwe ashobora kugira inshingano nyinshi. Muhe izo akeneye gusa.`] },
+    `**Volunteer**: deliver food, check bookings in, book and order for people.\n**Desk and cashier**: bookings, orders, payments and reports.\n**Hotel**: rooms only. Room payments, room numbers and check-in. Sees no church money, other guests or pastor requests.\n**Pastor**: pastoral requests.\n**Admin**: everything, except reading what a pastoral request says.\nOne person can have several roles. Give only what they need.`,
+    `**Umukorerabushake**: gushyikiriza amafunguro, kwakira abafashe imyanya, gufatira no gutumiriza abandi.\n**Ibiro n’umubitsi**: abafashe imyanya, komande, ubwishyu na raporo.\n**Hoteli**: ibyumba gusa. Ubwishyu bw’ibyumba, nimero zabyo no kwakira abashyitsi. Ntibona amafaranga y’itorero, abandi bashyitsi cyangwa ubusabe bw’abapasiteri.\n**Pasiteri**: ubusabe bwo kuganira.\n**Umuyobozi**: byose, uretse gusoma ibyanditswe mu busabe bw’abapasiteri.\nUmuntu umwe ashobora kugira inshingano nyinshi. Muhe izo akeneye gusa.`] },
   { who: 'admin', q: [`Practise, then clear the test data`, `Kugerageza, hanyuma gusiba ibyo kugerageza`], a: [
     `Food and pastors open only during the event. To practise, set **First day** in **Settings** to today, try everything with a real phone, then set the real date back. Then, in **Settings**, open **Clear test data**, tick **Everything**, type DELETE and confirm. The team, places, menu and settings stay. It can’t be undone, and it is closed once the event starts.`,
     `Amafunguro n’abapasiteri bifungurwa igikorwa kiri kuba gusa. Kugira ngo ugerageze, shyira **Umunsi wa mbere** muri **Igenamiterere** ku munsi w’uyu munsi, ugerageze byose na telefoni nyayo, hanyuma usubizeho itariki nyayo. Nyuma muri **Igenamiterere** fungura **Siba ibyo kugerageza**, uhitemo **Byose**, wandike DELETE wemeze. Itsinda, ahantu, amafunguro n’igenamiterere birasigara. Ntibisubizwa, kandi birafungwa igikorwa gitangiye.`] },

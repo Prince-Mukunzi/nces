@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { hotelOnly } from '../../shared/money.ts';
 import { shiftLabel } from '../../shared/time.ts';
 import type { EventInfo, Role, StaffState, TeamMember } from '../../shared/types.ts';
 import { act, change, say } from './desk.ts';
@@ -9,7 +10,7 @@ import { PageHead } from './shell.tsx';
 import { uuid } from './store.ts';
 import { Button, Chips, Field, Phone, Sheet, Switch } from './ui.tsx';
 
-const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Delivers food and checks bookings in'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, but never sees what people tell pastors']];
+const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Delivers food and checks bookings in'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['hotel', 'Hotel', 'Rooms only: checks room payments, gives room numbers and checks guests in'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, but never sees what people tell pastors']];
 const roleOf = (role: Role, language = lang()) => t(ROLES.find(([r]) => r === role)?.[1] ?? '', {}, language);
 const digits = (v: string) => v.replace(/\D/g, '');
 const flip = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
@@ -37,7 +38,7 @@ export function People({ staff }: { staff: StaffState }) {
   };
   const remove = async (p: Draft) => { if (await change('DELETE', `/team/${p.id}`, {}, { label: `${t('Remove')}: ${p.name}`, done: t('{name} removed', { name: p.name }) })) setPerson(null); };
   const add = () => setPerson({ id: '', name: '', phone: '', roles: ['usher'], shifts: [], active: true });
-  const without = staff.team.filter((m) => m.active && !m.shifts.length).length;
+  const without = staff.team.filter((m) => m.active && !m.shifts.length && !hotelOnly(m.roles)).length;
   return (
     <>
       <PageHead title={t('Team')} about={t('Who serves, and when')}><Button onClick={add}><Icon name="addPerson" />{t('Give someone access')}</Button></PageHead>

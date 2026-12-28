@@ -34,7 +34,7 @@ Keep these files out of the repository. Try each button on a real phone before t
 
 ## Guides
 
-There is one for each role in [docs](docs/README.md): guests, volunteers, desk and cashier, pastors and admins. [docs/how-it-works.md](docs/how-it-works.md) explains live updates, offline use and security.
+There is one for each role in [docs](docs/README.md): guests, volunteers, desk and cashier, hotel, pastors and admins. [docs/how-it-works.md](docs/how-it-works.md) explains live updates, offline use and security.
 
 ## Checks
 
