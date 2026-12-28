@@ -14,6 +14,7 @@ import { phoneOrNone } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
 import { cancelOrder, createOrder, duringEvent, placeOf, submitProof } from './orders.ts';
+import { askToPay, lookForPayments } from './provider.ts';
 import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
 import { PAGE_HEADERS } from './headers.ts';
@@ -234,6 +235,23 @@ export async function buildApp(pool: pg.Pool, options: Options) {
     await pool.query(`update orders set stage = 'delivered', delivered_at = coalesce(delivered_at, now()), updated_at = now()
       where id = $1 and guest_id = $2 and kind = 'food' and status = 'paid' and stage in ('accepted', 'onway')`, [id.parse(request.params.id), guest]);
     return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/orders/:id/ask', async (request) => {
+    const body = z.object({ id, phone: z.string().max(25) }).parse(request.body);
+    const phone = cleanPhone(body.phone);
+    if (!phone?.startsWith('+2507')) throw new Fail(400, 'phone', 'Use a Rwandan MoMo number.');
+    await askToPay(pool, await guestId(pool, request), { id: body.id, orderId: id.parse(request.params.id), phone });
+    return { ok: true };
+  });
+
+  app.get<{ Params: { id: string } }>('/api/orders/:id/ask', async (request) => {
+    const [guest, order] = [await guestId(pool, request), id.parse(request.params.id)];
+    const mine = () => readOrders(pool, 'o.id = $1 and o.guest_id = $2', [order, guest]);
+    if (!(await mine()).length) throw new Fail(404, 'missing', 'That order was not found.');
+    await lookForPayments(pool, order);
+    const [found] = await mine();
+    return { status: found?.status, asked: found?.asked };
   });
 
   app.post('/api/proofs', async (request) => {

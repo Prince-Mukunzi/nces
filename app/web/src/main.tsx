@@ -5,7 +5,7 @@ import { Care, Food, Home, Pass, Recover, SignedOut, SiteMap } from './guest.tsx
 import { Stay } from './stay.tsx';
 import { t } from './i18n.ts';
 import { OrderPage } from './pay.tsx';
-import { setHere, start, useStore } from './store.ts';
+import { setHere, start, store, useStore } from './store.ts';
 import { Offline, Skeleton } from './ui.tsx';
 
 const HelpPage = lazy(() => import('./help.tsx').then((m) => ({ default: m.HelpPage })));
@@ -37,7 +37,7 @@ function Screens() {
 
 function App() {
   useStore();
-  return <>{import.meta.env.VITE_TEST_SITE && <p class="test-site"><b>{t('Test site')}</b> {t('Nothing here is real. Don’t send money.')}</p>}<Screens /></>;
+  return <>{import.meta.env.VITE_TEST_SITE && <p class="test-site"><b>{t('Test site')}</b> {store.guest?.event.payInApp ? t('Only for trying things out. The payment is real money.') : t('Nothing here is real. Don’t send money.')}</p>}<Screens /></>;
 }
 
 function arrive() {

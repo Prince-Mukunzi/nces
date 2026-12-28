@@ -12,6 +12,8 @@
 
 An SMS from a guest alone proves nothing: text can be edited. Only the church phone counts.
 
+**Paid in the app.** When a guest approves the MoMo request the app sends, the payment is approved by itself. That money is in the church's Paypack account, not on the church phone.
+
 **Rooms paid to the hotel.** If the order says **Paid to the hotel**, the money is not on the church phone. Ask reception if it came, with the amount and the transaction ID, then tap **Approve**.
 
 **Approved by mistake?** Open the order, tap the payment, then **This was approved by mistake**, then **Yes, undo it**. This stops working once the food is taken or the guest has checked in.
@@ -45,6 +47,8 @@ An SMS from a guest alone proves nothing: text can be edited. Only the church ph
 4. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kohereza.
 
 SMS y'umushyitsi yonyine nta cyo yemeza: inyandiko ihindurwa. Hemerwa ibiri kuri telefoni y'itorero.
+
+**Ayishyuwe muri porogaramu.** Iyo umushyitsi yemeje ubusabe bwa MoMo porogaramu yohereje, ubwishyu buhita bwemezwa. Ayo mafaranga aba ari kuri konti ya Paypack y'itorero, ntaba ari kuri telefoni y'itorero.
 
 **Wemeje wibeshye?** Fungura komande, kanda ku bwishyu, hanyuma **Byemejwe ku bw'ikosa**, hanyuma **Yego, bisubize uko byari**. Ntibishoboka iyo amafunguro yamaze gufatwa cyangwa umuntu yinjiye.
 

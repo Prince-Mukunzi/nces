@@ -12,6 +12,9 @@
 3. Follow the steps. Your place or food is held for a short time while you pay. The screen shows how many minutes are left.
 
 **Pay**
+
+If the app asks for your MoMo number, type it, tap **Pay**, and approve the request MoMo sends to your phone. The order changes to paid by itself. Otherwise:
+
 1. Tap **Pay**. The amount is already filled in. If nothing opens on an iPhone, tap **Nothing opened? Copy the code**, then paste it in the Phone app and call.
 2. Check the name before you type your PIN. It must match the name the app shows.
 3. Copy the SMS MoMo sends you, paste it in the app and tap **Send**. No SMS? Open **Other options** and tap **I’ve paid, but have no SMS**.
@@ -41,6 +44,9 @@
 3. Kurikiza intambwe. Umwanya wawe ubikwa igihe gito ngo wishyure. Ekara ikwereka iminota isigaye.
 
 **Kwishyura**
+
+Niba porogaramu igusabye nimero ya MoMo, yandike, ukande **Ishyura**, hanyuma wemeze ubusabe MoMo ikoherereje kuri telefoni. Komande ihinduka iyishyuwe ubwayo. Bitabaye ibyo:
+
 1. Kanda **Ishyura**. Amafaranga aba yamaze kwandikwamo. Niba nta cyafungutse kuri iPhone, kanda **Nta cyafungutse? Kopora kode**, uyishyire aho bahamagarira, uhamagare.
 2. Reba izina mbere yo kwandika PIN. Rigomba kuba ari ryo porogaramu ikwereka.
 3. Kopora SMS MoMo ikoherereje, uyishyire muri porogaramu ukande **Ohereza**. Nta SMS ufite? Fungura **Ubundi buryo** ukande **Nishyuye, ariko nta SMS mfite**.
