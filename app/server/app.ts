@@ -14,7 +14,7 @@ import { phoneOrNone } from './guests.ts';
 import { limit } from './limit.ts';
 import { answer, liveData, REVISION, same, seen, type Revision } from './live.ts';
 import { cancelOrder, createOrder, duringEvent, placeOf, submitProof } from './orders.ts';
-import { askToPay, lookForPayments } from './provider.ts';
+import { askToPay, checkKeys, lookForPayments } from './provider.ts';
 import { readCare, readEvent, readOrders } from './read.ts';
 import { staffRoutes } from './staff.ts';
 import { PAGE_HEADERS } from './headers.ts';
@@ -61,7 +61,11 @@ export async function buildApp(pool: pg.Pool, options: Options) {
   });
 
   app.setErrorHandler((error, request, reply) => {
-    if (error instanceof Fail) return reply.status(error.status).send({ code: error.code, message: error.message });
+    if (error instanceof Fail) {
+      const reason = error.cause instanceof Error ? error.cause.message : undefined;
+      if (reason) request.log.warn(reason);
+      return reply.status(error.status).send({ code: error.code, message: error.message, reason });
+    }
     if (error instanceof z.ZodError) return reply.status(400).send({ code: 'invalid', message: 'Something is missing or not filled in correctly.' });
     const code = codeOf(error);
     if (code === '23505') {
@@ -255,7 +259,7 @@ export async function buildApp(pool: pg.Pool, options: Options) {
   });
 
   // Paypack's message only says where to look: Paypack itself is asked before anything is approved, so a forged one does nothing.
-  app.get('/api/paypack', async () => ({ ok: true }));
+  app.get('/api/paypack', async () => ({ ok: true, keys: await checkKeys(pool) }));
   app.post('/api/paypack', async (request) => {
     const told = z.object({ data: z.object({ ref: z.string().min(1).max(100) }) }).safeParse(request.body);
     if (told.success) await lookForPayments(pool, { ref: told.data.data.ref });

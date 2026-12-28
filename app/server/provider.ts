@@ -21,8 +21,8 @@ export const takesPayments = () => !!keys();
 /** Paypack answered and said no, so nothing was sent to the phone. */
 class Refused extends Error {
   status: number;
-  constructor(what: string, status: number) {
-    super(`Paypack refused ${what}: ${status}`);
+  constructor(what: string, status: number, reason: string) {
+    super(`Paypack refused ${what}: ${status} ${reason}`.trim());
     this.status = status;
   }
 }
@@ -35,7 +35,10 @@ let token: { value: string; until: number } | undefined;
 
 async function request(path: string, init: RequestInit): Promise<unknown> {
   const reply = await fetch(`${PAYPACK}/${path}`, { ...init, headers: { accept: 'application/json', 'content-type': 'application/json', ...init.headers }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!reply.ok) throw new Refused(path.split('?')[0] ?? path, reply.status);
+  if (!reply.ok) {
+    const said = z.object({ message: z.string() }).safeParse(await reply.json().catch(() => null));
+    throw new Refused(path.split('?')[0] ?? path, reply.status, said.success ? said.data.message.slice(0, 200) : '');
+  }
   return reply.json();
 }
 
@@ -45,6 +48,19 @@ async function signIn() {
     token = { value: access, until: Date.now() + TOKEN_MS };
   }
   return token.value;
+}
+
+/** Whether Paypack accepts the keys. Moves no money and never shows them. */
+export async function checkKeys(pool: pg.Pool): Promise<string> {
+  if (!takesPayments()) return 'missing';
+  await limit(pool, 'check-keys', 'everyone', 30, 10);
+  token = undefined;
+  try {
+    await signIn();
+    return 'accepted';
+  } catch (error) {
+    return error instanceof Refused ? error.message : 'no answer';
+  }
 }
 
 async function paypack(path: string, init: RequestInit = {}) {
@@ -97,7 +113,7 @@ export async function askToPay(pool: pg.Pool, guestId: string, asked: { id: stri
     // After a lost answer the prompt may still be on the phone, so only a clear refusal ends the request.
     if (!(error instanceof Refused)) return;
     await pool.query(`update pay_requests set status = 'failed' where id = $1 and status = 'waiting'`, [asked.id]);
-    throw new Fail(502, `provider_${error.status}`, 'MoMo did not answer. Try again in a moment.');
+    throw Object.assign(new Fail(502, `provider_${error.status}`, 'MoMo did not answer. Try again in a moment.'), { cause: error });
   }
 }
 

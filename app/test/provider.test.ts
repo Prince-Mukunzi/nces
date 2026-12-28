@@ -15,7 +15,7 @@ beforeEach(async () => {
   vi.stubEnv('CLIENT_SECRET', 'test-secret');
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
     const url = new URL(input);
-    if (url.pathname.endsWith('/authorize')) return json({ access: 'token', refresh: 'again' });
+    if (url.pathname.endsWith('/authorize')) return JSON.parse(String(init.body)).client_id === 'test-id' ? json({ access: 'token', refresh: 'again' }) : json({ message: 'agent not found' }, 404);
     expect(init.headers).toMatchObject({ authorization: 'Bearer token' });
     if (url.pathname.endsWith('/cashin')) {
       const sent = JSON.parse(String(init.body)) as Sent;
@@ -116,7 +116,7 @@ test('a clear refusal ends the request, a lost answer does not', async () => {
   const token = await guest();
   const order = await tent(token);
   cashin = () => json({ message: 'no' }, 400);
-  expect(await ask(token, order)).toMatchObject({ status: 502, body: { code: 'provider_400' } });
+  expect(await ask(token, order)).toMatchObject({ status: 502, body: { code: 'provider_400', reason: 'Paypack refused transactions/cashin: 400 no' } });
   expect((await state(token)).orders[0]?.asked?.status).toBe('failed');
   cashin = () => { throw new TypeError('lost'); };
   expect((await ask(token, order)).status).toBe(200);
@@ -133,6 +133,16 @@ test('room money for the hotel is never taken through the church account', async
   await pool.query(`update event set room_pay_code = '005701', show_room = true`);
   expect((await call(token, 'POST', '/orders', { id, kind: 'room', stays: [{ roomType: type?.name, slots: [0, 2] }], total: type?.price })).body).toEqual({ ok: true });
   expect((await ask(token, id)).body['code']).toBe('no_provider');
+  expect(prompts).toEqual([]);
+});
+
+test('the key check says what Paypack thinks of the keys and never shows them', async () => {
+  const keys = async () => (await call('', 'GET', '/paypack')).body['keys'];
+  expect(await keys()).toBe('accepted');
+  vi.stubEnv('CLIENT_ID', 'wrong-id');
+  expect(await keys()).toBe('Paypack refused auth/agents/authorize: 404 agent not found');
+  vi.stubEnv('CLIENT_ID', '');
+  expect(await keys()).toBe('missing');
   expect(prompts).toEqual([]);
 });
 
