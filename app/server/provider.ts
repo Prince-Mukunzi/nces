@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Fail } from './auth.ts';
 import { one, rows, tx } from './db.ts';
 import { limit } from './limit.ts';
+import type { Withdrawals } from '../shared/types.ts';
 import { payByRequest } from './orders.ts';
 
 const PAYPACK = 'https://payments.paypack.rw/api';
@@ -79,13 +80,17 @@ async function paypack(path: string, init: RequestInit = {}) {
   }
 }
 
+async function eventOf(ref: string, kind: 'CASHIN' | 'CASHOUT') {
+  const { transactions } = events.parse(await paypack(`events/transactions?${new URLSearchParams({ ref, kind, limit: '20', offset: '0' })}`));
+  return transactions?.find((e) => e.event_kind === 'transaction:processed' && e.data.ref === ref)?.data;
+}
+
 type Asked = { id: string; orderId: string; ref: string; amount: number; old: boolean };
 
 async function outcome({ ref, amount, old }: Asked): Promise<'waiting' | 'paid' | 'failed'> {
   // Without a ref the prompt was never confirmed as sent, so there is nothing to ask about.
   if (!ref) return old ? 'failed' : 'waiting';
-  const { transactions } = events.parse(await paypack(`events/transactions?${new URLSearchParams({ ref, kind: 'CASHIN', limit: '20', offset: '0' })}`));
-  const done = transactions?.find((e) => e.event_kind === 'transaction:processed' && e.data.ref === ref)?.data;
+  const done = await eventOf(ref, 'CASHIN');
   if (done?.status === 'failed') return 'failed';
   return done?.status?.startsWith('success') && done.amount === amount ? 'paid' : 'waiting';
 }
@@ -138,3 +143,43 @@ export async function lookForPayments(pool: pg.Pool, { orderId = null, ref = nul
 }
 
 export const UNSEEN = `looked_at < now() - interval '10 seconds' and created_at > now() - interval '1 hour'`;
+
+/** Sends money out of the Paypack account. It is asked for once: after a lost answer it stays unsure, and is never sent again by itself. */
+export async function withdraw(pool: pg.Pool, staffId: string, asked: { id: string; phone: string; amount: number }) {
+  if (!takesPayments()) throw new Fail(409, 'no_provider', 'Withdrawing is not ready yet.');
+  await signIn().catch((cause: unknown) => { throw Object.assign(new Fail(502, 'provider', 'Paypack did not answer, so nothing was sent. Try again in a moment.'), { cause }); });
+  const isNew = await tx(pool, async (db) => {
+    await db.query('lock table withdrawals in share row exclusive mode');
+    if (await one(db, 'select 1 from withdrawals where id = $1', [asked.id])) return false;
+    if (await one(db, `select 1 from withdrawals where status = 'waiting' and created_at > now() - interval '2 minutes'`)) throw new Fail(409, 'busy', 'Another withdrawal is still going through. Wait a moment.');
+    await db.query('insert into withdrawals (id, staff_id, phone, amount) values ($1, $2, $3, $4)', [asked.id, staffId, asked.phone, asked.amount]);
+    await db.query(`insert into audit (staff_id, action, detail) values ($1, 'money_withdrawn', $2)`, [staffId, { amount: asked.amount }]);
+    return true;
+  });
+  if (!isNew) return;
+  try {
+    const { ref } = sent.parse(await paypack('transactions/cashout', { method: 'POST', body: JSON.stringify({ amount: asked.amount, number: asked.phone.replace(/^\+250/, '0') }) }));
+    await pool.query('update withdrawals set ref = $2 where id = $1', [asked.id, ref]);
+  } catch (error) {
+    // Only a clear no means nothing left the account. A server error or silence may have come after the money did.
+    if (!(error instanceof Refused) || error.status >= 500) return;
+    await pool.query(`update withdrawals set status = 'failed', reason = $2 where id = $1`, [asked.id, error.message]);
+    throw Object.assign(new Fail(502, 'refused', 'Paypack refused, so nothing was sent. The reason is in the list.'), { cause: error });
+  }
+}
+
+export async function readWithdrawals(pool: pg.Pool): Promise<Withdrawals> {
+  const open = await rows<{ id: string; ref: string }>(pool, `select id, ref from withdrawals where status = 'waiting' and ref <> '' order by created_at desc limit 5`);
+  const [balance] = await Promise.all([
+    paypack('merchants/me').then((me) => z.object({ balance: z.number() }).parse(me).balance, () => null),
+    ...open.map(async ({ id, ref }) => {
+      const done = await eventOf(ref, 'CASHOUT').catch(() => undefined);
+      const status = done?.status === 'failed' ? 'failed' : done?.status?.startsWith('success') ? 'sent' : null;
+      if (status) await pool.query(`update withdrawals set status = $2 where id = $1 and status = 'waiting'`, [id, status]);
+    }),
+  ]);
+  const list = await rows<Withdrawals['list'][number]>(pool, `select w.id, w.phone, w.amount, w.reason, s.name as by, w.created_at as "createdAt",
+      case when w.status = 'waiting' and w.created_at < now() - interval '2 minutes' then 'unsure' else w.status end as status
+    from withdrawals w join staff s on s.id = w.staff_id order by w.created_at desc limit 100`);
+  return { balance, list };
+}

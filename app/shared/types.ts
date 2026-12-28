@@ -145,6 +145,9 @@ export type TeamMember = { id: string; name: string; phone: string; roles: Role[
 export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
 export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string };
 
+/** `unsure`: Paypack never said how it ended, so an admin has to look there. */
+export type Withdrawals = { balance: number | null; list: { id: string; phone: string; amount: number; status: 'waiting' | 'sent' | 'failed' | 'unsure'; reason: string; by: string; createdAt: string }[] };
+
 export type StaffState = {
   me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean; hasPassword: boolean };
   crew: CrewMember[];

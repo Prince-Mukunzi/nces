@@ -2,13 +2,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { toGiveBack } from '../../shared/money.ts';
 import { readAmount } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
-import type { StaffOrder, StaffPayment, StaffRefund, StaffState } from '../../shared/types.ts';
+import type { StaffOrder, StaffPayment, StaffRefund, StaffState, Withdrawals } from '../../shared/types.ts';
 import { act, change, helperToken, say } from './desk.ts';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { Tag } from './list.tsx';
 import { Claim, dialOf, paysHotel, payTo } from './pay.tsx';
-import { problem, queued, store, uuid } from './store.ts';
+import { problem, queued, send, store, uuid } from './store.ts';
 import { Button, Field, Phone, rwf, Sheet, when } from './ui.tsx';
 
 const REASONS = ['We can’t find this payment', 'The amount is too low', 'This is for a different order'];
@@ -176,6 +176,72 @@ export function PasteSheet({ onClose }: { onClose: () => void }) {
         <label class="field"><span>{t('“You have received” SMS, as many as you like')}</span><textarea rows={7} value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
         <Button type="submit" disabled={!text.trim()}>{t('Approve matching orders')}</Button>
       </form>
+    </Sheet>
+  );
+}
+
+const ENDS: Record<Withdrawals['list'][number]['status'], () => preact.JSX.Element> = {
+  waiting: () => <Tag tone="warm">{t('On its way')}</Tag>, sent: () => <Tag tone="good">{t('Sent')}</Tag>, failed: () => <Tag tone="off">{t('Not sent')}</Tag>, unsure: () => <Tag tone="bad">{t('Look in Paypack')}</Tag>,
+};
+
+/** Admins only. Never queued for later: it sends real money, so it goes now or not at all. */
+export function WithdrawSheet({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
+  const [money, setMoney] = useState<Withdrawals | null>(null);
+  const [phone, setPhone] = useState('');
+  const [amount, setAmount] = useState('');
+  const [password, setPassword] = useState('');
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [id, setId] = useState(uuid);
+  const [wrong, setWrong] = useState('');
+  const load = async () => {
+    const reply = await send('GET', '/staff/withdrawals', store.staffToken);
+    if (reply.ok) setMoney(reply.data as Withdrawals);
+  };
+  const waiting = !money || money.list.some((w) => w.status === 'waiting');
+  useEffect(() => {
+    void load();
+    const timer = waiting && setInterval(() => void load(), 4000);
+    return () => { if (timer) clearInterval(timer); };
+  }, [waiting]);
+  const save = async (e: Event) => {
+    e.preventDefault();
+    setWrong('');
+    if (!sure) return setSure(true);
+    setBusy(true);
+    const reply = await send('POST', '/staff/withdrawals', store.staffToken, { id, phone, amount: Number(amount), password });
+    await load();
+    setBusy(false);
+    // After no answer the same id is kept, so trying again can never send it twice.
+    if (!reply.ok) {
+      if (reply.code === 'refused') setId(uuid());
+      return setWrong(t(reply.message));
+    }
+    setId(uuid());
+    setSure(false);
+    setAmount('');
+    setPassword('');
+  };
+  return (
+    <Sheet firm title={t('Withdraw')} onClose={onClose}>
+      {money && money.balance !== null && <p>{t('{amount} in Paypack', { amount: rwf(money.balance) })}</p>}
+      {!staff.me.hasPassword ? <p class="card yellow">{t('Set a password first. Tap your initials at the top.')}</p> : (
+        <form class="form" onSubmit={save}>
+          {sure ? <>
+            <p class="card yellow"><b>{t('Send {amount} to {phone}?', { amount: rwf(Number(amount)), phone })}</b><br />{t('This is real money and can’t be taken back. Check the number.')}</p>
+            <Field label={t('Your password for this app')} name="password" type="password" autoComplete="current-password" maxLength={100} hint={t('Not your MoMo PIN.')} value={password} onValue={setPassword} />
+            {wrong && <p class="card yellow" role="alert">{wrong}</p>}
+            <Button type="submit" disabled={busy || !password}>{t('Send {amount}', { amount: rwf(Number(amount)) })}</Button>
+            <Button kind="text" disabled={busy} onClick={() => { setWrong(''); setSure(false); }}>{t('Back')}</Button>
+          </> : <>
+            <Field label={t('Send to this MoMo number')} name="tel" type="tel" inputMode="tel" autoComplete="off" maxLength={25} value={phone} onValue={setPhone} />
+            <Field label={t('Amount')} name="amount" inputMode="numeric" autoComplete="off" maxLength={8} hint={t('At least 100 RWF. Paypack may take a fee.')} value={amount} onValue={(v) => setAmount(digits(v))} />
+            <Button type="submit" disabled={!phone.trim() || Number(amount) < 100}>{t('Next')}</Button>
+          </>}
+        </form>
+      )}
+      {money && money.list.length > 0 && <section class="stack"><h3>{t('Withdrawals')}</h3>
+        {money.list.map((w) => <div class="card row between wrap" key={w.id}><span class="grow"><b>{rwf(w.amount)}</b> {w.phone}<br /><small>{when(w.createdAt)}, {w.by}</small>{w.reason && <><br /><small>{w.reason}</small></>}</span>{ENDS[w.status]()}</div>)}</section>}
     </Sheet>
   );
 }

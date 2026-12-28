@@ -10,6 +10,7 @@ import { limit } from './limit.ts';
 import { answer, remember, REVISION, same, seen, type Live, type Revision } from './live.ts';
 import { addGuest, phoneOrNone } from './guests.ts';
 import { cancelOrder, confirmPayment, deleteOrder, expireHolds, giveBack, matchReceipt, moveStay, recordPayment, rejectPayment, undoPayment } from './orders.ts';
+import { readWithdrawals, withdraw } from './provider.ts';
 import { CARE_COLUMNS, readCareStats, readEvent, readOrders } from './read.ts';
 import { CLEARABLE, clearData, readActivity } from './records.ts';
 import { report, REPORTS } from './report.ts';
@@ -62,6 +63,14 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   const log = (db: Db, who: Staff, action: string, detail: object = {}) =>
     db.query('insert into audit (staff_id, action, detail) values ($1, $2, $3)', [who.id, action, detail]);
 
+  // 403, because a 401 signs the phone out.
+  async function checkPassword(who: Staff, password: string) {
+    await limit(pool, 'password', who.id, 8, 10);
+    const saved = await one<{ password_hash: string | null }>(pool, 'select password_hash from staff where id = $1', [who.id]);
+    if (!saved?.password_hash) throw new Fail(409, 'no_password', 'Set a password first. Tap your initials at the top.');
+    if (!pinMatches(password, saved.password_hash)) throw new Fail(403, 'password', 'Your current password is not right.');
+  }
+
   async function keepAnAdmin(db: Db) {
     await db.query(`select id from staff where 'admin' = any(roles) for update`);
     const left = await one(db, `select 1 from staff where 'admin' = any(roles) and active and not gone and token_hash is not null`);
@@ -109,7 +118,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.put('/api/staff/password', async (request) => {
     const me = await staff(request);
-    const { password } = z.object({ password: z.string().max(100) }).parse(request.body);
+    const { password, current } = z.object({ password: z.string().max(100), current: z.string().max(100).default('') }).parse(request.body);
+    if (me.hasPassword) await checkPassword(me, current);
     if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
     await pool.query('update staff set password_hash = $2 where id = $1', [me.id, hashPin(password)]);
     await log(pool, me, 'password_set');
@@ -459,6 +469,21 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       const gone = await one<{ order_id: string; amount: number }>(db, 'delete from refunds where id = $1 returning order_id, amount', [id.parse(request.params.id)]);
       if (gone) await log(db, me, 'money_return_removed', { order: gone.order_id, amount: gone.amount });
     });
+    return { ok: true };
+  });
+
+  app.get('/api/staff/withdrawals', async (request) => {
+    await staff(request, 'admin');
+    return readWithdrawals(pool);
+  });
+
+  app.post('/api/staff/withdrawals', async (request) => {
+    const me = await staff(request, 'admin');
+    const body = z.object({ id, phone: z.string().max(25), amount: money.min(100), password: z.string().max(100) }).parse(request.body);
+    const phone = cleanPhone(body.phone);
+    if (!phone?.startsWith('+2507')) throw new Fail(400, 'phone', 'Use a Rwandan MoMo number.');
+    await checkPassword(me, body.password);
+    await withdraw(pool, me.id, { id: body.id, phone, amount: body.amount });
     return { ok: true };
   });
 

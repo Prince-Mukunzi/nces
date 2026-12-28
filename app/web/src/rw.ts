@@ -402,4 +402,10 @@ export const rw: Record<string, string> = {
   "Add details (optional)": "Ongeraho ibisobanuro (si ngombwa)",
   "Book or order something to get your pass.": "Fata umwanya cyangwa utumize kugira ngo ubone pasi yawe.",
   "We haven’t started yet. A pastor will call you to agree on a time and place.": "Ntituratangira. Pasiteri azaguhamagara mwumvikane igihe n’ahantu.",
+  "Another withdrawal is still going through. Wait a moment.": "Hari andi mafaranga akiri koherezwa. Tegereza gato.",
+  "Paypack did not answer, so nothing was sent. Try again in a moment.": "Paypack ntiyasubije, nta kintu cyoherejwe. Ongera ugerageze mu kanya.",
+  "Paypack refused, so nothing was sent. The reason is in the list.": "Paypack yabyanze, nta kintu cyoherejwe. Impamvu iri ku rutonde.",
+  "Set a password first. Tap your initials at the top.": "Banza ushyireho ijambo ry’ibanga. Kanda inyuguti z’izina ryawe hejuru.",
+  "Withdrawing is not ready yet.": "Kubikuza ntibirategurwa.",
+  "Your current password is not right.": "Ijambo ry’ibanga usanganywe si ryo.",
 };
