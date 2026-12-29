@@ -34,6 +34,8 @@ export type EventInfo = {
   mapVersion: number;
   rooms: number;
   showFood: boolean;
+  /** Off: guests only read the menu and pay the hotel. */
+  sellFood: boolean;
   showTent: boolean;
   showRoom: boolean;
   showCare: boolean;

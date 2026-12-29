@@ -148,6 +148,30 @@ test('the last admin cannot be removed, and invites die after use or five wrong 
   expect((await call('y'.repeat(30), 'POST', '/staff/join', { invite: key, pin: invite['pin'] })).status).toBe(410);
 });
 
+test('food is only a menu until an admin turns selling on', async () => {
+  const [admin, token] = [await member('admin'), await guest()];
+  await pool.query('update event set sell_food = false');
+  const body = await foodOrder(token, 'Breakfast', 1);
+  expect((await call(token, 'POST', '/orders', body)).body['code']).toBe('closed');
+  const { mapVersion: _m, rooms: _r, sellFood: _s, ...event } = (await state(token)).event;
+  await call(admin.token, 'PUT', '/staff/event', event);
+  expect((await state(token)).event.sellFood).toBe(false);
+  expect((await call(admin.token, 'PUT', '/staff/event', { ...event, sellFood: true })).status).toBe(200);
+  await call(admin.token, 'PUT', '/staff/event', event);
+  expect((await call(token, 'POST', '/orders', body)).status).toBe(200);
+});
+
+test('a tent for both days blocks each day, and needs both to be free', async () => {
+  const [a, b, c] = [await guest(), await guest(), await guest()];
+  expect((await call(a, 'POST', '/orders', await tentOrder(a, [0, 4], 20000))).status).toBe(200);
+  expect((await order(a))?.stays[0]).toMatchObject({ slots: [0, 4], price: 20000 });
+  for (const slots of [[0, 2], [3, 4]]) expect((await call(b, 'POST', '/orders', await tentOrder(b, slots, slots[1] === 2 ? 10000 : 5000))).body['code']).toBe('taken');
+  expect((await call(b, 'POST', '/orders', await tentOrder(b, [2, 3], 5000, 1))).status).toBe(200);
+  expect((await call(c, 'POST', '/orders', await tentOrder(c, [0, 4], 20000, 1))).body['code']).toBe('taken');
+  expect((await call(c, 'POST', '/orders', await tentOrder(c, [0, 4], 10000, 2))).body['code']).toBe('price_changed');
+  expect((await call(c, 'POST', '/orders', await tentOrder(c, [0, 3], 15000, 2))).body['code']).toBe('too_late');
+});
+
 test('each part of a paid order is given out once, at its own station', async () => {
   const [a, b, money] = [await member('usher'), await member('usher'), await member('money')];
   const token = await guest();

@@ -50,7 +50,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   const pages = pagesFor(staff);
   // Payments live inside Orders, so their old links land there.
   const asked = section === 'payments' ? 'orders' : section;
-  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? 'deliver' : staff.me.roles.includes('care') ? 'care' : hotelOnly(staff.me.roles) ? 'orders' : 'guests';
+  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? pages.some((page) => page.key === 'deliver') ? 'deliver' : 'guests' : staff.me.roles.includes('care') ? 'care' : hotelOnly(staff.me.roles) ? 'orders' : 'guests';
   const current = pages.find((page) => page.key === asked)?.key ?? first;
   const note = toast();
   const wanted = booking();
