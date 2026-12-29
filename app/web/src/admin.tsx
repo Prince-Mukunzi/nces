@@ -11,7 +11,7 @@ import { lang, t } from './i18n.ts';
 import { StayRow } from './guests.tsx';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, teamStatus, WithdrawSheet } from './money.tsx';
+import { backOf, moneyNote, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, teamStatus, WithdrawSheet } from './money.tsx';
 import { received, usesHotel } from './today.tsx';
 import { People } from './people.tsx';
 import { bookedIn } from './places.tsx';
@@ -83,6 +83,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
               { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest },
               { label: t('Where or when'), spot: 'sub', cell: (o) => (o.kind === 'food' ? o.place : staysLabel(staff.event, o, lang())), sort: (o) => o.place },
               { label: t('Amount'), num: true, cell: (o) => <b>{amountOf(o)}</b>, sort: (o) => o.total },
+              { label: t('Checked by'), spot: 'sub', cell: (o) => moneyNote(o, staff), sort: (o) => moneyNote(o, staff) },
               { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
             ]} /></>}
       {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={close} />}

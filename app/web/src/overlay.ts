@@ -49,7 +49,7 @@ const RULES: [RegExp, Rule][] = [
   }],
   [/^payments\/([^/]+)\/confirm$/, (s, id, { amount }) => approve(s, id, amount)],
   [/^payments\/([^/]+)\/reject$/, (s, id, { reason }) => payment(s, id, { status: 'rejected', reason }, (o) => (o.status === 'checking' ? { status: 'unpaid', rejected: reason } : {}))],
-  [/^payments\/([^/]+)\/undo$/, (s, id) => payment(s, id, { status: 'checking', amount: null, checkedBy: '', checkedAt: null }, (o, p) => (p.status === 'confirmed' ? { confirmed: o.confirmed - (p.amount ?? 0), status: 'checking' } : {}))],
+  [/^payments\/([^/]+)\/undo$/, (s, id) => payment(s, id, { status: 'checking', amount: null }, (o, p) => (p.status === 'confirmed' ? { confirmed: o.confirmed - (p.amount ?? 0), status: 'checking' } : {}))],
   [/^stays\/([^/]+)$/, (s, id, { stage }) => ({
     orders: edit(s.orders, id, { stage }),
     guests: s.guests.map((g) => (g.stays.some((stay) => stay.orderId === id) ? { ...g, stays: g.stays.map((stay) => (stay.orderId === id ? { ...stay, stage } : stay)) } : g)),

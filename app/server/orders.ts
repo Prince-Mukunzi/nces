@@ -304,7 +304,7 @@ export async function payByRequest(db: Db, request: { id: string; orderId: strin
   await settle(db, { ...order, status: order.status === 'expired' ? 'checking' : order.status });
 }
 
-export async function undoPayment(db: Db, paymentId: string) {
+export async function undoPayment(db: Db, paymentId: string, staffId: string) {
   const payment = await one<{ order_id: string; method: string; status: string }>(db, 'select order_id, method, status from payments where id = $1', [paymentId]);
   const order = payment && await lockOrder(db, payment.order_id);
   if (!order) throw new Fail(404, 'missing', 'That payment was not found.');
@@ -314,13 +314,13 @@ export async function undoPayment(db: Db, paymentId: string) {
     if (await one(db, 'select 1 from refunds where order_id = $1', [order.id])) throw new Fail(409, 'late', 'Money was already given back for this order.');
     if (await one(db, `select 1 from orders where id = $1 and stage <> 'new'`, [order.id])) throw new Fail(409, 'late', 'This order is already being used, so its payment stays.');
     if (payment.method === 'cash') {
-      await db.query(`update payments set status = 'rejected', reason = 'Recorded by mistake' where id = $1`, [paymentId]);
-    } else await db.query(`update payments set status = 'checking', amount = null, checked_by = null, checked_at = null where id = $1`, [paymentId]);
+      await db.query(`update payments set status = 'rejected', reason = 'Recorded by mistake', checked_by = $2, checked_at = now() where id = $1`, [paymentId, staffId]);
+    } else await db.query(`update payments set status = 'checking', amount = null, checked_by = $2, checked_at = now() where id = $1`, [paymentId, staffId]);
     await db.query('update orders set paid_at = null where id = $1', [order.id]);
     return settle(db, { ...order, status: 'checking' });
   }
   if (payment.method === 'cash') throw new Fail(409, 'closed', 'Record the cash again instead.');
-  await db.query(`update payments set status = 'checking', reason = '', checked_by = null, checked_at = null where id = $1`, [paymentId]);
+  await db.query(`update payments set status = 'checking', reason = '', checked_by = $2, checked_at = now() where id = $1`, [paymentId, staffId]);
   if (order.status === 'paid') return;
   await setStatus(db, order.id, holds(order.status) || await reopened(db, order) ? 'checking' : 'stuck');
 }

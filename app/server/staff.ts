@@ -424,7 +424,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const me = await staff(request, 'money', 'hotel', 'admin');
     await tx(pool, async (db) => {
       await onlyRoomMoney(db, me, id.parse(request.params.id));
-      await undoPayment(db, id.parse(request.params.id));
+      await undoPayment(db, id.parse(request.params.id), me.id);
       await log(db, me, 'payment_undone', { payment: request.params.id });
     });
     return { ok: true };

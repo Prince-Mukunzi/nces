@@ -314,17 +314,19 @@ test('a volunteer helping someone does not see their phone number', async () => 
 });
 
 test('an approval can be undone, then rejected', async () => {
-  const money = await member('money');
+  const [money, admin] = [await member('money'), await member('admin')];
   const token = await guest();
   const [body, claim] = [await tentOrder(token), uuid()];
   await call(token, 'POST', '/orders', body);
   await call(token, 'POST', '/proofs', { id: claim, orderId: body.id });
   await call(money.token, 'POST', `/staff/payments/${claim}/confirm`, { amount: 10000 });
   expect((await staffState(money.token)).payments[0]).toMatchObject({ status: 'confirmed', amount: 10000, checkedBy: 'Staff money' });
-  expect((await call(money.token, 'POST', `/staff/payments/${claim}/undo`)).status).toBe(200);
+  expect((await call(admin.token, 'POST', `/staff/payments/${claim}/undo`)).status).toBe(200);
+  expect((await staffState(money.token)).payments[0]).toMatchObject({ status: 'checking', amount: null, checkedBy: 'Staff admin' });
   expect((await order(token))?.status).toBe('checking');
   await call(money.token, 'POST', `/staff/payments/${claim}/reject`, { reason: 'This is for a different order' });
   expect((await order(token))?.status).toBe('unpaid');
+  expect((await staffState(money.token)).payments[0]).toMatchObject({ status: 'rejected', checkedBy: 'Staff money' });
 });
 
 test('an approval stays once the guest has checked in', async () => {

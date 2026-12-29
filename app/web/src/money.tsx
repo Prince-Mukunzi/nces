@@ -40,6 +40,13 @@ function Proof({ id }: { id: string }) {
 }
 
 const paymentTag = (p: StaffPayment) => (p.status === 'confirmed' ? <Tag tone="good">{t('Approved')}</Tag> : p.status === 'rejected' ? <Tag tone="off">{t('Rejected')}</Tag> : <Tag tone="warm">{t('To check')}</Tag>);
+/** Who decided. Only money Paypack reported by itself is approved with nobody's name. */
+const decidedBy = (p: StaffPayment) => (p.status === 'confirmed' ? p.checkedBy ? t('Approved by {name}', { name: p.checkedBy }) : t('Approved by the system')
+  : !p.checkedBy ? '' : p.status === 'rejected' ? t('Rejected by {name}', { name: p.checkedBy }) : t('Put back by {name}', { name: p.checkedBy }));
+export const moneyNote = (order: StaffOrder, staff: StaffState) => {
+  const last = staff.payments.find((p) => p.orderId === order.id);
+  return last ? decidedBy(last) : order.asked?.status === 'failed' && !order.confirmed ? t('Not approved on MoMo (system)') : '';
+};
 const methodOf = (p: StaffPayment) => (p.method === 'cash' ? t('Cash') : 'MoMo');
 
 export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: StaffState }) {
@@ -53,7 +60,7 @@ export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: 
       {payment.hasImage && <Proof id={payment.id} />}
       <div class="stack grow">
         <div class="row between wrap"><span class="amount">{rwf(due || payment.total)}</span><a href={`#/team/orders/${payment.orderId}`}><b>{orderRef(payment.number)}</b></a></div>
-        <p><b>{payment.guest}</b><br />{whatFor(staff, payment)}<br /><small>{when(payment.createdAt)}</small></p>
+        <p><b>{payment.guest}</b><br />{whatFor(staff, payment)}<br /><small>{when(payment.createdAt)}{payment.checkedBy && `. ${decidedBy(payment)}`}</small></p>
         <Phone number={payment.phone} />
         {payment.txid ? <p>{t('Transaction ID')}<br /><b class="dial">{payment.txid}</b></p>
           : !hotel && <p>{t('Look for the money on the church phone.')}</p>}
@@ -76,7 +83,7 @@ export function PaymentSheet({ payment, staff, onClose }: { payment: StaffPaymen
   const undo = async () => { if (await change('POST', `/payments/${payment.id}/undo`, {}, { label: `${orderRef(payment.number)}: ${t('Undo')}`, done: t('Moved back to the ones to check.') })) onClose(); };
   return (
     <Sheet title={rwf(payment.amount ?? payment.total)} onClose={onClose}>
-      <div class="row">{paymentTag(payment)}{payment.checkedAt && <small>{when(payment.checkedAt)}{payment.checkedBy && `, ${payment.checkedBy}`}</small>}</div>
+      <div class="row">{paymentTag(payment)}{payment.checkedAt && <small><b>{decidedBy(payment)}</b><br />{when(payment.checkedAt)}</small>}</div>
       {payment.reason && <p class="card">{t(payment.reason)}</p>}
       <dl class="facts"><dt>{t('Order')}</dt><dd><a href={`#/team/orders/${payment.orderId}`}><b>{orderRef(payment.number)}</b></a>, {whatFor(staff, payment)}</dd><dt>{t('Guest')}</dt><dd>{payment.guest}</dd><dt>{t('Paid by')}</dt><dd>{methodOf(payment)}</dd>
         {payment.txid && <><dt>{t('Transaction ID')}</dt><dd class="dial">{payment.txid}</dd></>}<dt>{t('Sent')}</dt><dd>{when(payment.createdAt)}</dd></dl>
@@ -220,7 +227,8 @@ export function OrderMoney({ order, staff }: { order: StaffOrder; staff: StaffSt
   return (
     <section class="stack">
       {payments.length > 0 && <h3>{t('Payments')}</h3>}
-      {payments.map((p) => <a class="room" key={p.id} href={`#/team/payments/${p.id}`}><Icon name={p.method === 'cash' ? 'cash' : 'payments'} /><span class="grow"><b>{rwf(p.amount ?? p.total)}</b><br /><small>{p.txid ?? methodOf(p)}</small></span>{paymentTag(p)}</a>)}
+      {payments.map((p) => <a class="room" key={p.id} href={`#/team/payments/${p.id}`}><Icon name={p.method === 'cash' ? 'cash' : 'payments'} /><span class="grow"><b>{rwf(p.amount ?? p.total)}</b><br /><small>{p.txid ?? methodOf(p)}{decidedBy(p) && <><br />{decidedBy(p)}</>}</small></span>{paymentTag(p)}</a>)}
+      {!payments.length && moneyNote(order, staff) && <p class="card">{moneyNote(order, staff)}</p>}
       {partPaid(order) && <p class="card yellow"><b>{t('Paid {paid} of {total}', { paid: rwf(order.confirmed), total: rwf(order.total) })}</b></p>}
       {staff.refunds.filter((f) => f.orderId === order.id).map((f) => <Returned key={f.id} refund={f} order={order} admin={admin} />)}
       {order.confirmed > 0 && (admin ? <Refund order={order} staff={staff} /> : <small>{t('Only an admin can refund this.')}</small>)}

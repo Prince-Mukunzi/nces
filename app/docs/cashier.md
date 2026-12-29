@@ -11,6 +11,8 @@
 
 A guest saying they paid proves nothing. Only the church phone counts.
 
+Every payment says who decided. **Approved by the system** means Paypack confirmed the money. Otherwise you see the name of the person who approved it, rejected it or put it back.
+
 **Paid in the app.** When a guest approves the MoMo request the app sends, the payment is approved by itself. That money is in the church's Paypack account, not on the church phone.
 
 **Rooms are paid to DOVE Hotel.** In **Payments**, tap **DOVE Hotel** to see them; **Church** has tents and food. Room money is never on the church phone. Ask reception if it came, with the name and the amount, then tap **Approve** or **Record a payment**.
@@ -45,6 +47,8 @@ A guest saying they paid proves nothing. Only the church phone counts.
 3. Niba ataraje, kanda **Anga** uhitemo impamvu. Uwishyuye arayibona, akongera kugerageza.
 
 Kuba umushyitsi avuze ko yishyuye nta cyo byemeza. Hemerwa ibiri kuri telefoni y'itorero.
+
+Buri bwishyu bwerekana uwabyemeje. **Byemejwe na sisitemu** bivuga ko Paypack yemeje amafaranga. Naho ubundi ubona izina ry'umuntu wabyemeje, wabyanze cyangwa wabisubije inyuma.
 
 **Ibyumba byishyurwa DOVE Hotel.** Muri **Ubwishyu**, kanda **DOVE Hotel** ubirebe; **Itorero** ririho amahema n'ibiryo. Amafaranga y'ibyumba ntajya kuri telefoni y'itorero. Baza resepusiyo niba yageze, uvuge izina n'umubare, ukande **Emeza** cyangwa **Andika ubwishyu**.
 

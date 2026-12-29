@@ -77,7 +77,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     return [
       totals('Church money', false), totals('DOVE Hotel rooms', true),
       { title: 'Payments', columns: ['Order', 'Paid to', 'Sent', 'Guest', 'Phone', 'Method', 'Transaction ID', 'Due', 'Received', 'Status', 'Reason', 'Checked by', 'Screenshot'],
-        rows: list.map((p) => [orderRef(p.number), side(p.kind), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? '', yes(p.image)]) },
+        rows: list.map((p) => [orderRef(p.number), side(p.kind), at(p.created_at), p.guest, p.phone, p.method === 'cash' ? 'Cash' : 'MoMo', p.txid ?? '', p.total, p.amount ?? '', PAYMENT[p.status] ?? p.status, p.reason, p.by ?? (p.status === 'confirmed' ? 'System' : ''), yes(p.image)]) },
       { title: 'Money given back', columns: ['Order', 'Paid to', 'When', 'Guest', 'Method', 'Amount (RWF)', 'By'],
         rows: back.map((f) => [orderRef(f.number), side(f.kind), at(f.created_at), f.guest, f.method === 'cash' ? 'Cash' : 'MoMo', f.amount, f.by ?? '']) },
     ];
