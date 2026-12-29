@@ -11,8 +11,8 @@ const tents = async (token: string, count: number, slots = [0, 2], from = 0) => 
   return { id: uuid(), kind: 'tent', total: count * (slots[1] === 2 && slots[0] === 0 ? 10000 : 5000), stays: list.map((u) => ({ unitId: u.id, slots })) };
 };
 const food = async (token: string) => {
-  const [dish, place] = [(await state(token)).dishes.find((d) => d.name === 'Fish'), (await units(token))[6]];
-  return { id: uuid(), kind: 'food', placeId: place?.id, total: 10000, lines: [{ dishId: dish?.id, qty: 1 }] };
+  const dish = (await state(token)).dishes.find((d) => d.name === 'Breakfast');
+  return { id: uuid(), kind: 'food', total: 10000, lines: [{ dishId: dish?.id, qty: 2 }] };
 };
 const ask = async (token: string, pastorId: string | null = null) => {
   const body = { id: uuid(), topic: 'family', wanted: null, note: 'secret note', placeId: (await units(token))[0]?.id, pastorId };
@@ -132,12 +132,12 @@ test('the activity log says who did what, and never who saw a pastor', async () 
   const body = await food(token);
   await call(token, 'POST', '/orders', body);
   await call(admin.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
-  await call(usher.token, 'POST', `/staff/orders/${body.id}/stage`, { stage: 'accepted' });
+  await call(usher.token, 'POST', `/staff/orders/${body.id}/give`, { section: 'breakfast', given: true });
   const { id } = await ask(token);
   await call(pastor.token, 'POST', `/staff/care/${id}`, { status: 'assigned' });
   await call(admin.token, 'POST', `/staff/care/${id}/assign`, { staffId: pastor.id });
   const list = await activity(admin.token);
-  expect(list[1]).toMatchObject({ who: 'Staff usher', action: 'stage_accepted', about: 'ORD-0001, Grace Uwase' });
+  expect(list[1]).toMatchObject({ who: 'Staff usher', action: 'food_given', about: 'ORD-0001, Grace Uwase' });
   expect(list[2]).toMatchObject({ who: 'Staff admin', action: 'payment_recorded', about: 'ORD-0001, Grace Uwase, 10,000 RWF' });
   expect(list[0]).toMatchObject({ action: 'care_assigned', about: 'Staff care' });
   expect(list.filter((a) => a.who === 'Staff care').map((a) => a.action)).toEqual(['joined']);
@@ -147,12 +147,12 @@ test('the activity log says who did what, and never who saw a pastor', async () 
 test('deleting an order or a person gives back what they held', async () => {
   const admin = await member('admin');
   const token = await guest('Test Person');
-  await pool.query(`update dishes set stock = 5 where name = 'Fish'`);
+  await pool.query(`update dishes set stock = 5 where name = 'Breakfast'`);
   const [meal, stay] = [await food(token), await tents(token, 2)];
   await call(token, 'POST', '/orders', meal);
   await call(token, 'POST', '/orders', stay);
   await call(admin.token, 'DELETE', `/staff/orders/${meal.id}`);
-  expect((await state(token)).dishes.find((d) => d.name === 'Fish')?.stock).toBe(5);
+  expect((await state(token)).dishes.find((d) => d.name === 'Breakfast')?.stock).toBe(5);
   await ask(token);
   const person = (await staffState(admin.token)).guests[0];
   expect((await call(admin.token, 'DELETE', `/staff/guests/${person?.id}`, {})).body['code']).toBe('in_use');
@@ -165,7 +165,7 @@ test('deleting an order or a person gives back what they held', async () => {
 test('clearing test data keeps the team, places and menu, and closes when the event starts', async () => {
   const [admin, usher] = [await member('admin'), await member('usher')];
   const token = await guest();
-  await pool.query(`update dishes set stock = 5 where name = 'Fish'`);
+  await pool.query(`update dishes set stock = 5 where name = 'Breakfast'`);
   await call(token, 'POST', '/orders', await food(token));
   await call(token, 'POST', '/orders', await tents(token, 2));
   await ask(token);
@@ -174,7 +174,7 @@ test('clearing test data keeps the team, places and menu, and closes when the ev
   expect((await call(admin.token, 'POST', '/staff/clear', { what: ['guests', 'activity'] })).status).toBe(200);
   const after = await staffState(admin.token);
   expect([after.guests.length, after.orders.length, after.careWaiting, after.team.length]).toEqual([0, 0, 0, 2]);
-  expect(after.dishes.find((d) => d.name === 'Fish')?.stock).toBe(5);
+  expect(after.dishes.find((d) => d.name === 'Breakfast')?.stock).toBe(5);
   expect((await activity(admin.token)).map((a) => a.action)).toEqual(['cleared']);
   const next = await guest();
   await call(next, 'POST', '/orders', await tents(next, 1));
@@ -306,22 +306,16 @@ test('a pastor sees who is coming, an admin does not, and older phones can leave
   expect(JSON.stringify(await staffState(admin.token))).not.toMatch(/couple|"party"/);
 });
 
-test('a hotel room that is not in the list can be typed, for food and for a pastor', async () => {
-  const [token, pastor, admin] = [await guest(), await member('care'), await member('admin')];
-  const { placeId: _, ...order } = await food(token);
-  const buy = (extra: object) => call(token, 'POST', '/orders', { ...order, id: uuid(), ...extra });
-  expect((await buy({ placeId: null })).body['code']).toBe('place');
-  expect((await buy({ placeId: null, room: '<b>' })).status).toBe(400);
-  expect((await buy({ placeId: null, room: ' 214 ' })).status).toBe(200);
-  expect((await state(token)).orders[0]?.place).toBe('Room 214');
-  expect((await staffState(admin.token)).orders[0]?.place).toBe('Room 214');
-  expect((await call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId: null, room: '12B' })).status).toBe(200);
-  expect((await staffState(pastor.token)).care[0]?.place).toBe('Room 12B');
-
+test('a hotel room that is not in the list can be typed for a pastor, and food needs no place', async () => {
+  const [token, pastor] = [await guest(), await member('care')];
+  // A phone on the older version still sends where to bring the food.
+  expect((await call(token, 'POST', '/orders', { ...(await food(token)), placeId: null, room: '' })).status).toBe(200);
+  const ask = (room: string) => call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId: null, room });
+  expect((await ask('<b>')).status).toBe(400);
   const id = uuid();
   await pool.query(`insert into units (id, kind, name, label, sleeps, price_full) values ($1, 'room', 'R305', 'Single room', 1, 30000)`, [id]);
-  expect((await buy({ placeId: null, room: 'r305' })).status).toBe(200);
-  expect((await pool.query('select room from orders where place_id = $1', [id])).rows).toEqual([{ room: '' }]);
+  expect((await ask(' 12B ')).status).toBe(200);
+  expect((await staffState(pastor.token)).care[0]?.place).toBe('Room 12B');
 });
 
 test('rooms can be paid to the hotel, and a phone on the older version does not wipe its code', async () => {

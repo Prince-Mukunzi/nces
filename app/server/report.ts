@@ -1,4 +1,5 @@
 import { forHotel, HOTEL } from '../shared/money.ts';
+import { lineLabel, SECTIONS } from '../shared/menu.ts';
 import { clockLabel, dateLabel, orderRef, placesOf, shiftNow, slotsLabel, staysLabel } from '../shared/time.ts';
 import type { OrderKind, Report, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
@@ -47,10 +48,12 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     const add = (key: string, qty: number, amount: number) => { const s = sums.get(key) ?? [0, 0]; sums.set(key, [s[0] + qty, s[1] + amount]); };
     for (const o of paid) {
       const day = dateLabel(new Date(o.paidAt ?? o.createdAt).getTime());
-      if (o.kind === 'food') for (const l of o.lines) add(`Item\u0000${l.name}`, l.qty, l.qty * l.price);
+      if (o.kind === 'food') for (const l of o.lines) {
+        add(`Item\u0000${l.name}${l.choice && `, ${l.choice}`}`, l.qty, l.qty * l.price);
+        add(`Location\u0000${SECTIONS.find((s) => s.key === l.section)?.collect ?? ''}`, l.qty, l.qty * l.price);
+      }
       else add(`Item\u0000${kindOf(o.kind)}`, o.stays.length, o.total);
-      if (o.kind === 'food') add(`Location\u0000${o.place}`, 1, o.total);
-      else for (const s of o.stays) add(`Location\u0000${s.unit}`, 1, s.price);
+      if (o.kind !== 'food') for (const s of o.stays) add(`Location\u0000${s.unit}`, 1, s.price);
       add(`Day\u0000${day}`, 1, o.total);
     }
     return [{ title: 'Sales', columns: ['Group', 'Name', 'Quantity', 'Amount (RWF)'], rows: [['All', 'Total', paid.length, paid.reduce((n, o) => n + o.total, 0)],
@@ -81,18 +84,17 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
   }
 
   if (name === 'deliveries') {
-    const done = await rows<{ number: number; volunteer: string | null; place: string | null; paid_at: Date; accepted_at: Date | null; delivered_at: Date | null; stage: string }>(db, `
-      select o.number, s.name as volunteer, coalesce(u.name, 'Room ' || nullif(o.room, '')) as place, o.paid_at, o.accepted_at, o.delivered_at, o.stage
-      from orders o left join staff s on s.id = o.usher_id left join units u on u.id = o.place_id where o.kind = 'food' and o.status = 'paid' order by o.paid_at`);
-    const people = [...new Set(done.map((d) => d.volunteer ?? 'Nobody yet'))].sort();
+    const paid = await readOrders(db, `o.kind = 'food' and o.status = 'paid'`);
+    const items = new Map<string, [number, number]>();
+    for (const l of paid.flatMap((o) => o.lines)) {
+      const key = `${SECTIONS.find((s) => s.key === l.section)?.title ?? ''}\u0000${l.name}${l.choice && `, ${l.choice}`}`;
+      const [sold, given] = items.get(key) ?? [0, 0];
+      items.set(key, [sold + l.qty, given + (l.given ? l.qty : 0)]);
+    }
     return [
-      { title: 'Deliveries by volunteer', columns: ['Volunteer', 'Orders', 'Delivered', 'Average minutes'], rows: people.map((person) => {
-        const mine = done.filter((d) => (d.volunteer ?? 'Nobody yet') === person);
-        const times = mine.flatMap((d) => (d.delivered_at ? [minutes(d.paid_at, d.delivered_at)] : []));
-        return [person, mine.length, times.length, times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : ''];
-      }) },
-      { title: 'Deliveries', columns: ['Order', 'Location', 'Volunteer', 'Shift', 'Paid', 'Accepted', 'Delivered'],
-        rows: done.map((d) => [orderRef(d.number), d.place ?? '', d.volunteer ?? '', shiftNow(event, d.paid_at.getTime()) ?? '', at(d.paid_at), at(d.accepted_at), at(d.delivered_at)]) },
+      { title: 'Food paid and given out', columns: ['Section', 'Item', 'Paid', 'Given out', 'Still to give'], rows: [...items].sort(([a], [b]) => a.localeCompare(b)).map(([key, [sold, given]]) => [...key.split('\u0000'), sold, given, sold - given]) },
+      { title: 'Food orders', columns: ['Order', 'Guest', 'Phone', 'Items', 'Paid', 'Given out', 'By'],
+        rows: paid.map((o) => [orderRef(o.number), o.guest, o.phone, o.lines.map((l) => lineLabel(l)).join(', '), at(o.paidAt), o.lines.every((l) => l.given) ? 'Yes' : o.lines.some((l) => l.given) ? 'Partly' : 'No', o.usher]) },
     ];
   }
 

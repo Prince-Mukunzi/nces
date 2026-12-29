@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
 import { forHotel, HOTEL } from '../../shared/money.ts';
+import { hoursOf, lineLabel, partsOf } from '../../shared/menu.ts';
 import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { EventInfo, Order, OrderKind } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { HelpCall, noNumber, statusOf, stepOf, titleOf } from './guest.tsx';
+import { HelpCall, noNumber, statusOf, titleOf } from './guest.tsx';
 import { clearProblem, enqueue, now, problem, queued, refresh, send, store, useClock, useStore, uuid } from './store.ts';
 import { Button, buzz, Field, go, Head, isApple, Rays, rwf } from './ui.tsx';
 
@@ -46,15 +47,14 @@ function Status({ order }: { order: Order }) {
   const good = order.status === 'paid';
   useEffect(() => { if (good) buzz(); }, [good]);
   useAnswer(order);
-  const title = good ? order.kind === 'food' ? t(order.stage === 'onway' ? 'On its way' : order.stage === 'delivered' ? 'Enjoy your meal' : order.stage === 'accepted' ? 'Being prepared' : 'Your order is in') : t(order.stays.length > 1 ? '{place} are yours' : '{place} is yours', { place: titleOf(order) })
+  const title = good ? order.kind === 'food' ? t(order.stage === 'delivered' ? 'Enjoy your meal' : 'Your order is paid') : t(order.stays.length > 1 ? '{place} are yours' : '{place} is yours', { place: titleOf(order) })
     : order.status === 'checking' ? t('Checking your payment') : order.status === 'stuck' ? t('Your money is safe') : statusOf(order);
-  const about = good ? order.kind !== 'food' ? t(noNumber(order) ? 'Show your pass when you arrive. Your room number will show here once the hotel gives it.' : 'Show your pass when you arrive.') : order.stage === 'delivered' ? '' : order.usher ? t('{name} is bringing it to {place}.', { name: order.usher, place: order.place }) : t('We’ll bring it to {place}.', { place: order.place })
+  const about = good ? order.kind !== 'food' ? t(noNumber(order) ? 'Show your pass when you arrive. Your room number will show here once the hotel gives it.' : 'Show your pass when you arrive.') : order.stage === 'delivered' ? '' : t('Show this screen where you collect.')
     : order.status === 'checking' ? t('The desk is looking at it. You can close the app.')
     : order.status === 'stuck' ? t('Someone else took this one before your payment came. Come to the information desk for another place or your money back.')
     : order.status === 'cancelled' && order.confirmed ? t('We will give you back {amount}.', { amount: rwf(order.confirmed) })
     : order.status === 'cancelled' && order.refunded ? t('We gave you back {amount}.', { amount: rwf(order.refunded) })
     : order.status === 'expired' ? t('We couldn’t hold it any longer. Already paid? Tell us below.') : '';
-  const received = () => { buzz(); enqueue({ key: `received:${order.id}`, method: 'POST', path: `/orders/${order.id}/received`, token: store.profile.token, body: null }); };
   return (
     <main class="full blue">
       <Rays tone={good ? 'yellow' : order.status === 'stuck' ? 'orange' : 'white'}>
@@ -63,16 +63,27 @@ function Status({ order }: { order: Order }) {
       <h1>{title}</h1>
       {about && <p>{about}</p>}
       <div class="card out wide">
-        <h2>{titleOf(order)}</h2>
-        <p class="muted">{orderRef(order.number)}</p>
-        <p class="muted">{guest && order.kind !== 'food' ? staysLabel(guest.event, order, lang()) : order.place}</p>
+        {order.kind === 'food' ? <>
+          <p class="muted">{t('Order number')}</p>
+          <p class="code">{orderRef(order.number)}</p>
+          {partsOf(order.lines).map(({ section, lines }) => {
+            const hours = hoursOf(section);
+            return <div class="collect" key={section.key}>
+              {lines.map((l) => <b key={l.dishId + l.choice}>{lineLabel(l, t)}</b>)}
+              <span class="row"><Icon name="map" size={20} />{t(section.collect)}{hours && `, ${hours}`}</span>
+              {good && lines.every((l) => l.given) && <span class="tag good">{t('Collected')}</span>}
+            </div>;
+          })}
+        </> : <>
+          <h2>{titleOf(order)}</h2>
+          <p class="muted">{orderRef(order.number)}</p>
+          <p class="muted">{guest && staysLabel(guest.event, order, lang())}</p>
+        </>}
         <p class="row between" style="margin-top:8px"><span>{t(good ? 'Paid' : 'Total')}</span><b>{rwf(order.total)}</b></p>
-        {good && order.kind === 'food' && <div class="steps" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(order) >= n ? 'on' : ''} />)}</div>}
         {guest?.me && <p class="row between" style="margin-top:8px"><span>{t('Your code')}</span><span class="code">{guest.me.code}</span></p>}
       </div>
       {order.status === 'expired' && <><Claim order={order} label={t('I already paid')} kind="light" /><Failed order={order} /></>}
       {(order.status === 'expired' || order.status === 'cancelled') && <a class="btn main wide" href={REBOOK[order.kind] ?? '#/'}>{t('Choose again')}</a>}
-      {good && order.kind === 'food' && (order.stage === 'accepted' || order.stage === 'onway') && <Button class="wide" onClick={received}>{t('I received it')}</Button>}
       {good && order.kind !== 'food' && <a class="btn main wide" href="#/pass">{t('Show my pass')}</a>}
       <HelpCall />
       <a class="btn text" href="#/">{t('Back to home')}</a>

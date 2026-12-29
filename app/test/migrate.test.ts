@@ -53,3 +53,27 @@ test('the hotel list keeps rooms already added, bookings and counts an admin set
   expect((await pool.query('select name, rooms from room_types order by sort')).rows).toEqual([{ name: 'Single room', rooms: 14 }, { name: 'Twin room', rooms: 25 }, { name: 'Double room', rooms: 0 }, { name: 'Triple room', rooms: 7 }]);
   expect((await pool.query('select live, room_type from stays where order_id = $1', [order])).rows).toEqual([{ live: true, room_type: 'Twin room' }]);
 });
+
+test('the first menu becomes sections, and orders already made keep their food', async () => {
+  const [who, order] = [uuid(), uuid()];
+  await pool.query(`delete from migrations where name like '017%'`);
+  await pool.query('delete from dishes; alter table dishes drop column section, drop column choices; alter table order_lines drop constraint order_lines_pkey, drop column choice, drop column given_at, add primary key (order_id, dish_id)');
+  const menu: [string, string, number][] = [['Breakfast', '', 5000], ['Chicken', 'Main dish with accompaniments', 10000], ['Beef', 'Main dish with accompaniments', 10000], ['Fish', 'Main dish with accompaniments', 10000],
+    ['Single package', '1 snack and 1 cup of drink', 1000], ['Full set', '3 different snacks and 1 cup of drink', 2000], ['Hot drink', '1 cup', 1500], ['Bottle of water', '', 1000], ['Bottle of juice', '', 1000]];
+  for (const [sort, [name, detail, price]] of menu.entries()) await pool.query('insert into dishes (id, name, detail, price, sort) values ($1, $2, $3, $4, $5)', [uuid(), name, detail, price, sort]);
+  await pool.query(`insert into guests (id, token_hash, name, phone, code) values ($1, 'm', 'Hungry Guest', '+250780000011', 'ACDEH')`, [who]);
+  await pool.query(`insert into orders (id, guest_id, kind, total, status, stage, delivered_at) values ($1, $2, 'food', 20000, 'paid', 'delivered', now())`, [order, who]);
+  await pool.query(`insert into order_lines (order_id, dish_id, name, price, qty) select $1, id, name, price, 1 from dishes where name in ('Fish', 'Chicken')`, [order]);
+  expect(await migrate(pool)).toEqual(['017_menu_sections.sql']);
+  expect((await pool.query('select name, detail, price, section, choices from dishes where not gone order by section, sort')).rows).toEqual([
+    { name: 'Breakfast', detail: '', price: 5000, section: 'breakfast', choices: [] },
+    { name: 'Hot drink', detail: '1 cup', price: 1500, section: 'hot', choices: [] },
+    { name: 'Main dish', detail: 'Fish, beef or chicken + accompaniments', price: 10000, section: 'lunch', choices: ['Fish', 'Beef', 'Chicken'] },
+    { name: 'Single package', detail: '1 snack + 1 cup of drink', price: 1000, section: 'snacks', choices: [] },
+    { name: 'Full set', detail: '3 different snacks + 1 cup of drink', price: 2000, section: 'snacks', choices: [] },
+    { name: 'Bottle of water', detail: '', price: 1000, section: 'snacks', choices: [] },
+    { name: 'Bottle of juice', detail: '', price: 1000, section: 'snacks', choices: [] },
+  ]);
+  expect((await pool.query('select l.name, d.section, l.given_at is not null as given from order_lines l join dishes d on d.id = l.dish_id where l.order_id = $1 order by l.name', [order])).rows)
+    .toEqual([{ name: 'Chicken', section: 'lunch', given: true }, { name: 'Fish', section: 'lunch', given: true }]);
+});

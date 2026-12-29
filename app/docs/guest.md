@@ -22,7 +22,7 @@ If the app asks for your MoMo number, type it, tap **Pay**, and approve the requ
 
 **Too late?** If the time ran out before you paid, tap **Choose again**. If you already sent the money, tap **I already paid** on the same page. Your place comes back if it is still free. If it is not, the desk helps you.
 
-**Receive food.** Stay near the place you chose. When it arrives, tap **I received it**.
+**Collect food.** You pay before you eat. Show the paid order on your phone: snacks and drinks at the Main hall or the Big tent (all day), lunch (13:00–15:00), breakfast (07:00–10:00) and hot drinks in the restaurant. Outside those hours that part of the menu is closed.
 
 **Talk to a pastor.** Tap **Talk to a pastor**, say who is coming (just you, a couple or a family), then **Ask for a pastor**. To choose a pastor, a time or a subject, open **Add details (optional)**. It is free. Only pastors can read what you write.
 
@@ -54,7 +54,7 @@ Niba porogaramu igusabye nimero ya MoMo, yandike, ukande **Ishyura**, hanyuma we
 
 **Igihe cyarangiye?** Kanda **Ongera uhitemo**. Niba waramaze kohereza amafaranga, kanda **Namaze kwishyura** kuri urwo rupapuro.
 
-**Kwakira amafunguro.** Guma hafi y'aho wahisemo. Nibikugeraho, kanda **Nabibonye**.
+**Gufata amafunguro.** Wishyura mbere yo kurya. Erekana komande yishyuwe kuri telefoni: udufunguro n'ibyo kunywa ku Cyumba kinini cyangwa ku Ihema rinini (umunsi wose), ifunguro rya saa sita (13:00–15:00), irya mu gitondo (07:00–10:00) n'ibyo kunywa bishyushye muri resitora. Hanze y'ayo masaha icyo gice kiba gifunze.
 
 **Ganira na pasiteri.** Kanda **Ganira na pasiteri**, uvuge uzaza (wowe gusa, umugabo n’umugore cyangwa umuryango), hanyuma **Saba pasiteri**. Guhitamo pasiteri, isaha cyangwa icyo muvugaho, fungura **Ongeraho ibisobanuro (si ngombwa)**. Ni ubuntu. Abapasiteri ni bo bonyine basoma ibyo wanditse.
 

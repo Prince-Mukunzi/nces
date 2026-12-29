@@ -39,7 +39,9 @@ export type EventInfo = {
   showCare: boolean;
 };
 
-export type Dish = { id: string; name: string; detail: string; price: number; stock: number | null; open: boolean; sort: number };
+export type Section = 'snacks' | 'lunch' | 'breakfast' | 'hot';
+/** With `choices`, such as fish or beef, the guest picks one for each portion. */
+export type Dish = { id: string; name: string; detail: string; price: number; stock: number | null; open: boolean; sort: number; section: Section; choices: string[] };
 export type Unit = {
   id: string;
   kind: UnitKind;
@@ -53,7 +55,7 @@ export type Unit = {
   busy: Slots[];
 };
 export type RoomType = { name: string; sleeps: number; price: number; rooms: number | null; busy: Slots[] };
-export type Line = { dishId: string; name: string; price: number; qty: number };
+export type Line = { dishId: string; name: string; price: number; qty: number; choice: string; section: Section; given: boolean };
 
 /** A room without a number yet has no `unitId`, and its type as `unit`. */
 export type Stay = { id: number; unitId: string | null; unit: string; /** The room type that was booked. Empty for a tent. */ type?: string; slots: Slots; price: number; held: boolean };
@@ -68,7 +70,6 @@ export type Order = {
   stage: Stage;
   place: string;
   direction: string;
-  hasPhoto: boolean;
   paidAt: string | null;
   expiresAt: string | null;
   createdAt: string;

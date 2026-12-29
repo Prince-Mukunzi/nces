@@ -2,16 +2,14 @@
 
 ## English
 
-**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you. You have two buttons: **Deliver food** and **Guests**. Open **Deliver food** and tap **Turn on sound**.
+**Start.** Open booking.nces.church/admin and type your phone number and the password an admin gave you. You have two buttons: **Give out food** and **Guests**.
 
-**Deliver food**
-1. A new order rings. The oldest is at the top. It is marked **Late** after 15 minutes.
-2. Tap **I'll take it**. Collect the food from the hotel kitchen.
-3. Tap **I have the food, going now**. The big code (T07) is where to go. Tap it for the map.
-4. Can't find them? Tap the phone number to call.
-5. Hand it over, tap **Delivered**, then **Yes, delivered**. A photo is optional.
+**Give out food**
+1. Pick your station, such as **Snacks & drinks** or **Lunch**.
+2. Ask for the order number on the guest's phone. Type it in the search box, or their name.
+3. Give the food and tap **Give it out**.
 
-Took one by mistake? Tap **I can't take it** before you collect the food.
+**Given out** means they already collected it. Not found means they haven't paid yet. Tapped by mistake? Tap **Undo**.
 
 **Check a booking in.** Only tents and rooms are checked in. Open **Guests**. Tap **Scan a pass**, or search their name. Then tap **Check in**, and **Leaving** when they go.
 
@@ -29,16 +27,14 @@ Took one by mistake? Tap **I can't take it** before you collect the food.
 
 ## Kinyarwanda
 
-**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye. Ubona utubuto tubiri: **Gutanga ibiryo** na **Abashyitsi**. Fungura **Gutanga ibiryo**, ukande **Fungura ijwi**.
+**Gutangira.** Fungura booking.nces.church/admin, wandike nimero yawe ya telefoni n'ijambo ry'ibanga umuyobozi yaguhaye. Ubona utubuto tubiri: **Gutanga amafunguro** na **Abashyitsi**.
 
-**Gushyikiriza amafunguro**
-1. Komande nshya iravuga. Imaze igihe kinini iba iri hejuru. Yandikwaho **Byatinze** nyuma y'iminota 15.
-2. Kanda **Ndayijyana**. Fata amafunguro mu gikoni cya hoteli.
-3. Kanda **Mfite amafunguro, ndagiye**. Kode nini (T07) ni yo werekeraho. Yikandeho urebe ikarita.
-4. Ntumubona? Kanda kuri nimero ya telefoni umuhamagare.
-5. Muhe amafunguro, ukande **Byashyikirijwe**, hanyuma **Yego, byashyikirijwe**. Ifoto si ngombwa.
+**Gutanga amafunguro**
+1. Hitamo aho ukorera, nka **Udufunguro n'ibyo kunywa** cyangwa **Ifunguro rya saa sita**.
+2. Saba nimero ya komande iri kuri telefoni y'umushyitsi. Yandike aho bashakira, cyangwa izina rye.
+3. Muhe amafunguro, ukande **Bitange**.
 
-Wayifashe wibeshye? Kanda **Sinshobora kuyijyana** utarafata amafunguro.
+**Byatanzwe** bivuga ko yamaze kubifata. Iyo itabonetse, ntarishyura. Wakanze wibeshye? Kanda **Bisubize**.
 
 **Kwakira uwafashe umwanya.** Amahema n'ibyumba ni byo byonyine bakirirwaho. Fungura **Abashyitsi**. Kanda **Sikana ikarita**, cyangwa ushake izina. Hanyuma kanda **Yinjiye**, n'igihe agiye ukande **Aragiye**.
 
