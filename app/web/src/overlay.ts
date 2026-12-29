@@ -36,7 +36,7 @@ const RULES: [RegExp, Rule][] = [
   [/^orders\/([^/]+)\/cancel$/, (s, id) => ({ orders: edit(s.orders, id, { status: 'cancelled' }) })],
   [/^orders\/([^/]+)\/move$/, (s, id, { unitId, stayId }) => {
     const unit = s.units.find((u) => u.id === unitId);
-    return unit ? { orders: edit(s.orders, id, (o) => { const stays = o.stays.map((stay, i) => ((stayId === undefined ? i === 0 : stay.id === stayId) ? { ...stay, unitId, unit: unit.name, held: true } : stay)); return { stays, place: [...new Set(stays.map((stay) => stay.unit))].join(', ') }; }) } : {};
+    return unit ? { orders: edit(s.orders, id, (o) => { const stays = o.stays.map((stay, i) => ((stayId === undefined ? i === 0 : stay.id === stayId) ? { ...stay, unitId, unit: unit.name, type: unit.kind === 'room' ? unit.label : '', held: true } : stay)); return { stays, place: [...new Set(stays.map((stay) => stay.unit))].join(', ') }; }) } : {};
   }],
   [/^orders\/([^/]+)$/, (s, id) => ({ orders: without(s.orders, id), payments: s.payments.filter((p) => p.orderId !== id) })],
   [/^orders\/([^/]+)\/payment$/, (s, id, { amount }) => ({ orders: edit(s.orders, id, (o) => settled(o, o.confirmed + amount)) })],

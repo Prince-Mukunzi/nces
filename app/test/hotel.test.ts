@@ -57,6 +57,8 @@ test('hotel staff check room payments, give the room and check the guest in', as
   expect((await call(hotel, 'POST', `/staff/orders/${room}/move`, { unitId: one })).status).toBe(200);
   expect((await call(hotel, 'POST', `/staff/stays/${room}`, { stage: 'in' })).status).toBe(200);
   expect((await state(buyer)).orders.find((o) => o.id === room)).toMatchObject({ status: 'paid', stage: 'in', place: 'R101' });
+  // A room number alone does not tell the hotel what was booked.
+  expect((await staffState(hotel)).orders.find((o) => o.id === room)?.stays).toMatchObject([{ unit: 'R101', type: 'Single room' }]);
 });
 
 test('hotel staff cannot touch tents, church money, refunds, prices or people', async () => {

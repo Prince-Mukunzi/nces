@@ -84,7 +84,9 @@ export function staysLabel(event: Times, { kind, stays }: Booking, lang: Lang = 
   const times = stays.map((s) => slotsLabel(event, kind, s.slots, lang));
   return new Set(times).size > 1 ? stays.map((s, i) => `${s.unit}: ${times[i]}`).join('; ') : times[0] ?? '';
 }
-export function placesOf(stays: Stay[], name = (s: Stay) => s.unit): string {
+/** A room with the type that was booked, such as "ROOM 203 (Twin room)". */
+const fullName = (s: Stay) => (s.unitId && s.type ? `${s.unit} (${s.type})` : s.unit);
+export function placesOf(stays: Stay[], name = fullName): string {
   const names = stays.map(name);
   return [...new Set(names)].map((n) => { const many = names.filter((x) => x === n).length; return many > 1 ? `${n} ×${many}` : n; }).join(', ');
 }

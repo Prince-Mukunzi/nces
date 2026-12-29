@@ -328,7 +328,6 @@ export const rwTeam: Record<string, string> = {
   "Add the room numbers first.": "Banza ushyiremo nimero z’ibyumba.",
   "Booking stops when this many are taken.": "Gufata ibyumba birahagarara uyu mubare ugezweho.",
   "Not known yet": "Ntiharamenyekana",
-  "Other types": "Ubundi bwoko",
   "1 room booking needs a room number": "Icyumba 1 cyishyuwe gikeneye nimero",
   "{n} room bookings need a room number": "Ibyumba {n} byishyuwe bikeneye nimero",
   "Guests already book by room type. Add the room numbers when the hotel gives them, then give each booking its room.": "Abantu basanzwe bafata icyumba bahisemo ubwoko. Shyiramo nimero hoteli imaze kuzitanga, hanyuma uhe buri wese icye.",
