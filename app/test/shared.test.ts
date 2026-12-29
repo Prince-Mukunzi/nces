@@ -13,7 +13,8 @@ test('accepts the ways people type Rwandan numbers', () => {
 
 test('tents are daytime only and past times disappear', () => {
   const labels = (clock: string, kind: 'tent' | 'room') => choices(event, kind, at(clock)).map((c) => c.label);
-  expect(labels('20T10:00', 'tent')).toHaveLength(6);
+  expect(labels('20T10:00', 'tent')).toHaveLength(7);
+  expect(labels('30T11:00', 'tent').at(-1)).toBe('2 full days from Wed 30 Dec');
   expect(labels('30T13:30', 'tent')).toEqual(['Wed 30 Dec, afternoon', 'Thu 31 Dec, full day', 'Thu 31 Dec, morning', 'Thu 31 Dec, afternoon']);
   expect(labels('30T21:00', 'tent')).toHaveLength(3);
   expect(labels('20T10:00', 'room')).toEqual(['Night of Wed 30 Dec', 'Night of Thu 31 Dec', '2 nights from Wed 30 Dec']);
@@ -23,7 +24,7 @@ test('tents are daytime only and past times disappear', () => {
 test('prices', () => {
   const tent = { kind: 'tent' as const, priceHalf: 5000, priceFull: 10000 };
   const room = { kind: 'room' as const, priceHalf: null, priceFull: 30000 };
-  expect([stayPrice(tent, [0, 1]), stayPrice(tent, [2, 4]), stayPrice(room, [0, 2]), stayPrice(room, [0, 4])]).toEqual([5000, 10000, 30000, 60000]);
+  expect([stayPrice(tent, [0, 1]), stayPrice(tent, [2, 4]), stayPrice(tent, [0, 4]), stayPrice(room, [0, 2]), stayPrice(room, [0, 4])]).toEqual([5000, 10000, 20000, 30000, 60000]);
   expect(stayPrice(room, [0, 1])).toBeNull();
 });
 

@@ -3,7 +3,8 @@ import type { EventInfo, Slots, Stay, StayKind, UnitKind } from './types.ts';
 const KIGALI = '+02:00';
 const HOUR = 3_600_000;
 
-export type Choice = { slots: Slots; day: number; full: boolean; label: string };
+/** `day` is null for a choice that takes every day. */
+export type Choice = { slots: Slots; day: number | null; full: boolean; label: string };
 
 type Times = Pick<EventInfo, 'firstDay' | 'days' | 'nights' | 'dayStarts' | 'midday' | 'dayEnds'>;
 type Shifts = Pick<EventInfo, 'firstDay' | 'dayStarts' | 'shiftHours' | 'shifts' | 'openEarly'>;
@@ -73,6 +74,10 @@ export function slotsLabel(event: Times, kind: StayKind, slots: Slots, lang: Lan
     if (lang === 'rw') return nights > 1 ? `Amajoro ${nights} guhera ${name}` : `Ijoro ryo ${name}`;
     return nights > 1 ? `${nights} nights from ${name}` : `Night of ${name}`;
   }
+  if (slots[1] - slots[0] > 2) {
+    const [days, from] = [(slots[1] - slots[0]) / 2, dayName(event, day, lang)];
+    return lang === 'rw' ? `Iminsi ${days} yose guhera ${from}` : `${days} full days from ${from}`;
+  }
   const parts = lang === 'rw' ? ['umunsi wose', 'mu gitondo', 'nyuma ya saa sita'] : ['full day', 'morning', 'afternoon'];
   const part = slots[1] - slots[0] === 2 ? parts[0] : slots[0] % 2 === 0 ? parts[1] : parts[2];
   return `${dayName(event, day, lang)}, ${part}`;
@@ -102,12 +107,13 @@ export function choices(event: Times, kind: StayKind, now: number, lang: Lang = 
     if (event.nights > 1) all.push([0, 2 * event.nights]);
   } else {
     for (let d = 0; d < event.days; d++) all.push([2 * d, 2 * d + 2], [2 * d, 2 * d + 1], [2 * d + 1, 2 * d + 2]);
+    if (event.days > 1) all.push([0, 2 * event.days]);
   }
-  const started = (s: Slots) => kind !== 'room' && s[1] - s[0] === 2 && now >= dayAt(event, s[0] / 2, event.midday);
+  const started = (s: Slots) => kind !== 'room' && s[1] - s[0] >= 2 && now >= dayAt(event, s[0] / 2, event.midday);
   const firstNightOver = (s: Slots) => kind === 'room' && now >= dayAt(event, s[0] / 2 + 1, event.dayStarts);
   return all
     .filter((s) => slotsEnd(event, kind, s) > now && !started(s) && !firstNightOver(s))
-    .map((slots) => ({ slots, day: Math.floor(slots[0] / 2), full: slots[1] - slots[0] >= 2, label: slotsLabel(event, kind, slots, lang) }));
+    .map((slots) => ({ slots, day: slots[1] - slots[0] > 2 ? null : Math.floor(slots[0] / 2), full: slots[1] - slots[0] >= 2, label: slotsLabel(event, kind, slots, lang) }));
 }
 
 export const orderRef = (number: number) => `ORD-${String(number).padStart(4, '0')}`;

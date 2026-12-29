@@ -48,7 +48,7 @@ function Tell({ staff, onClose }: { staff: StaffState; onClose: () => void }) {
         <h3>{t('Who should see it?')}</h3>
         <Chips label={t('Who should see it?')} value={one ? 1 : 0} options={[{ value: 0, label: t('Everyone') }, { value: 1, label: t('One place') }]} onPick={(v) => setOne(v === 1)} />
         {one && <><Select label={t('Place')} hint={t('Choose the place')} value={placeId} onPick={setPlace} groups={kinds.map(([kind, title]) => ({ title: t(title), codes: kind !== 'hall' && kind !== 'desk', options: units.filter((u) => u.kind === kind).map((u) => ({ value: u.id, label: codeOnly(kind) ? u.name : name(u) })) }))} />
-          <small>{t('It shows to people who booked that place, ordered food there or scanned its sign.')}</small></>}
+          <small>{t('It shows to people who booked that place or scanned its sign.')}</small></>}
         <h3>{t('How long?')}</h3>
         <Chips label={t('How long?')} value={lasts} options={[{ value: '30' as Lasts, label: t('30 minutes') }, { value: '60' as Lasts, label: t('1 hour') }, { value: '180' as Lasts, label: t('3 hours') }, ...(shift ? [{ value: 'shift' as Lasts, label: t('Until this shift ends') }] : []), { value: 'open' as Lasts, label: t('Until I remove it') }]} onPick={setLasts} />
         <Button type="submit" disabled={!text.trim() || (one && !place)}><Icon name="megaphone" />{t('Send')}</Button>
@@ -104,7 +104,7 @@ function Stats({ staff }: { staff: StaffState }) {
     { label: 'Guests', icon: 'guests', big: String(staff.guests.length), note: t('{n} to check in', { n: stays.filter((o) => o.stage === 'new').length }), to: 'guests' },
     { label: 'Church money', icon: 'payments', big: rwf(received(staff, false)), note: t('{amount} not paid yet', { amount: rwf(owed(false)) }), to: 'orders' },
     ...(usesHotel(staff) ? [{ label: 'DOVE Hotel rooms', icon: 'room' as const, big: rwf(received(staff, true)), note: t('{amount} not paid yet', { amount: rwf(owed(true)) }), to: 'orders/hotel' }] : []),
-    { label: 'Food orders', icon: 'food', big: String(food.length), note: t('{n} to collect', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' },
+    ...(staff.event.sellFood || food.length ? [{ label: 'Food orders', icon: 'food' as const, big: String(food.length), note: t('{n} to collect', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' }] : []),
   ];
   return (
     <div class="stat-grid">{stats.map((s) => {

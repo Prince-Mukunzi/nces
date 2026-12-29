@@ -31,10 +31,12 @@ const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.ch
 const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', hotel: 'Hotel', admin: 'Admin' }[role]);
 const allows = (roles: Role[], staff: StaffState) => roles.some((role) => staff.me.roles.includes(role));
 
+/** Food sold in the app, now or before. */
+export const hasFood = (staff: StaffState) => staff.event.sellFood || staff.orders.some((o) => o.kind === 'food' && o.status === 'paid');
 // An admin has rooms under Places.
-export const pagesFor = (staff: StaffState) => PAGES.filter((page) => allows(page.need, staff) && !(page.key === 'rooms' && allows(['admin'], staff)));
+export const pagesFor = (staff: StaffState) => PAGES.filter((page) => allows(page.need, staff) && !(page.key === 'rooms' && allows(['admin'], staff)) && !(page.key === 'deliver' && !hasFood(staff)));
 // An admin who is also a pastor reaches requests through Home and Manage, so a phone never gets more than five buttons.
-const barFor = (staff: StaffState) => PAGES.filter((page) => allows(page.bar ?? [], staff) && !((page.key === 'care' || page.key === 'rooms') && allows(['admin'], staff)));
+const barFor = (staff: StaffState) => pagesFor(staff).filter((page) => allows(page.bar ?? [], staff) && !((page.key === 'care' || page.key === 'rooms') && allows(['admin'], staff)));
 
 export function Shell({ staff, current, children }: { staff: StaffState; current: string; children: ComponentChildren }) {
   const [account, setAccount] = useState(false);

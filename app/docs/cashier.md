@@ -15,7 +15,7 @@ Every payment says who decided. **Approved by the system** means Paypack confirm
 
 **Paid in the app.** When a guest approves the MoMo request the app sends, the payment is approved by itself. That money is in the church's Paypack account, not on the church phone.
 
-**Rooms are paid to DOVE Hotel.** In **Payments**, tap **DOVE Hotel** to see them; **Church** has tents and food. Room money is never on the church phone. Ask reception if it came, with the name and the amount, then tap **Approve** or **Record a payment**.
+**Rooms are paid to DOVE Hotel.** In **Payments**, tap **DOVE Hotel** to see them; **Church** has tents. Room money is never on the church phone. Ask reception if it came, with the name and the amount, then tap **Approve** or **Record a payment**.
 
 **Approved by mistake?** Open the order, tap the payment, then **This was approved by mistake**, then **Yes, undo it**. This stops working once the food is taken or the guest has checked in.
 

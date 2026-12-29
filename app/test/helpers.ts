@@ -22,6 +22,8 @@ export async function reset() {
   await pool.query('drop schema public cascade; create schema public');
   await migrate(pool);
   await tx(pool, seed);
+  // Selling is off for real guests; the tests cover it for when an admin turns it on.
+  await pool.query('update event set sell_food = true');
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';

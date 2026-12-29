@@ -52,7 +52,6 @@ export const opensAt = (guest: HasEvent) => {
   const at = shiftStart(guest.event, 1);
   return phase(guest) === 'after' ? t('The event has ended.') : t('Opens {day}, {time}', { day: dateLabel(at, lang()), time: clockLabel(at) });
 };
-const NEEDS_EVENT = new Set<Tile>(['food']);
 
 function useGuest(): GuestState | null {
   return useStore().guest;
@@ -115,7 +114,7 @@ function PullPass({ children }: { children: ComponentChildren }) {
 }
 
 type Tile = 'food' | 'tent' | 'room' | 'care';
-const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['food', 'Order food', 'showFood'], ['tent', 'Book a tent', 'showTent'], ['room', 'Get a room', 'showRoom'], ['care', 'Talk to a pastor', 'showCare']];
+const TILES: [Tile, string, 'showFood' | 'showTent' | 'showRoom' | 'showCare'][] = [['tent', 'Book a tent', 'showTent'], ['room', 'Get a room', 'showRoom'], ['food', 'Food menu', 'showFood'], ['care', 'Talk to a pastor', 'showCare']];
 
 export function Home() {
   const guest = useGuest();
@@ -140,7 +139,7 @@ export function Home() {
       {guest?.care.map((c) => <CareCard key={c.id} care={c} />)}
       {tiles.length > 0 && <h2>{heading}</h2>}
       {tiles.length > 0 && <nav class="tiles" aria-label={heading}>
-        {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}<span>{t(label)}{guest && NEEDS_EVENT.has(tile) && phase(guest) !== 'open' && <><br /><small>{opensAt(guest)}</small></>}</span></a>)}
+        {tiles.map(([tile, label]) => <a key={tile} class="tile" href={`#/${tile}`}>{icons[tile]}<span>{tile === 'food' && e?.sellFood ? t('Order food') : t(label)}{guest && tile === 'food' && e?.sellFood && phase(guest) !== 'open' && <><br /><small>{opensAt(guest)}</small></>}</span></a>)}
       </nav>}
       {guest && <a class="card row" href="#/map">{icons.map}<b class="grow">{t('Find your way')}</b><Chevron /></a>}
       {staffToken && <a class="btn light wide" href="#/team">{t('Open the team screens')}</a>}
@@ -296,7 +295,8 @@ export function Food() {
   const guest = useGuest();
   const { cart } = useStore();
   useClock(30_000);
-  const serving = !!guest && phase(guest) === 'open';
+  const selling = !!guest?.event.sellFood;
+  const serving = selling && phase(guest) === 'open';
   const [open, setOpen] = useState(false);
   const dishes = guest?.dishes ?? [];
   const { lines, total, count } = basketOf(dishes, cart);
@@ -307,9 +307,9 @@ export function Food() {
   };
   return (
     <>
-      <Head title={t('Order food')} color="blue"><p>{t('Pay here first, then show your paid order at the restaurant or the snack station (Main hall or Big tent).')}</p></Head>
+      <Head title={t(selling ? 'Order food' : 'Food menu')} color="blue"><p>{!guest ? '' : !selling ? t('Food is not sold in the app. Pay at the restaurant or the snack station (Main hall or Big tent) before you eat.') : t('Pay here first, then show your paid order at the restaurant or the snack station (Main hall or Big tent).')}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
-        {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
+        {selling && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
         <Dishes dishes={dishes} cart={cart} serving={serving} onChange={change} />
         {!guest && <Skeleton />}
         {guest && !dishes.length && <Empty icon="menu" title={t('The menu isn’t ready yet.')} text={t('Look again a little later.')} />}
@@ -440,7 +440,7 @@ export function Pass() {
   return (
     <>
       <Head title={t('My pass')} color="blue">
-        {me || queued(profileJob().key) ? <div class="pass"><Ticket /></div> : <p class="card out">{t('Book or order something to get your pass.')}</p>}
+        {me || queued(profileJob().key) ? <div class="pass"><Ticket /></div> : <p class="card out">{t('Book a place to get your pass.')}</p>}
       </Head>
       <main class="body">
         <SavePass kind="main" />
@@ -451,7 +451,7 @@ export function Pass() {
             <span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}. {guest && o.kind !== 'food' ? `${staysLabel(guest.event, o, lang())}. ` : ''}{statusOf(o)}</small></span><Chevron />
           </a>
         ))}</div></section>)}
-        {guest && !orders.length && <Empty icon="orders" title={t('Nothing booked yet.')} text={t('Tents, rooms and food you order show up here.')} />}
+        {guest && !orders.length && <Empty icon="orders" title={t('Nothing booked yet.')} text={t('The tents and rooms you book show up here.')} />}
         {!guest && <Skeleton />}
       </main>
     </>

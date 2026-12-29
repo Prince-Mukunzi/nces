@@ -6,17 +6,17 @@ Admins can change everything except pastoral requests, whose topics and notes st
 
 1. **Manage, Settings.** Check the dates, times, MoMo code, account name and help phone number. Guests can call that number from the home, payment and recovery screens. Send a small real payment to the code to be sure. Under **DOVE Hotel**, fill in the hotel's MoMo Pay code and account name, and send a small payment there too. Room money goes only there. Without a code, guests are told to pay at the hotel reception.
 2. **Manage, Places.** Under **Rooms**, tap **Change** to check the prices, how many rooms there are of each type, and the total. Guests choose their own room number. A type without a price can't be booked. Anyone who booked before the numbers were in shows under **Paid, waiting for a room number**; give each a room. Write a short direction for every tent, room and hall. Add the site map.
-3. **Menu.** Check prices and the section of each item, which sets where and when it is served. Set a stock number only for food that can run out.
+3. **Menu.** Check prices and the section of each item, which sets where and when it is served. Guests only read it and pay the hotel. To sell food in the app, turn on **Sell food in the app** in **Settings**; volunteers then tick paid orders in **Give out food**.
 4. **Manage, Team.** Tap **Give someone access**, choose the role and the shifts. Everyone works shifts, admins too. Change the message if you like, then send it on WhatsApp. It has the address, their phone number and their password. **Use this wording for everyone** keeps your words for the next person.
 5. Make a second admin now. Then each admin taps their initials, **Set a password**. If you lose your phone, open the app's address with `/admin` at the end and sign in with your phone number and password.
 6. **Settings, Print QR signs** only after the final web address is live. The signs contain it.
-7. Practise once with a real phone: book a tent, order food, pay, approve, give it out. Food and the pastor page only open when the event starts, so set **First day** to today in **Settings** while you practise. Set the real date back afterwards.
+7. Practise once with a real phone: book a tent, pay, approve, check in.
 8. **Clear the practice data.** In **Settings**, open **Clear test data** and choose what to delete, or **Everything**. The team, places and menu stay. It can't be undone, and it closes when the event starts.
 
 | Role | Can do | Cannot see |
 | --- | --- | --- |
-| Volunteer | Give out food, check bookings in, book and order for people | Phone list, payments, pastoral requests |
-| Desk and cashier | All of that except giving out food, plus payments, orders, reports | Pastoral requests |
+| Volunteer | Check bookings in, book for people | Phone list, payments, pastoral requests |
+| Desk and cashier | All of that, plus payments and reports | Pastoral requests |
 | Hotel | Rooms only: check room payments, add and give room numbers, check guests in | Church money, tents, food, other guests, guests' codes, pastoral requests. Cannot refund or change prices |
 | Pastor | Answer pastoral requests | Booking list, payments |
 | Admin | Everything in the app | What a pastoral request is about, and who asked |

@@ -131,6 +131,7 @@ export async function createOrder(db: Db, guestId: string, input: NewOrder, now 
   const event = await readEvent(db);
   const shown = { food: event.showFood, tent: event.showTent, igitaka: event.showTent, room: event.showRoom }[input.kind];
   if (!shown) throw new Fail(409, 'closed', 'This is closed at the moment.');
+  if (input.kind === 'food' && !event.sellFood) throw new Fail(409, 'closed', 'Food is not sold in the app. Pay at the restaurant or the snack station.');
   if (input.kind === 'food') duringEvent(event, now);
 
   const insert = (total: number) => {

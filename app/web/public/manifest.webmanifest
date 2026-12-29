@@ -1,7 +1,7 @@
 {
   "name": "48 hours of prayer",
   "short_name": "Ntora Prayer",
-  "description": "Book a tent or room, order food, or ask for a pastor.",
+  "description": "Book a tent or room, see the food menu, or ask for a pastor.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

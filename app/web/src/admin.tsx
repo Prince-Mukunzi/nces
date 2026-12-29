@@ -68,7 +68,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
       <div class="stat-grid sides">{(limited ? [true] : usesHotel(staff) ? [false, true] : [false]).map((side) => {
         const n = checking.filter((p) => ofHotel(p.orderId) === side).length;
         return <button type="button" class={`stat ${side === hotel ? 'on' : ''}`} key={String(side)} aria-pressed={side === hotel} onClick={() => { setPicked(null); go(side ? '#/team/orders/hotel' : '#/team/orders'); }}>
-          <span class="row between"><b>{side ? HOTEL : t('Church')}</b><Icon name={side ? 'room' : 'payments'} /></span><span class="big">{rwf(received(staff, side))}</span><small>{n ? t('{n} to check', { n }) : t(side ? 'Rooms only' : 'Tents and food')}</small></button>;
+          <span class="row between"><b>{side ? HOTEL : t('Church')}</b><Icon name={side ? 'room' : 'payments'} /></span><span class="big">{rwf(received(staff, side))}</span><small>{n ? t('{n} to check', { n }) : t(side ? 'Rooms only' : staff.event.sellFood ? 'Tents and food' : 'Tents')}</small></button>;
       })}</div>
       {recording && <RecordSheet staff={staff} hotel={hotel} onClose={() => setRecording(false)} />}
       {withdrawing && <WithdrawSheet staff={staff} onClose={() => setWithdrawing(false)} />}
@@ -143,7 +143,7 @@ function Menu({ staff }: { staff: StaffState }) {
   const list = staff.dishes.filter((d) => `${d.name} ${d.detail}`.toLowerCase().includes(find.trim().toLowerCase()));
   return (
     <>
-      <PageHead title={t('Menu')} about={t('What guests can order')}><Button onClick={add}><Icon name="add" />{t('Add an item')}</Button></PageHead>
+      <PageHead title={t('Menu')} about={t('What guests see')}><Button onClick={add}><Icon name="add" />{t('Add an item')}</Button></PageHead>
       {staff.dishes.length > 8 && <SearchBox label={t('Find an item')} value={find} onValue={setFind} />}
       <DataView name="menu" rows={list} id={(d) => d.id} narrowed={!!find.trim()} onOpen={setDish} empty={{ icon: 'menu', title: t('The menu is empty'), text: t('Add what the hotel can serve.'), children: <Button onClick={add}><Icon name="add" />{t('Add an item')}</Button> }} columns={[
         { label: t('Item'), spot: 'main', cell: (d) => <span class="row">{dishIcon(d.name)}<b>{d.name}</b></span>, sort: (d) => d.name },
@@ -360,7 +360,7 @@ function EventPage({ staff }: { staff: StaffState }) {
       {(e.shiftHours !== staff.event.shiftHours || e.shifts !== staff.event.shifts) && staff.team.some((m) => m.shifts.length) && <p class="card yellow">{t('People already chose shifts by number. After this change, check that their times are still right.')}</p>}
       <h2>MoMo</h2><div class="grid">{text('MoMo Pay code', 'payCode')}{text('Account name', 'payName')}{text('What phones dial', 'payDial', '{code} and {amount} are filled in for each order.')}</div>
       <h2>{HOTEL}</h2><div class="grid">{text('MoMo Pay code for rooms', 'roomPayCode', 'Room money goes only here, never to the church. If empty, guests pay at the hotel reception.')}{text('Account name for rooms', 'roomPayName')}</div>
-      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Order food', 'showFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
+      <h2>{t('What guests can use')}</h2><div class="row wrap" style="gap:20px">{([['Food menu', 'showFood'], ['Sell food in the app', 'sellFood'], ['Book a tent', 'showTent'], ['Get a room', 'showRoom'], ['Talk to a pastor', 'showCare']] as const).map(([label, key]) => <Switch key={key} on={e[key]} label={t(label)} text={t(label)} onFlip={(on) => set({ [key]: on })} />)}</div>
       <div><Button type="submit">{t('Save')}</Button></div>
     </form>
   );

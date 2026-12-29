@@ -66,7 +66,7 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: Catalog; ki
 
   const units = guest.units.filter((u) => u.kind === kind);
   const best = (u: Unit) => { const free = times.filter((c) => c.day === choice.day && freeAt(u, c)); return free.find((c) => c === choice) ?? free[0]; };
-  const pickedIn = (u: Unit) => picks.find((p) => p.unitId === u.id && overlaps(p.slots, [2 * choice.day, 2 * choice.day + 2]));
+  const pickedIn = (u: Unit) => picks.find((p) => p.unitId === u.id && overlaps(p.slots, choice.day === null ? choice.slots : [2 * choice.day, 2 * choice.day + 2]));
   const shown = units.flatMap((u) => { const offer = best(u); const picked = pickedIn(u); return offer ? [{ unit: u, offer, picked, off: !picked && (offer !== choice || picks.length >= MOST_PICKS) }] : []; });
   const hidden = units.filter((u) => u.open).length - shown.length;
   const full = picks.length >= MOST_PICKS;
@@ -76,16 +76,16 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: Catalog; ki
   };
   const partial = (offer: Choice, picked: StayPick | undefined) => {
     const at = picked ? times.find((c) => c.slots[0] === picked.slots[0] && c.slots[1] === picked.slots[1]) : offer;
-    return at && at !== choice ? at.full ? part(at) : t(at.slots[0] % 2 ? 'Afternoon only' : 'Morning only') : '';
+    return at && at !== choice ? at.day === null ? t('Both days') : choice.day === null ? at.label.split(', ')[0] ?? '' : at.full ? part(at) : t(at.slots[0] % 2 ? 'Afternoon only' : 'Morning only') : '';
   };
   const sample = units[0];
 
   return (
     <>
-      <Chips label={t('When')} value={choice.day} options={[...new Map(times.map((c) => [c.day, { value: c.day, label: c.label.split(', ')[0] ?? '' }])).values()]}
-          onPick={(day) => { const same = times.findIndex((c) => c.day === day && partOf(c) === partOf(choice)); setTime(same >= 0 ? same : times.findIndex((c) => c.day === day)); }} />
-        <Chips label={t('Time')} value={time} options={times.flatMap((c, i) => (c.day === choice.day ? [{ value: i, label: part(c) }] : []))} onPick={setTime} />
-      {sample && <p class="muted">{sample.priceHalf !== null && <>{t('Half day')} {rwf(sample.priceHalf)}, </>}{t('full day')} {rwf(sample.priceFull)}. {t('Morning {a} to {b}, afternoon until {c}.', { a: guest.event.dayStarts, b: guest.event.midday, c: guest.event.dayEnds })}</p>}
+      <Chips label={t('When')} value={choice.day ?? -1} options={[...new Map(times.map((c) => [c.day, { value: c.day ?? -1, label: c.day === null ? t('Both days') : c.label.split(', ')[0] ?? '' }])).values()]}
+          onPick={(day) => { const same = times.findIndex((c) => (c.day ?? -1) === day && partOf(c) === partOf(choice)); setTime(same >= 0 ? same : times.findIndex((c) => (c.day ?? -1) === day)); }} />
+        {choice.day !== null && <Chips label={t('Time')} value={time} options={times.flatMap((c, i) => (c.day === choice.day ? [{ value: i, label: part(c) }] : []))} onPick={setTime} />}
+      {sample && <p class="muted">{sample.priceHalf !== null && <>{t('Half day')} {rwf(sample.priceHalf)}, </>}{t('full day')} {rwf(sample.priceFull)}{guest.event.days > 1 && <>, {t('both days')} {rwf(sample.priceFull * guest.event.days)}</>}. {t('Morning {a} to {b}, afternoon until {c}.', { a: guest.event.dayStarts, b: guest.event.midday, c: guest.event.dayEnds })}</p>}
       {shown.length > 0 && (
         <div class="map">{shown.map(({ unit, offer, picked, off }) => (
           <button type="button" class="unit" key={unit.id} aria-pressed={!!picked} disabled={off} aria-label={`${kindName(kind)} ${unit.name}${partial(offer, picked) && `, ${partial(offer, picked)}`}`} onClick={() => flip(unit, offer, picked)}>
@@ -95,7 +95,7 @@ export function StayPicker({ guest, kind, picks, onPicks }: { guest: Catalog; ki
       )}
       {!units.length ? <Empty icon={kind} title={t('Nothing to book here yet.')} text={t('Look again a little later.')} />
         : shown.every((s) => s.off) && !full ? <p><b>{t('All taken for this time.')}</b> {t('Try another time.')}</p>
-        : <p class="muted">{full ? t('You can book up to {n} at once.', { n: MOST_PICKS }) : t('Tap as many as you need.')}{hidden > 0 && ` ${hidden === 1 ? t('1 is fully booked.') : t('{n} are fully booked.', { n: hidden })}`}</p>}
+        : <p class="muted">{full ? t('You can book up to {n} at once.', { n: MOST_PICKS }) : t('Tap as many as you need.')}{hidden > 0 && ` ${choice.day === null ? t('Tents taken on one of the days are not shown.') : hidden === 1 ? t('1 is fully booked.') : t('{n} are fully booked.', { n: hidden })}`}</p>}
     </>
   );
 }
