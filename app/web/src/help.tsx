@@ -87,8 +87,8 @@ const TOPICS: Topic[] = [
 
   { who: 'money', q: [`How do I join the team?`, `Ninjira nte mu itsinda?`], a: JOIN },
   { who: 'money', q: [`Check MoMo payments`, `Kugenzura ubwishyu bwa MoMo`], a: [
-    `Payments made in the app approve themselves. The others wait under **To check**: find the money on the church phone, then tap **Approve** or **Reject**. A guest saying they paid proves nothing.`,
-    `Ibyishyuwe muri porogaramu birakemezwa ubwabyo. Ibindi bitegereza muri **Ibyo kugenzura**: shaka amafaranga kuri telefoni y’itorero, ukande **Emeza** cyangwa **Anga**. Kuba umushyitsi avuze ko yishyuye nta cyo byemeza.`] },
+    `Payments made in the app approve themselves. The others wait under **To check**: find the money on the church phone, then tap **Approve** or **Reject**. A guest saying they paid proves nothing.\nEvery payment says who decided: **Approved by the system** means Paypack confirmed the money. Otherwise you see the name of the person who approved it, rejected it or put it back.`,
+    `Ibyishyuwe muri porogaramu birakemezwa ubwabyo. Ibindi bitegereza muri **Ibyo kugenzura**: shaka amafaranga kuri telefoni y’itorero, ukande **Emeza** cyangwa **Anga**. Kuba umushyitsi avuze ko yishyuye nta cyo byemeza.\nBuri bwishyu bwerekana uwabyemeje: **Byemejwe na sisitemu** bivuga ko Paypack yemeje amafaranga. Naho ubundi ubona izina ry’umuntu wabyemeje, wabyanze cyangwa wabisubije inyuma.`] },
   { who: 'money', q: [`I approved by mistake`, `Nemeje nibeshye`], a: [
     `Open the order in **Payments**, tap the payment, then **This was approved by mistake** and **Yes, undo it**. This no longer works once the food is taken or the guest has checked in.`,
     `Fungura komande muri **Ubwishyu**, kanda ku bwishyu, hanyuma **Byemejwe ku bw’ikosa** na **Yego, bisubize uko byari**. Ntibishoboka iyo amafunguro yafashwe cyangwa umuntu yinjiye.`] },

@@ -62,7 +62,7 @@ test('a guest approves on their phone and the order turns paid by itself, once',
   await Promise.all([1, 2, 3].map(() => call(token, 'GET', `/orders/${order}/ask`)));
   expect((await state(token)).orders[0]).toMatchObject({ status: 'paid', confirmed: 10000, asked: { status: 'paid' } });
   expect((await ask(token, order)).body['code']).toBe('paid');
-  expect((await staffState((await member('money')).token)).payments).toMatchObject([{ txid: 'ref-1', status: 'confirmed', amount: 10000 }]);
+  expect((await staffState((await member('money')).token)).payments).toMatchObject([{ txid: 'ref-1', status: 'confirmed', amount: 10000, checkedBy: '' }]);
 });
 
 test('a refused prompt lets the guest try again', async () => {

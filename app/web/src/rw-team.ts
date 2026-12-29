@@ -1,4 +1,10 @@
 export const rwTeam: Record<string, string> = {
+  "Approved by the system": "Byemejwe na sisitemu",
+  "Approved by {name}": "Byemejwe na {name}",
+  "Rejected by {name}": "Byanzwe na {name}",
+  "Put back by {name}": "Byasubijwe inyuma na {name}",
+  "Not approved on MoMo (system)": "Ntibyemejwe kuri MoMo (sisitemu)",
+  "Checked by": "Uwabigenzuye",
   "Give out food": "Gutanga amafunguro",
   "Give it out": "Bitange",
   "Given out": "Byatanzwe",
