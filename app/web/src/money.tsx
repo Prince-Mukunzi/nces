@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { forHotel, HOTEL, hotelOnly, toGiveBack } from '../../shared/money.ts';
-import { orderRef } from '../../shared/time.ts';
+import { orderRef, staysLabel } from '../../shared/time.ts';
 import type { StaffOrder, StaffPayment, StaffRefund, StaffState, Withdrawals } from '../../shared/types.ts';
 import { change, helperToken, say } from './desk.ts';
-import { t } from './i18n.ts';
+import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
-import { titleOf } from './guest.tsx';
+import { statusOf, titleOf } from './guest.tsx';
 import { SearchBox, Tag } from './list.tsx';
 import { Claim, dialOf, payTo } from './pay.tsx';
 import { now, problem, queued, refreshStaff, send, store, uuid } from './store.ts';
@@ -15,6 +15,13 @@ const REASONS = ['We can’t find this payment', 'The amount is too low', 'This 
 /** The hotel looks for the money itself. The church asks. */
 const hotelNote = (staff: StaffState) => (hotelOnly(staff.me.roles) ? t('First check that the money reached the hotel.') : t('Paid to the hotel. Ask {name} if the money came.', { name: staff.event.roomPayName || HOTEL }));
 const digits = (v: string) => v.replace(/\D/g, '');
+/** The status in words for the team. The guest's own words say "your payment". */
+export const teamStatus = (o: StaffOrder) => (o.status === 'checking' ? t('To check') : o.status === 'stuck' ? t('Needs help') : statusOf(o));
+/** What a payment is for, in the language on the screen. */
+const whatFor = (staff: StaffState, p: StaffPayment) => {
+  const order = staff.orders.find((o) => o.id === p.orderId);
+  return order ? [titleOf(order), staysLabel(staff.event, order, lang())].filter(Boolean).join(', ') : p.what;
+};
 
 function Proof({ id }: { id: string }) {
   const [src, setSrc] = useState('');
@@ -46,7 +53,7 @@ export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: 
       {payment.hasImage && <Proof id={payment.id} />}
       <div class="stack grow">
         <div class="row between wrap"><span class="amount">{rwf(due || payment.total)}</span><a href={`#/team/orders/${payment.orderId}`}><b>{orderRef(payment.number)}</b></a></div>
-        <p><b>{payment.guest}</b><br />{payment.what}<br /><small>{when(payment.createdAt)}</small></p>
+        <p><b>{payment.guest}</b><br />{whatFor(staff, payment)}<br /><small>{when(payment.createdAt)}</small></p>
         <Phone number={payment.phone} />
         {payment.txid ? <p>{t('Transaction ID')}<br /><b class="dial">{payment.txid}</b></p>
           : !hotel && <p>{t('Look for the money on the church phone.')}</p>}
@@ -64,14 +71,14 @@ export function PaymentCard({ payment, staff }: { payment: StaffPayment; staff: 
   );
 }
 
-export function PaymentSheet({ payment, onClose }: { payment: StaffPayment; onClose: () => void }) {
+export function PaymentSheet({ payment, staff, onClose }: { payment: StaffPayment; staff: StaffState; onClose: () => void }) {
   const [sure, setSure] = useState(false);
   const undo = async () => { if (await change('POST', `/payments/${payment.id}/undo`, {}, { label: `${orderRef(payment.number)}: ${t('Undo')}`, done: t('Moved back to the ones to check.') })) onClose(); };
   return (
     <Sheet title={rwf(payment.amount ?? payment.total)} onClose={onClose}>
       <div class="row">{paymentTag(payment)}{payment.checkedAt && <small>{when(payment.checkedAt)}{payment.checkedBy && `, ${payment.checkedBy}`}</small>}</div>
       {payment.reason && <p class="card">{t(payment.reason)}</p>}
-      <dl class="facts"><dt>{t('Order')}</dt><dd><a href={`#/team/orders/${payment.orderId}`}><b>{orderRef(payment.number)}</b></a>, {payment.what}</dd><dt>{t('Guest')}</dt><dd>{payment.guest}</dd><dt>{t('Paid by')}</dt><dd>{methodOf(payment)}</dd>
+      <dl class="facts"><dt>{t('Order')}</dt><dd><a href={`#/team/orders/${payment.orderId}`}><b>{orderRef(payment.number)}</b></a>, {whatFor(staff, payment)}</dd><dt>{t('Guest')}</dt><dd>{payment.guest}</dd><dt>{t('Paid by')}</dt><dd>{methodOf(payment)}</dd>
         {payment.txid && <><dt>{t('Transaction ID')}</dt><dd class="dial">{payment.txid}</dd></>}<dt>{t('Sent')}</dt><dd>{when(payment.createdAt)}</dd></dl>
       {payment.hasImage && <Proof id={payment.id} />}
       <a class="btn main" href={`#/team/orders/${payment.orderId}`}><Icon name="invoice" />{t('Open the order')}</a>

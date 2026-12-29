@@ -91,8 +91,8 @@ export function placesOf(stays: Stay[], name = fullName): string {
   return [...new Set(names)].map((n) => { const many = names.filter((x) => x === n).length; return many > 1 ? `${n} ×${many}` : n; }).join(', ');
 }
 export function bookingLabel(event: Times, booking: Booking, lang: Lang = 'en'): string {
-  const when = staysLabel(event, booking, lang);
-  return when.includes(': ') ? when : `${placesOf(booking.stays)}, ${when}`;
+  const times = booking.stays.map((s) => (booking.kind === 'food' ? '' : slotsLabel(event, booking.kind, s.slots, lang)));
+  return new Set(times).size > 1 ? booking.stays.map((s, i) => `${fullName(s)}: ${times[i]}`).join('; ') : `${placesOf(booking.stays)}, ${times[0] ?? ''}`;
 }
 
 export function choices(event: Times, kind: StayKind, now: number, lang: Lang = 'en'): Choice[] {

@@ -5,14 +5,15 @@ import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, stay
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
-import { statusOf, noNumber, titleOf } from './guest.tsx';
+import { noNumber, titleOf } from './guest.tsx';
 import { lang, t } from './i18n.ts';
 import { StayRow } from './guests.tsx';
 import { Glyph, Icon, type IconName } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, WithdrawSheet } from './money.tsx';
+import { backOf, OrderMoney, partPaid, PaymentCard, PaymentSheet, RecordSheet, teamStatus, WithdrawSheet } from './money.tsx';
 import { received, usesHotel } from './today.tsx';
 import { People } from './people.tsx';
+import { bookedIn } from './places.tsx';
 import { RoomDesk, roomChoices } from './rooms.tsx';
 import { PageHead } from './shell.tsx';
 import { send, store, uuid } from './store.ts';
@@ -34,7 +35,7 @@ export default function Admin({ section, item, staff }: { section: string; item:
   return <EventPage staff={staff} />;
 }
 
-const orderTag = (o: StaffOrder) => (o.status === 'stuck' ? <Tag tone="bad">{t('Needs help')}</Tag> : <Tag tone={o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{statusOf(o)}</Tag>);
+const orderTag = (o: StaffOrder) => <Tag tone={o.status === 'stuck' ? 'bad' : o.status === 'paid' ? 'good' : o.status === 'checking' ? 'warm' : o.status === 'unpaid' ? '' : 'off'}>{teamStatus(o)}</Tag>;
 type Show = 'check' | 'stuck' | 'all' | 'unpaid' | 'back' | 'paid' | 'refunded' | 'ended';
 const SHOWS: [Show, string][] = [['check', 'To check'], ['stuck', 'Needs help'], ['all', 'All'], ['unpaid', 'Waiting for payment'], ['back', 'To give back'], ['paid', 'Paid'], ['refunded', 'Refunded'], ['ended', 'Cancelled or expired']];
 const fits = (o: StaffOrder, show: Show) => (show === 'all' ? o.status !== 'cancelled' && o.status !== 'expired' : show === 'ended' ? o.status === 'cancelled' || o.status === 'expired' : show === 'back' ? backOf(o) > 0 : show === 'refunded' ? o.refunded > 0 : o.status === show);
@@ -84,7 +85,7 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
               { label: t('Status'), spot: 'side', cell: orderTag, sort: (o) => o.status },
             ]} /></>}
       {order && <OrderSheet key={order.id} order={order} staff={staff} admin={admin} onClose={close} />}
-      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} staff={staff} /></Sheet> : <PaymentSheet key={payment.id} payment={payment} onClose={close} />)}
+      {payment && (payment.status === 'checking' ? <Sheet title={rwf(payment.total)} onClose={close}><PaymentCard payment={payment} staff={staff} /></Sheet> : <PaymentSheet key={payment.id} staff={staff} payment={payment} onClose={close} />)}
     </>
   );
 }
@@ -176,7 +177,16 @@ function Locations({ staff, first, only = false }: { staff: StaffState; first: s
   const [kind, setKind] = useState<UnitKind>(first === 'room' ? 'room' : 'tent');
   const [unit, setUnit] = useState<Draft | null>(null);
   const [find, setFind] = useState('');
+  const [show, setShow] = useState<'all' | 'booked' | 'free' | 'closed'>('all');
   const units = staff.units.filter((u) => u.kind === kind);
+  const guestsOf = new Map(units.map((u) => [u.id, kind === 'room' ? bookedIn(staff, (s) => s.unitId === u.id) : []]));
+  const has = (u: Unit) => guestsOf.get(u.id) ?? [];
+  const stateOf = (u: Unit) => (has(u).length ? 'booked' : u.open ? 'free' : 'closed');
+  const roomStates = ([['all', 'All'], ['booked', 'Booked'], ['free', 'Free'], ['closed', 'Closed']] as const)
+    .map(([value, label]) => ({ value, label: t(label), count: value === 'all' ? units.length : units.filter((u) => stateOf(u) === value).length }));
+  const needle = find.trim().toLowerCase();
+  const list = units.filter((u) => (kind !== 'room' || show === 'all' || stateOf(u) === show)
+    && `${u.name} ${u.label} ${t(u.label)} ${u.direction} ${has(u).map((b) => `${b.order.guest} ${b.order.phone}`).join(' ')}`.toLowerCase().includes(needle));
   const bookable = kind === 'tent' || kind === 'igitaka' || kind === 'room';
   const body = ({ id: _id, many: _many, busy: _busy, ...rest }: Draft & { busy?: unknown }) => rest;
   const add = () => {
@@ -211,17 +221,20 @@ function Locations({ staff, first, only = false }: { staff: StaffState; first: s
       <PageHead title={t(only ? 'Rooms' : 'Places')} about={t(only ? 'Room numbers and who gets them' : 'Tents, rooms and shared places')}>{!only && <label class="btn light file"><Icon name="map" />{t(staff.event.mapVersion ? 'Change the map' : 'Add a map')}<input type="file" accept="image/*" onChange={(e) => { void upload(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>}<Button onClick={add}><Icon name="add" />{t('Add')}</Button></PageHead>
       <div class="tools"><SearchBox label={t('Find a code or place')} value={find} onValue={setFind} />{!only && <Filters label={t('Places')} value={kind} options={KINDS.map(([value, label]) => ({ value, label: t(label), count: staff.units.filter((u) => u.kind === value).length }))} onPick={setKind} />}</div>
       {kind === 'room' && <RoomDesk staff={staff} fixed={only} freeFor={(s) => units.filter((u) => u.open && !u.busy.some((b) => overlaps(b, s.slots)))} />}
-      <DataView name="locations" rows={units.filter((u) => `${u.name} ${u.label} ${u.direction}`.toLowerCase().includes(find.trim().toLowerCase()))} id={(u) => u.id} narrowed={!!find.trim() && units.length > 0} onOpen={(u) => setUnit({ ...u, many: '1' })}
+      {kind === 'room' && units.length > 0 && <Filters label={t('Rooms')} value={show} options={roomStates} onPick={setShow} />}
+      <DataView name="locations" rows={list} id={(u) => u.id} narrowed={list.length < units.length} onOpen={(u) => setUnit({ ...u, many: '1' })}
         empty={{ icon: kind, title: t(kind === 'room' ? 'No rooms yet' : 'Nothing here yet.'), text: t(kind === 'room' ? 'Guests already book by room type. Add the room numbers when the hotel gives them, then give each booking its room.' : 'Add the first one, or many at once.'), children: <Button onClick={add}><Icon name="add" />{t('Add')}</Button> }} columns={[
           { label: t('Code'), spot: 'main', cell: (u) => <span class="row"><Glyph name={u.kind} /><b>{u.name}</b></span>, sort: (u) => u.name },
           ...(units.some((u) => u.label) ? [{ label: t(kind === 'room' ? 'Room type' : 'Description'), ...(kind === 'room' ? { spot: 'sub' as const } : {}), cell: (u: Unit) => t(u.label), sort: (u: Unit) => u.label }] : []),
-          { label: t('How to get there'), spot: 'sub', cell: (u) => u.direction || <span class="muted">{t('No direction yet')}</span>, sort: (u) => u.direction },
+          ...(kind === 'room' ? [{ label: t('Guest'), spot: 'sub' as const, cell: (u: Unit) => (has(u).length
+            ? has(u).map(({ order, stay }) => <a class="booked-by" key={stay.id} href={`#/team/orders/${order.id}`}><b>{order.guest}</b>, {teamStatus(order)}<br />{slotsLabel(staff.event, 'room', stay.slots, lang())}</a>) : null), sort: (u: Unit) => has(u)[0]?.order.guest ?? '~' }] : []),
+          ...(kind !== 'room' || units.some((u) => u.direction) ? [{ label: t('How to get there'), spot: 'sub' as const, cell: (u: Unit) => u.direction || (kind === 'room' ? null : <span class="muted">{t('No direction yet')}</span>), sort: (u: Unit) => u.direction }] : []),
           ...(bookable ? [
             ...(kind === 'room' ? [] : [{ label: t('Half day'), num: true, cell: (u: Unit) => (u.priceHalf === null ? '—' : rwf(u.priceHalf)), sort: (u: Unit) => u.priceHalf ?? 0 }]),
             { label: t(kind === 'room' ? 'Per night' : 'Full day'), num: true, spot: 'sub' as const, cell: (u: Unit) => rwf(u.priceFull), sort: (u: Unit) => u.priceFull },
-            { label: t('Bookings'), num: true, cell: (u: Unit) => u.busy.length, sort: (u: Unit) => u.busy.length },
+            ...(kind === 'room' ? [] : [{ label: t('Bookings'), num: true, cell: (u: Unit) => u.busy.length, sort: (u: Unit) => u.busy.length }]),
           ] : []),
-          { label: t('Open'), spot: 'side', cell: (u) => <Switch on={u.open} label={`${t('Open')}: ${u.name}`} text={t(u.open ? 'Open' : 'Closed')} onFlip={(open) => void put(u.id, { ...body({ ...u, many: '' }), open })} />, sort: (u) => Number(!u.open) },
+          { label: t('Open'), spot: 'side', cell: (u) => <Switch on={u.open} label={`${t('Open')}: ${u.name}`} text={t(!u.open ? 'Closed' : kind !== 'room' ? 'Open' : has(u).length ? 'Booked' : 'Free')} onFlip={(open) => void put(u.id, { ...body({ ...u, many: '' }), open })} />, sort: (u) => Number(!u.open) },
         ]} />
       {unit && <Sheet title={unit.id ? `${t('Change')} ${unit.name}` : t('Add')} onClose={() => setUnit(null)}><form class="form" onSubmit={save}>
         {kind === 'room' && <Chips label={t('Room type')} value={unit.label} options={staff.roomTypes.map((r) => ({ value: r.name, label: t(r.name) }))} onPick={(label) => { const room = staff.roomTypes.find((r) => r.name === label); if (room) set({ label, sleeps: room.sleeps, priceFull: room.price }); }} />}

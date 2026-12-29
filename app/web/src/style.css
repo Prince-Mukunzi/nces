@@ -254,3 +254,4 @@ details > .card, details > .muted { margin-top: 10px; } details > .btn { margin-
 .asking { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 24px 18px; } .ringing { display: grid; place-items: center; width: 72px; height: 72px; border: 3px solid var(--edge); border-radius: 20px; background: var(--yellow); animation: ringing 1.4s ease-in-out infinite; } @keyframes ringing { 0%, 55%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-9deg); } 20%, 40% { transform: rotate(9deg); } } @media (prefers-reduced-motion: reduce) { .ringing { animation: none; } }
 .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); } .stat.on { background: var(--yellow); }
 @media screen and (min-width: 860px) { table.rows:not(.as-grid) td.at-main, .rows:not(.as-grid) th.at-main { min-width: 210px; } }
+.booked-by { display: block; color: var(--ink); text-decoration: none; } .booked-by b { text-decoration: underline; }

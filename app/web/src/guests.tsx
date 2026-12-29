@@ -4,11 +4,11 @@ import { cleanPhone } from '../../shared/momo.ts';
 import { orderRef } from '../../shared/time.ts';
 import type { StaffGuest, StaffState } from '../../shared/types.ts';
 import { book, change, say } from './desk.ts';
-import { statusOf, titleOf } from './guest.tsx';
+import { titleOf } from './guest.tsx';
 import { t } from './i18n.ts';
 import { Icon } from './icons.tsx';
 import { DataView, Filters, SearchBox, Tag } from './list.tsx';
-import { OrderMoney, owes, VolunteerPay } from './money.tsx';
+import { OrderMoney, owes, teamStatus, VolunteerPay } from './money.tsx';
 import { Qr, qrText } from './pass.tsx';
 import { canScan, Scanner, type Scanned } from './scan.tsx';
 import { PageHead } from './shell.tsx';
@@ -68,8 +68,8 @@ function GuestSheet({ guest, staff, onClose }: { guest: StaffGuest; staff: Staff
       {unpaid.map((o) => <details class="card" key={o.id} open={unpaid.length === 1}><summary><b>{t('{amount} to pay', { amount: rwf(o.total - o.confirmed) })}</b><br /><small>{titleOf(o)}</small></summary>
         {office ? <OrderMoney order={o} staff={staff} /> : <VolunteerPay order={o} guestId={guest.id} staff={staff} />}</details>)}
       {rest.length > 0 && <section class="stack"><h3>{t('Food and bookings')}</h3>{rest.slice(0, 6).map((o) => office
-        ? <a class="room" key={o.id} href={`#/team/orders/${o.id}`}><KindGlyph kind={o.kind} /><span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span><small>{statusOf(o)}</small></a>
-        : <p key={o.id}>{titleOf(o)}, <small>{statusOf(o)}</small></p>)}</section>}
+        ? <a class="room" key={o.id} href={`#/team/orders/${o.id}`}><KindGlyph kind={o.kind} /><span class="grow"><b>{titleOf(o)}</b><br /><small>{orderRef(o.number)}</small></span><small>{teamStatus(o)}</small></a>
+        : <p key={o.id}>{titleOf(o)}, <small>{teamStatus(o)}</small></p>)}</section>}
       <Button kind={guest.stays.length || unpaid.length ? 'light' : 'main'} onClick={() => { onClose(); book({ who: guest.id }); }}><Icon name="add" />{t('Book something for them')}</Button>
       <div class="two"><Button kind="light" disabled={!guest.code} onClick={() => setPrinting(true)}><Icon name="print" />{t('Print their pass')}</Button>
         {(office || guest.addedBy === me.name) && <Button kind="light" onClick={() => setEditing(true)}><Icon name="edit" />{t('Change')}</Button>}</div>

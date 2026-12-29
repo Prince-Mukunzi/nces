@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { localTime, overlaps, slotsLabel } from '../../shared/time.ts';
 import type { EventInfo, Slots, StaffOrder, StaffState, Stay, StayKind, Unit } from '../../shared/types.ts';
 import { book } from './desk.ts';
-import { statusOf } from './guest.tsx';
+import { teamStatus } from './money.tsx';
 import { StayRow } from './guests.tsx';
 import { lang, t } from './i18n.ts';
 import { Glyph } from './icons.tsx';
@@ -18,7 +18,7 @@ function halfNow(event: EventInfo): number | null {
 }
 
 type Booked = { order: StaffOrder; stay: Stay };
-const bookedIn = (staff: StaffState, fits: (stay: Stay) => boolean): Booked[] =>
+export const bookedIn = (staff: StaffState, fits: (stay: Stay) => boolean): Booked[] =>
   staff.orders.filter((o) => o.kind !== 'food' && (o.status === 'paid' || o.status === 'unpaid' || o.status === 'checking') && o.stage !== 'out')
     .flatMap((order) => order.stays.filter(fits).map((stay) => ({ order, stay }))).sort((a, b) => a.stay.slots[0] - b.stay.slots[0]);
 
@@ -83,7 +83,7 @@ function PlaceSheet({ staff, open, onClose }: { staff: StaffState; open: Open; o
         const mine = staff.guests.find((g) => g.id === order.guestId)?.stays.find((s) => s.orderId === order.id);
         const guest = staff.guests.find((g) => g.id === order.guestId);
         return <article class="card stack" key={stay.id}>
-          <div><b class="big-name">{order.guest}</b><br />{!mine && <>{slotsLabel(staff.event, open.kind, stay.slots, lang())}<br /></>}<small>{statusOf(order)}</small></div>
+          <div><b class="big-name">{order.guest}</b><br />{!mine && <>{slotsLabel(staff.event, open.kind, stay.slots, lang())}<br /></>}<small>{teamStatus(order)}</small></div>
           <Phone number={order.phone} />
           {mine && guest && <StayRow stay={mine} name={guest.name} />}
           <Button kind="light" onClick={() => { onClose(); go(`#/team/guests/${order.guestId}`); }}>{t(order.status === 'unpaid' ? 'Take the payment' : 'Open their page')}</Button>
