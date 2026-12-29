@@ -104,7 +104,7 @@ export function RecordSheet({ staff, hotel, onClose }: { staff: StaffState; hote
   const [busy, setBusy] = useState(false);
   const needle = find.trim().toLowerCase();
   const open = staff.orders.filter((o) => owes(o) && o.status !== 'cancelled' && forHotel(o.kind) === hotel);
-  const list = open.filter((o) => (needle || o.status !== 'expired') && `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place}`.toLowerCase().includes(needle)).slice(0, 8);
+  const list = open.filter((o) => (needle || o.status !== 'expired') && `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.code} ${o.place} ${titleOf(o)}`.toLowerCase().includes(needle)).slice(0, 8);
   const order = open.find((o) => o.id === picked);
   const due = order ? order.total - order.confirmed : 0;
   const save = async (e: Event) => {

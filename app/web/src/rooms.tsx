@@ -10,11 +10,12 @@ const whole = (v: string) => (digits(v) ? Number(digits(v)) : null);
 
 export const needRooms = (orders: StaffOrder[]) => orders.filter((o) => o.kind === 'room' && o.status === 'paid' && o.stage !== 'out' && o.stays.some((s) => !s.unitId));
 
-/** Free rooms for one booked room, those of the type they paid for first. */
-export const roomChoices = (stay: Stay, free: Unit[]) => [
-  { title: t(stay.unit), codes: true, options: free.filter((u) => u.label === stay.unit).map((u) => ({ value: u.id, label: u.name })) },
-  { title: t('Other types'), codes: true, options: free.filter((u) => u.label !== stay.unit).map((u) => ({ value: u.id, label: u.name })) },
-].filter((g) => g.options.length > 0);
+/** Free rooms for one booked room, grouped by type, the type they booked first. */
+export const roomChoices = (stay: Stay, free: Unit[]) => {
+  const booked = stay.type || stay.unit;
+  const types = [...new Set([booked, ...free.map((u) => u.label)])];
+  return types.map((type) => ({ title: t(type), codes: true, options: free.filter((u) => u.label === type).map((u) => ({ value: u.id, label: u.name })) })).filter((g) => g.options.length > 0);
+};
 
 export function RoomDesk({ staff, fixed, freeFor }: { staff: StaffState; fixed: boolean; freeFor: (stay: Stay) => Unit[] }) {
   const [edit, setEdit] = useState<{ total: string; types: { name: string; price: string; rooms: string }[] } | null>(null);

@@ -53,7 +53,7 @@ export async function readOrders(db: Db, where: string, args: unknown[] = []): P
     from orders o join guests g on g.id = o.guest_id
       left join lateral (
         select string_agg(distinct coalesce(u.name, s.room_type), ', ' order by coalesce(u.name, s.room_type)) as places, (array_agg(u.direction order by length(u.name), u.name))[1] as direction,
-          json_agg(json_build_object('id', s.id, 'unitId', s.unit_id, 'unit', coalesce(u.name, s.room_type), 'slots', json_build_array(lower(s.slots), upper(s.slots)), 'price', s.price, 'held', s.live) order by lower(s.slots), length(u.name), u.name, s.id) as stays
+          json_agg(json_build_object('id', s.id, 'unitId', s.unit_id, 'unit', coalesce(u.name, s.room_type), 'type', s.room_type, 'slots', json_build_array(lower(s.slots), upper(s.slots)), 'price', s.price, 'held', s.live) order by lower(s.slots), length(u.name), u.name, s.id) as stays
         from stays s left join units u on u.id = s.unit_id where s.order_id = o.id) b on true
       left join staff st on st.id = o.usher_id left join units at on at.id = o.place_id
     where ${where} order by o.created_at desc, o.id`, args);

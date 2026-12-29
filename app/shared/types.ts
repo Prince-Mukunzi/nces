@@ -56,7 +56,7 @@ export type RoomType = { name: string; sleeps: number; price: number; rooms: num
 export type Line = { dishId: string; name: string; price: number; qty: number };
 
 /** A room without a number yet has no `unitId`, and its type as `unit`. */
-export type Stay = { id: number; unitId: string | null; unit: string; slots: Slots; price: number; held: boolean };
+export type Stay = { id: number; unitId: string | null; unit: string; /** The room type that was booked. Empty for a tent. */ type?: string; slots: Slots; price: number; held: boolean };
 export type Order = {
   id: string;
   number: number;

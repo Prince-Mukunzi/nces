@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
-import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, placesOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
+import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
 import type { Care as CareRequest, Dish, GuestState, Message, Order, Party, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
 import { Icon } from './icons.tsx';
@@ -17,7 +17,20 @@ export const kindsName = (kind: StayKind) => t({ tent: 'Tents', igitaka: 'Umbrel
 export const TOPIC_NAMES = Object.fromEntries(TOPICS) as Record<Topic, string>;
 export const PARTY_NAMES = Object.fromEntries(PARTIES) as Record<Party, string>;
 export const noNumber = (o: Order) => o.stays.some((s) => !s.unitId);
-export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : noNumber(o) ? placesOf(o.stays, (s) => (s.unitId ? s.unit : t(s.unit))) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.kind === 'room' ? o.place?.split(', ').map(roomNumber).join(', ') : o.place}`);
+/** "Rooms 203, 305 (Twin room)". Types are kept apart, because the hotel needs to know what was booked. */
+function roomsTitle(o: Order): string {
+  const typeOf = (s: Order['stays'][number]) => s.type || (s.unitId ? '' : s.unit);
+  return [...new Set(o.stays.map(typeOf))].map((type) => {
+    const all = o.stays.filter((s) => typeOf(s) === type);
+    const numbers = [...new Set(all.flatMap((s) => (s.unitId ? [roomNumber(s.unit)] : [])))];
+    const waiting = all.filter((s) => !s.unitId).length;
+    return [
+      ...(numbers.length ? [`${numbers.length > 1 ? kindsName('room') : kindName('room')} ${numbers.join(', ')}${type ? ` (${t(type)})` : ''}`] : []),
+      ...(waiting ? [`${t(type)}${waiting > 1 ? ` ×${waiting}` : ''}`] : []),
+    ].join(', ');
+  }).join(', ');
+}
+export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : o.kind === 'room' ? roomsTitle(o) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
 
 export function statusOf(o: Order): string {
   if (o.status === 'unpaid') return t('Waiting for payment');
