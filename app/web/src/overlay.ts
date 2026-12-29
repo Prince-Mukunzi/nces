@@ -1,4 +1,4 @@
-import type { GuestState, Order, StaffOrder, StaffPayment, StaffState, Stage } from '../../shared/types.ts';
+import type { GuestState, Order, Section, StaffOrder, StaffPayment, StaffState, Stage } from '../../shared/types.ts';
 
 export type Change = { method: 'POST' | 'PUT' | 'DELETE'; path: string; body: Record<string, unknown> | null };
 
@@ -14,7 +14,7 @@ const settled = <T extends Order>(order: T, confirmed: number): Partial<T> => {
 };
 
 type Body = {
-  stage: Stage; staffId: string; unitId: string; stayId?: number; amount: number; reason: string; open: boolean;
+  stage: Stage; section: Section; given: boolean; staffId: string; unitId: string; stayId?: number; amount: number; reason: string; open: boolean;
   status: StaffState['care'][number]['status']; meetAt: string | null; meetPlace: string; units: StaffState['units'];
   total: number; types: { name: string; price: number; rooms: number | null }[];
   text: string; placeId: string | null; until: string | null;
@@ -31,8 +31,11 @@ const approve = (state: StaffState, id: string, amount: number) =>
   payment(state, id, { status: 'confirmed', amount }, (o) => (o.status === 'stuck' ? {} : settled(o, o.confirmed + amount)));
 
 const RULES: [RegExp, Rule][] = [
-  [/^orders\/([^/]+)\/stage$/, (s, id, { stage }) => ({ orders: edit(s.orders, id, stage === 'new' ? { stage, usher: '', usherId: null } : (o) => ({ stage, usher: o.usher || s.me.name, usherId: o.usherId ?? s.me.id })) })],
-  [/^orders\/([^/]+)\/assign$/, (s, id, { staffId }) => ({ orders: edit(s.orders, id, (o) => ({ usherId: staffId, usher: s.team.find((m) => m.id === staffId)?.name ?? '', stage: o.stage === 'new' ? 'accepted' : o.stage })) })],
+  [/^orders\/([^/]+)\/give$/, (s, id, { section, given }) => ({ orders: edit(s.orders, id, (o) => {
+    const lines = o.lines.map((l) => (l.section === section ? { ...l, given } : l));
+    const stage = lines.every((l) => l.given) ? 'delivered' : lines.some((l) => l.given) ? 'accepted' : 'new';
+    return { lines, stage, usher: stage === 'new' ? '' : s.me.name, usherId: stage === 'new' ? null : s.me.id };
+  }) })],
   [/^orders\/([^/]+)\/cancel$/, (s, id) => ({ orders: edit(s.orders, id, { status: 'cancelled' }) })],
   [/^orders\/([^/]+)\/move$/, (s, id, { unitId, stayId }) => {
     const unit = s.units.find((u) => u.id === unitId);
@@ -64,7 +67,7 @@ const RULES: [RegExp, Rule][] = [
   [/^rooms$/, (s, _id, { total, types }) => ({ event: { ...s.event, rooms: total }, roomTypes: s.roomTypes.map((r) => ({ ...r, ...types.find((x) => x.name === r.name) })) })],
   [/^units$/, (s, _id, { units }) => ({ units: units.reduce((list, unit) => put(list, { ...unit, busy: [] }), s.units) })],
   [/^dishes\/([^/]+)\/open$/, (s, id, { open }) => ({ dishes: edit(s.dishes, id, (d) => ({ open, stock: open && d.stock === 0 ? null : d.stock })) })],
-  [/^dishes\/([^/]+)$/, (s, id, body, method) => ({ dishes: method === 'DELETE' ? without(s.dishes, id) : put(s.dishes, { stock: null, sort: s.dishes.length, ...s.dishes.find((d) => d.id === id), ...(body as object), id } as StaffState['dishes'][number]) })],
+  [/^dishes\/([^/]+)$/, (s, id, body, method) => ({ dishes: method === 'DELETE' ? without(s.dishes, id) : put(s.dishes, { stock: null, sort: s.dishes.length, section: 'snacks', choices: [], ...s.dishes.find((d) => d.id === id), ...(body as object), id } as StaffState['dishes'][number]) })],
   [/^team\/([^/]+)$/, (s, id, body, method) => ({ team: method === 'DELETE' ? without(s.team, id) : put(s.team, { joined: false, ...s.team.find((m) => m.id === id), ...(body as object), id } as StaffState['team'][number]) })],
   [/^event$/, (s, _id, body) => ({ event: { ...s.event, ...(body as object) } })],
   [/^invite-text$/, (_s, _id, { text }) => ({ inviteText: text })],
@@ -89,7 +92,6 @@ export function guestView(state: GuestState, changes: Change[]): GuestState {
   return changes.reduce((now, { method, path }) => {
     const [, what, id = '', action] = path.split('/');
     if (what === 'orders' && method === 'DELETE') return { ...now, orders: edit(now.orders, id, { status: 'cancelled' }) };
-    if (what === 'orders' && action === 'received') return { ...now, orders: edit(now.orders, id, { stage: 'delivered' }) };
     if (what === 'care' && action === 'anyone') return { ...now, care: edit(now.care, id, { wants: '' }) };
     if (what === 'care' && method === 'DELETE') return { ...now, care: without(now.care, id) };
     return now;

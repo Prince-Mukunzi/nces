@@ -12,7 +12,7 @@ import { Button, Field, LangSwitch, Logo, Sheet, Skeleton } from './ui.tsx';
 type Page = { key: string; icon: IconName; label: string; need: Role[]; bar?: Role[]; under?: string; count?: (s: StaffState) => number };
 const PAGES: Page[] = [
   { key: 'board', icon: 'home', label: 'Home', need: ['admin'], bar: ['admin'] },
-  { key: 'deliver', icon: 'deliver', label: 'Deliver food', need: ['usher', 'admin'], bar: ['usher'], under: 'board', count: (s) => s.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length },
+  { key: 'deliver', icon: 'food', label: 'Give out food', need: ['usher', 'admin'], bar: ['usher'], under: 'board' },
   { key: 'guests', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
   { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'hotel', 'admin'], bar: ['money', 'hotel', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
   { key: 'rooms', icon: 'room', label: 'Rooms', need: ['hotel'], bar: ['hotel'], count: (s) => needRooms(s.orders).length },

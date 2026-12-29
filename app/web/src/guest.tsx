@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cleanPhone } from '../../shared/momo.ts';
+import { hoursOf, lineLabel, sectionOpen, SECTIONS } from '../../shared/menu.ts';
 import { clockLabel, dateLabel, daysLeft, momentOf, orderRef, phaseOf, shiftNow, shiftStart, staysLabel } from '../../shared/time.ts';
 import type { Care as CareRequest, Dish, GuestState, Message, Order, Party, Pastor, StayKind, Topic, Unit } from '../../shared/types.ts';
 import { lang, t } from './i18n.ts';
@@ -30,7 +31,7 @@ function roomsTitle(o: Order): string {
     ].join(', ');
   }).join(', ');
 }
-export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ') : o.kind === 'room' ? roomsTitle(o) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
+export const titleOf = (o: Order) => (o.kind === 'food' ? o.lines.map((l) => lineLabel(l, t)).join(', ') : o.kind === 'room' ? roomsTitle(o) : `${o.stays.length > 1 ? kindsName(o.kind) : kindName(o.kind)} ${o.place}`);
 
 export function statusOf(o: Order): string {
   if (o.status === 'unpaid') return t('Waiting for payment');
@@ -38,13 +39,12 @@ export function statusOf(o: Order): string {
   if (o.status === 'stuck') return t('Come to the information desk');
   if (o.status === 'expired') return t('Not paid in time');
   if (o.status === 'cancelled') return t(o.refunded && !o.confirmed ? 'Refunded' : 'Cancelled');
-  return t({ new: o.kind === 'food' ? 'Paid, finding a volunteer' : 'Confirmed', accepted: 'Being prepared', onway: 'On its way', delivered: 'Delivered', in: 'Checked in', out: 'Finished' }[o.stage]);
+  return t({ new: o.kind === 'food' ? 'Paid, ready to collect' : 'Confirmed', accepted: 'Partly collected', onway: 'Partly collected', delivered: 'Collected', in: 'Checked in', out: 'Finished' }[o.stage]);
 }
-export const stepOf = (o: Order) => (o.status !== 'paid' ? 0 : { new: 1, accepted: 2, onway: 3, delivered: 4, in: 4, out: 4 }[o.stage]);
 export const active = (o: Order) => o.status === 'unpaid' || o.status === 'checking' || o.status === 'stuck' || (o.status === 'paid' && o.stage !== 'delivered' && o.stage !== 'out');
 
 const cleared = (guest: GuestState, here: string | null) => (m: Message) => (!m.until || Date.parse(m.until) > now())
-  && (!m.place || m.place === here || guest.orders.some((o) => active(o) && (o.kind === 'food' ? o.place === m.place : o.stays.some((s) => s.unit === m.place))));
+  && (!m.place || m.place === here || guest.orders.some((o) => active(o) && o.stays.some((s) => s.unit === m.place)));
 
 type HasEvent = Pick<GuestState, 'event'>;
 export const phase = (guest: HasEvent) => phaseOf(guest.event, now());
@@ -135,7 +135,6 @@ export function Home() {
       {urgent && (
         <a class="card out" href={`#/order/${urgent.id}`}>
           <span class="row between"><KindGlyph kind={urgent.kind} /><span class="grow"><b>{statusOf(urgent)}</b><br /><small>{titleOf(urgent)}</small></span><Chevron /></span>
-          {urgent.kind === 'food' && urgent.status === 'paid' && <span class="steps">{[1, 2, 3, 4].map((n) => <i key={n} class={stepOf(urgent) >= n ? 'on' : ''} />)}</span>}
         </a>
       )}
       {guest?.care.map((c) => <CareCard key={c.id} care={c} />)}
@@ -239,30 +238,54 @@ export function submitOrder(id: string, body: Record<string, unknown>) {
 }
 
 type Cart = Record<string, number>;
-const left = (d: Dish) => (d.open ? d.stock ?? 50 : 0);
+const max = (d: Dish) => (d.open ? d.stock ?? 50 : 0);
+/** A dish with choices has one cart entry for each choice. */
+const entries = (d: Dish) => (d.choices.length ? d.choices : ['']).map((choice) => ({ choice, key: choice ? `${d.id} ${choice}` : d.id }));
 export function basketOf(dishes: Dish[], cart: Cart) {
-  const picked = dishes.map((d) => ({ dish: d, qty: Math.min(cart[d.id] ?? 0, left(d)) })).filter((l) => l.qty > 0);
+  const picked = dishes.filter((d) => sectionOpen(d.section, now())).flatMap((dish) => entries(dish).map(({ choice, key }) => ({ dish, choice, qty: Math.min(cart[key] ?? 0, max(dish)) }))).filter((l) => l.qty > 0);
   return {
-    lines: picked.map((l) => ({ dishId: l.dish.id, qty: l.qty })),
+    lines: picked.map((l) => ({ dishId: l.dish.id, qty: l.qty, ...(l.choice ? { choice: l.choice } : {}) })),
     total: picked.reduce((sum, l) => sum + l.qty * l.dish.price, 0),
     count: picked.reduce((sum, l) => sum + l.qty, 0),
   };
 }
 
-export function Dishes({ dishes, cart, serving, onChange }: { dishes: Dish[]; cart: Cart; serving: boolean; onChange: (id: string, by: number) => void }) {
-  const change = (id: string, by: number) => { buzz(); onChange(id, by); };
+function Count({ name, qty, full, onChange }: { name: string; qty: number; full: boolean; onChange: (by: number) => void }) {
+  const change = (by: number) => { buzz(); onChange(by); };
+  return qty === 0
+    ? <button type="button" class="round add" aria-label={`${t('Add')}: ${name}`} disabled={full} onClick={() => change(1)}>+</button>
+    : <span class="count"><button type="button" class="round" aria-label={`${t('One less')}: ${name}`} onClick={() => change(-1)}>−</button><b aria-live="polite">{qty}</b><button type="button" class="round" aria-label={`${t('One more')}: ${name}`} disabled={full} onClick={() => change(1)}>+</button></span>;
+}
+
+export function Dishes({ dishes, cart, serving, onChange }: { dishes: Dish[]; cart: Cart; serving: boolean; onChange: (key: string, by: number) => void }) {
   return (
     <>
-      {dishes.map((d) => {
-        const qty = Math.min(cart[d.id] ?? 0, left(d));
+      {SECTIONS.map((section) => {
+        const list = dishes.filter((d) => d.section === section.key);
+        if (!list.length) return null;
+        const hours = hoursOf(section);
+        const open = sectionOpen(section.key, now());
         return (
-          <div class="item" key={d.id}>
-            {dishIcon(d.name)}
-            <span class="grow"><b>{t(d.name)}</b>{d.detail && <><br /><small>{t(d.detail)}</small></>}<br />{rwf(d.price)}{d.open && d.stock !== null && d.stock > 0 && d.stock <= 10 && <small>, {t('{n} left', { n: d.stock })}</small>}</span>
-            {left(d) === 0 ? <small>{t('Sold out')}</small> : !serving ? null : qty === 0
-              ? <button type="button" class="round add" aria-label={`${t('Add')}: ${t(d.name)}`} onClick={() => change(d.id, 1)}>+</button>
-              : <span class="count"><button type="button" class="round" aria-label={`${t('One less')}: ${t(d.name)}`} onClick={() => change(d.id, -1)}>−</button><b aria-live="polite">{qty}</b><button type="button" class="round" aria-label={`${t('One more')}: ${t(d.name)}`} disabled={qty >= left(d)} onClick={() => change(d.id, 1)}>+</button></span>}
-          </div>
+          <section class="menu" key={section.key}>
+            <h2>{t(section.title)}</h2>
+            <p class="muted">{t(section.where)}{hours && `, ${hours}`}</p>
+            {serving && !open && <p class="tag warm">{t('Available {hours}', { hours })}</p>}
+            {list.map((d) => {
+              const rows = entries(d).map((e) => ({ ...e, qty: Math.min(cart[e.key] ?? 0, max(d)) }));
+              const full = rows.reduce((sum, r) => sum + r.qty, 0) >= max(d);
+              const can = serving && open && max(d) > 0;
+              return (
+                <div class="dish" key={d.id}>
+                  <div class="item">
+                    {dishIcon(d.name)}
+                    <span class="grow"><b>{t(d.name)}</b>{d.detail && <><br /><small>{t(d.detail)}</small></>}<br />{rwf(d.price)}{d.open && d.stock !== null && d.stock > 0 && d.stock <= 10 && <small>, {t('{n} left', { n: d.stock })}</small>}</span>
+                    {max(d) === 0 ? <small>{t('Sold out')}</small> : can && !d.choices.length && rows.map((r) => <Count key={r.key} name={t(d.name)} qty={r.qty} full={full} onChange={(by) => onChange(r.key, by)} />)}
+                  </div>
+                  {can && d.choices.length > 0 && rows.map((r) => <div class="choice" key={r.key}><span class="grow">{t(r.choice)}</span><Count name={`${t(d.name)}, ${t(r.choice)}`} qty={r.qty} full={full} onChange={(by) => onChange(r.key, by)} /></div>)}
+                </div>
+              );
+            })}
+          </section>
         );
       })}
     </>
@@ -271,23 +294,20 @@ export function Dishes({ dishes, cart, serving, onChange }: { dishes: Dish[]; ca
 
 export function Food() {
   const guest = useGuest();
-  const { cart, here } = useStore();
+  const { cart } = useStore();
   useClock(30_000);
   const serving = !!guest && phase(guest) === 'open';
   const [open, setOpen] = useState(false);
-  const [where, setWhere] = useState<string | null>(null);
   const dishes = guest?.dishes ?? [];
   const { lines, total, count } = basketOf(dishes, cart);
-  const change = (id: string, by: number) => setCart({ ...store.cart, [id]: Math.max(0, (store.cart[id] ?? 0) + by) });
+  const change = (key: string, by: number) => setCart({ ...store.cart, [key]: Math.max(0, (store.cart[key] ?? 0) + by) });
   const order = () => {
-    const chosen = placeName(guest?.units ?? [], where);
-    if (chosen) setHere(chosen);
-    submitOrder(uuid(), { kind: 'food', ...placeBody(where), total, lines });
+    submitOrder(uuid(), { kind: 'food', total, lines });
     setCart({});
   };
   return (
     <>
-      <Head title={t('Order food')} color="blue"><p>{here ? `${t('A volunteer brings it to you')}, ${here}` : t('We deliver to your tent or room. Have its code ready, like T07.')}</p></Head>
+      <Head title={t('Order food')} color="blue"><p>{t('Pay here first, then show your paid order at the restaurant or the snack station (Main hall or Big tent).')}</p></Head>
       <main class="body list" style="gap:0;padding-top:6px">
         {guest && !serving && dishes.length > 0 && <p class="card yellow" style="margin:14px 0"><b>{opensAt(guest)}</b>{phase(guest) === 'before' && <><br />{t('You can look at the menu now and order when we start.')}</>}</p>}
         <Dishes dishes={dishes} cart={cart} serving={serving} onChange={change} />
@@ -295,7 +315,7 @@ export function Food() {
         {guest && !dishes.length && <Empty icon="menu" title={t('The menu isn’t ready yet.')} text={t('Look again a little later.')} />}
       </main>
       {serving && count > 0 && <div class="bar"><Button class="split" onClick={() => setOpen(true)}><span>{t('{n} in your order', { n: count })}</span><span>{rwf(total)}</span></Button></div>}
-      {serving && open && <WhoSheet title={t('Almost done')} action={`${t('Order')}, ${rwf(total)}`} place={where} onPlace={setWhere} onClose={() => setOpen(false)} onGo={order} />}
+      {serving && open && count > 0 && <WhoSheet title={t('Almost done')} action={`${t('Order')}, ${rwf(total)}`} onClose={() => setOpen(false)} onGo={order} />}
     </>
   );
 }

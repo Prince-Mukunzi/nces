@@ -28,8 +28,8 @@ const profileInput = z.object({ name: z.string().trim().min(2).max(60), phone: z
 const room = z.string().trim().max(12).regex(/^([\p{L}\d][\p{L}\d .-]*)?$/u).default('');
 const orderInput = z.discriminatedUnion('kind', [
   z.object({
-    id, kind: z.literal('food'), placeId: id.nullable(), room, total: z.int().min(0),
-    lines: z.array(z.object({ dishId: id, qty: z.int().min(1).max(50) })).min(1).max(30),
+    id, kind: z.literal('food'), total: z.int().min(0),
+    lines: z.array(z.object({ dishId: id, qty: z.int().min(1).max(50), choice: z.string().max(40).default('') })).min(1).max(30),
   }),
   z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), stays: z.array(z.union([z.object({ unitId: id, slots }), z.object({ roomType: z.string().max(60), slots })])).min(1).max(10), total: z.int().min(0) }),
 ]);
@@ -37,7 +37,7 @@ const claimInput = z.object({ id, orderId: id });
 const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), room, note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null) });
 
 const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
-  || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && (o.kind === 'food' ? o.place === message.place : o.stays.some((s) => s.unit === message.place)));
+  || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && o.stays.some((s) => s.unit === message.place));
 
 type Options = { logger?: boolean; publicUrl: string; wallets?: WalletKeys; behindCdn?: boolean };
 
@@ -227,13 +227,6 @@ export async function buildApp(pool: pg.Pool, options: Options) {
 
   app.delete<{ Params: { id: string } }>('/api/orders/:id', async (request) => {
     await tx(pool, async (db) => cancelOrder(db, id.parse(request.params.id), await guestId(db, request)));
-    return { ok: true };
-  });
-
-  app.post<{ Params: { id: string } }>('/api/orders/:id/received', async (request) => {
-    const guest = await guestId(pool, request);
-    await pool.query(`update orders set stage = 'delivered', delivered_at = coalesce(delivered_at, now()), updated_at = now()
-      where id = $1 and guest_id = $2 and kind = 'food' and status = 'paid' and stage in ('accepted', 'onway')`, [id.parse(request.params.id), guest]);
     return { ok: true };
   });
 

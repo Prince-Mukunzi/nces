@@ -50,7 +50,7 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
   const total = stay ? sumOf(picks) : what === 'food' ? basket.total : 0;
   const when = phase(staff);
   const closed = (what === 'food' && when !== 'open') || (what === 'care' && when === 'after');
-  const needsPlace = what === 'food' || (what === 'care' && when === 'open');
+  const needsPlace = what === 'care' && when === 'open';
   const ready = stay ? picks.length > 0 : what === 'food' ? basket.count > 0 : what === 'care';
   const orders = staff.orders.filter((o) => o.guestId === id);
 
@@ -68,7 +68,7 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
     const called = guest?.name ?? name.trim();
     const saved = !!guest || await change('PUT', `/guests/${id}`, { name: called, phone: phone ?? '' }, { label: `${t('Guest')}: ${called}` });
     const next = { id: uuid(), what, total, about: stay ? chosenLabel(stay, picks) : what === 'food' ? t('{n} food items', { n: basket.count }) : t('Pastor') };
-    const body = stay ? stayBody(stay, picks) : what === 'food' ? { kind: 'food', ...placeBody(place), total, lines: basket.lines }
+    const body = stay ? stayBody(stay, picks) : what === 'food' ? { kind: 'food', total, lines: basket.lines }
       : { topic: 'private', wanted: null, note: '', ...placeBody(needsPlace ? place : null), pastorId: null };
     if (saved && await change('POST', what === 'care' ? '/care' : '/orders', { id: next.id, ...body }, { as: id, also: next.id, label: `${called}: ${next.about}` })) setMade(next);
     setBusy(false);

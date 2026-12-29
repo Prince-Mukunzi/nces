@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { cleanPhone } from '../shared/momo.ts';
 import { hotelOnly } from '../shared/money.ts';
+import { lineLabel } from '../shared/menu.ts';
 import { bookingLabel, shiftNow, shiftStart } from '../shared/time.ts';
 import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffRefund, StaffState, TeamMember } from '../shared/types.ts';
 import { Fail, hash, hashPin, NO_ONE, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
@@ -28,7 +29,10 @@ const unitInput = z.object({
   kind: unitKind, name: name.max(12).transform((v) => v.toUpperCase()), label: z.string().trim().max(60), direction: z.string().trim().max(160),
   sleeps: z.int().min(1).max(50), priceHalf: money.nullable(), priceFull: money, open: z.boolean(),
 });
-const dishInput = z.object({ name, detail: z.string().trim().max(120), price: money, stock: z.int().min(0).max(100_000).nullable().optional(), open: z.boolean() });
+const sectionInput = z.enum(['snacks', 'lunch', 'breakfast', 'hot']);
+const dishInput = z.object({ name, detail: z.string().trim().max(120), price: money, stock: z.int().min(0).max(100_000).nullable().optional(), open: z.boolean(),
+  // Optional, so a phone on the older version can't move a dish.
+  section: sectionInput.optional(), choices: z.array(z.string().trim().min(1).max(40)).max(10).optional() });
 const eventInput = z.object({
   name, motto: z.string().trim().max(120), church: z.string().trim().max(80), firstDay: z.iso.date(), days: z.int().min(1).max(14), nights: z.int().min(0).max(14), dayStarts: clock, midday: clock, dayEnds: clock,
   payCode: z.string().trim().regex(/^\d{0,12}$/), payName: z.string().trim().max(60), payDial: z.string().trim().regex(/^[*#\d]*(\{code\}|\{amount\}|[*#\d])*$/).max(60),
@@ -194,7 +198,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     // Church staff, or someone with a second role. Hotel staff alone get no desk log, team list or count of pastor requests.
     const church = can('admin', 'money', 'usher', 'care');
     const rooms = hotel ? `or o.kind = 'room'` : '';
-    const scope = can('usher') ? `(o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or (o.stage = 'new' and $2::boolean)) or (o.status in ('unpaid', 'checking') and g.added_by = $1)) ${rooms}` : 'false';
+    const scope = can('usher') ? `(o.status = 'paid' and (o.kind <> 'food' or o.usher_id = $1 or $2::boolean) or (o.status in ('unpaid', 'checking') and g.added_by = $1)) ${rooms}` : 'false';
     const [{ payments, refunds }, orders, guests, care, waiting, careTickets, team, crew, desk, stats, invite] = await Promise.all([
       all || hotel ? office(revision.everything, readOffice) : { payments: [], refunds: [] },
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : hotel ? readOrders(pool, `o.kind = 'room'`) : [],
@@ -215,7 +219,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
     const whatOf = (order: (typeof orders)[number] | undefined, kind: string) => {
       if (!order) return kind;
-      return order.kind === 'food' ? order.lines.map((l) => `${l.qty} ${l.name}`).join(', ')
+      return order.kind === 'food' ? order.lines.map((l) => lineLabel(l)).join(', ')
         : bookingLabel(event, order);
     };
     const stays = new Map<string, StaffGuest['stays']>();
@@ -301,41 +305,27 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
-  app.post<Params>('/api/staff/orders/:id/stage', async (request) => {
+  /** One part of a paid order is handed over at its station. Each part can be collected once. */
+  app.post<Params>('/api/staff/orders/:id/give', async (request) => {
     const me = await staff(request, 'usher', 'admin');
-    const body = z.object({ stage: z.enum(['new', 'accepted', 'onway', 'delivered']), photo: z.string().max(900_000).optional() }).parse(request.body);
-    const { stage } = body;
+    const { section, given } = z.object({ section: sectionInput, given: z.boolean() }).parse(request.body);
     await tx(pool, async (db) => {
-      const order = await one<{ stage: string; usher_id: string | null }>(db,
-        `select stage, usher_id from orders where id = $1 and kind = 'food' and status = 'paid' for update`, [id.parse(request.params.id)]);
+      const order = await one<{ usher_id: string | null }>(db, `select usher_id from orders where id = $1 and kind = 'food' and status = 'paid' for update`, [id.parse(request.params.id)]);
       if (!order) throw new Fail(409, 'missing', 'That order is no longer active.');
-      if (order.usher_id && order.usher_id !== me.id && !me.roles.includes('admin')) throw new Fail(409, 'taken', 'Another volunteer already has this order.');
-      if (order.stage === 'delivered' && stage !== 'delivered') return;
-      await db.query(`update orders set stage = $2, usher_id = $3, photo = coalesce($4, photo), updated_at = now(),
-        accepted_at = case when $2 = 'new' then null else coalesce(accepted_at, now()) end,
-        delivered_at = case when $2 = 'delivered' then coalesce(delivered_at, now()) end where id = $1`,
-        [request.params.id, stage, stage === 'new' ? null : order.usher_id ?? me.id, body.photo ? readJpeg(body.photo) : null]);
-      await log(db, me, 'stage', { order: request.params.id, stage });
+      const changed = await db.query(`update order_lines l set given_at = case when $3 then now() end from dishes d
+        where l.order_id = $1 and d.id = l.dish_id and d.section = $2 and (l.given_at is null) = $3`, [request.params.id, section, given]);
+      if (!changed.rowCount) {
+        // The same tap sent twice on weak internet is fine. Someone else's is not.
+        if (!given || order.usher_id === me.id) return;
+        throw new Fail(409, 'given', 'This was already given out.');
+      }
+      const left = await one<{ all: boolean; some: boolean }>(db, 'select bool_and(given_at is not null) as all, bool_or(given_at is not null) as some from order_lines where order_id = $1', [request.params.id]);
+      const stage = left?.all ? 'delivered' : left?.some ? 'accepted' : 'new';
+      await db.query(`update orders set stage = $2, usher_id = $3, updated_at = now(), delivered_at = case when $2 = 'delivered' then now() end where id = $1`,
+        [request.params.id, stage, stage === 'new' ? null : me.id]);
+      await log(db, me, given ? 'food_given' : 'food_undone', { order: request.params.id });
     });
     return { ok: true };
-  });
-
-  app.post<Params>('/api/staff/orders/:id/assign', async (request) => {
-    const me = await staff(request, 'admin');
-    const { staffId } = z.object({ staffId: id }).parse(request.body);
-    const done = await pool.query(`update orders set usher_id = $2, stage = case when stage = 'new' then 'accepted' else stage end, accepted_at = coalesce(accepted_at, now())
-      where id = $1 and kind = 'food' and status = 'paid' and stage <> 'delivered'
-        and exists (select 1 from staff where id = $2 and active and not gone and 'usher' = any(roles))`, [id.parse(request.params.id), staffId]);
-    if (!done.rowCount) throw new Fail(409, 'missing', 'That order is no longer active.');
-    await log(pool, me, 'order_assigned', { order: request.params.id, staffId });
-    return { ok: true };
-  });
-
-  app.get<Params>('/api/staff/photo/:id', async (request, reply) => {
-    await staff(request, 'money', 'admin');
-    const found = await one<{ photo: Buffer | null }>(pool, 'select photo from orders where id = $1', [id.parse(request.params.id)]);
-    if (!found?.photo) throw new Fail(404, 'missing', 'There is no picture for this order.');
-    return reply.type('image/jpeg').send(found.photo);
   });
 
   app.post<Params>('/api/staff/care/:id', async (request) => {
@@ -591,9 +581,10 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.put<Params>('/api/staff/dishes/:id', async (request) => {
     const me = await staff(request, 'admin');
     const d = dishInput.parse(request.body);
-    await pool.query(`insert into dishes (id, name, detail, price, stock, open, sort) values ($1, $2, $3, $4, $5::int, $6, (select coalesce(max(sort), 0) + 1 from dishes))
-      on conflict (id) do update set name = excluded.name, detail = excluded.detail, price = excluded.price, stock = case when $7 then excluded.stock else dishes.stock end, open = excluded.open, gone = false`,
-      [id.parse(request.params.id), d.name, d.detail, d.price, d.stock ?? null, d.open, d.stock !== undefined]);
+    await pool.query(`insert into dishes (id, name, detail, price, stock, open, sort, section, choices) values ($1, $2, $3, $4, $5::int, $6, (select coalesce(max(sort), 0) + 1 from dishes), coalesce($8, 'snacks'), coalesce($9::text[], '{}'))
+      on conflict (id) do update set name = excluded.name, detail = excluded.detail, price = excluded.price, stock = case when $7 then excluded.stock else dishes.stock end, open = excluded.open, gone = false,
+        section = coalesce($8, dishes.section), choices = coalesce($9::text[], dishes.choices)`,
+      [id.parse(request.params.id), d.name, d.detail, d.price, d.stock ?? null, d.open, d.stock !== undefined, d.section ?? null, d.choices ?? null]);
     await log(pool, me, 'dish_saved', { dish: request.params.id, ...d });
     return { ok: true };
   });

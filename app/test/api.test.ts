@@ -12,7 +12,7 @@ const tentOrder = async (token: string, slots = [0, 2], total = 10000, index = 0
 };
 const foodOrder = async (token: string, name: string, qty: number) => {
   const dish = (await state(token)).dishes.find((d) => d.name === name);
-  return { id: uuid(), kind: 'food', placeId: (await state(token)).units.find((u) => u.name === 'T07')?.id, total: (dish?.price ?? 0) * qty, lines: [{ dishId: dish?.id, qty }] };
+  return { id: uuid(), kind: 'food', total: (dish?.price ?? 0) * qty, lines: [{ dishId: dish?.id, qty }] };
 };
 const order = async (token: string) => (await state(token)).orders[0];
 const expireAll = async () => {
@@ -44,19 +44,19 @@ test('a retry after a lost reply does not create a second order', async () => {
 });
 
 test('limited food never goes below zero and comes back when nobody pays', async () => {
-  await pool.query(`update dishes set stock = 5 where name = 'Fish'`);
+  await pool.query(`update dishes set stock = 5 where name = 'Breakfast'`);
   const people = await Promise.all(Array.from({ length: 12 }, () => guest()));
-  const body = await foodOrder(people[0] ?? '', 'Fish', 1);
+  const body = await foodOrder(people[0] ?? '', 'Breakfast', 1);
   const results = await Promise.all(people.map((p) => call(p, 'POST', '/orders', { ...body, id: uuid() })));
   expect(results.filter((r) => r.status === 200)).toHaveLength(5);
-  expect((await state(people[0] ?? '')).dishes.find((d) => d.name === 'Fish')?.stock).toBe(0);
+  expect((await state(people[0] ?? '')).dishes.find((d) => d.name === 'Breakfast')?.stock).toBe(0);
   await expireAll();
-  expect((await state(people[0] ?? '')).dishes.find((d) => d.name === 'Fish')?.stock).toBe(5);
+  expect((await state(people[0] ?? '')).dishes.find((d) => d.name === 'Breakfast')?.stock).toBe(5);
 });
 
 test('the server sets the price, not the phone', async () => {
   const token = await guest();
-  expect((await call(token, 'POST', '/orders', { ...(await foodOrder(token, 'Fish', 1)), total: 1 })).body['code']).toBe('price_changed');
+  expect((await call(token, 'POST', '/orders', { ...(await foodOrder(token, 'Breakfast', 1)), total: 1 })).body['code']).toBe('price_changed');
   expect((await call(token, 'POST', '/orders', await tentOrder(token, [0, 2], 5000))).body['code']).toBe('price_changed');
 });
 
@@ -148,28 +148,55 @@ test('the last admin cannot be removed, and invites die after use or five wrong 
   expect((await call('y'.repeat(30), 'POST', '/staff/join', { invite: key, pin: invite['pin'] })).status).toBe(410);
 });
 
-test('paid food goes to one volunteer, then delivered, and the guest can tap received', async () => {
+test('each part of a paid order is given out once, at its own station', async () => {
   const [a, b, money] = [await member('usher'), await member('usher'), await member('money')];
   const token = await guest();
-  const body = await foodOrder(token, 'Chicken', 1);
+  const dish = async (name: string) => (await state(token)).dishes.find((d) => d.name === name)?.id;
+  const body = { id: uuid(), kind: 'food', total: 7000, lines: [{ dishId: await dish('Breakfast'), qty: 1 }, { dishId: await dish('Full set'), qty: 1 }] };
+  const give = (who: string, section: string, given = true) => call(who, 'POST', `/staff/orders/${body.id}/give`, { section, given });
   await call(token, 'POST', '/orders', body);
   expect((await staffState(a.token)).orders).toHaveLength(0);
-  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
-  expect((await staffState(a.token)).orders[0]).toMatchObject({ place: 'T07', stage: 'new' });
-  const both = await Promise.all([a, b].map((u) => call(u.token, 'POST', `/staff/orders/${body.id}/stage`, { stage: 'accepted' })));
+  expect((await give(a.token, 'snacks')).body['code']).toBe('missing');
+  await call(money.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 7000 });
+  expect((await staffState(a.token)).orders[0]).toMatchObject({ stage: 'new' });
+  const both = await Promise.all([a, b].map((u) => give(u.token, 'snacks')));
   expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
   const winner = both[0]?.status === 200 ? a : b;
-  await call(winner.token, 'POST', `/staff/orders/${body.id}/stage`, { stage: 'onway' });
-  expect((await order(token))?.usher).toBe('Staff usher');
-  await call(token, 'POST', `/orders/${body.id}/received`);
+  expect((await give(winner.token, 'snacks')).status).toBe(200);
+  expect(await order(token)).toMatchObject({ stage: 'accepted', lines: [{ name: 'Full set', given: true }, { name: 'Breakfast', given: false }] });
+  expect((await give(b.token, 'breakfast')).status).toBe(200);
   expect((await order(token))?.stage).toBe('delivered');
+  await give(b.token, 'breakfast', false);
+  await give(b.token, 'snacks', false);
+  expect(await order(token)).toMatchObject({ stage: 'new', usher: '' });
+  expect((await give(token, 'snacks')).status).toBe(401);
+});
+
+test('lunch and breakfast are sold only in their hours, and the main dish needs a choice', async () => {
+  const token = await guest();
+  const dishes = (await state(token)).dishes;
+  const buy = async (time: string, name: string, choices: string[] = ['']) => {
+    vi.setSystemTime(Date.parse(`2026-12-30T${time}:00+02:00`));
+    const dish = dishes.find((d) => d.name === name);
+    const id = uuid();
+    const reply = await call(token, 'POST', '/orders', { id, kind: 'food', total: (dish?.price ?? 0) * choices.length, lines: choices.map((choice) => ({ dishId: dish?.id, qty: 1, choice })) });
+    if (reply.status === 200) await call(token, 'DELETE', `/orders/${id}`);
+    return reply.body['code'] ?? reply.status;
+  };
+  expect([await buy('06:59', 'Breakfast'), await buy('07:00', 'Breakfast'), await buy('09:59', 'Breakfast'), await buy('10:00', 'Breakfast')]).toEqual(['menu_closed', 200, 200, 'menu_closed']);
+  expect([await buy('12:59', 'Main dish', ['Fish']), await buy('13:00', 'Main dish', ['Fish']), await buy('15:00', 'Main dish', ['Fish'])]).toEqual(['menu_closed', 200, 'menu_closed']);
+  expect([await buy('14:00', 'Main dish'), await buy('14:00', 'Main dish', ['Goat']), await buy('14:00', 'Hot drink', ['Fish'])]).toEqual(['menu_closed', 'menu_closed', 'menu_closed']);
+  expect([await buy('23:30', 'Full set'), await buy('23:30', 'Hot drink')]).toEqual([200, 200]);
+  await pool.query(`update dishes set stock = 2 where name = 'Main dish'`);
+  expect([await buy('14:00', 'Main dish', ['Fish', 'Beef', 'Chicken']), await buy('14:00', 'Main dish', ['Fish', 'Beef'])]).toEqual(['sold_out', 200]);
+  expect((await state(token)).dishes.find((d) => d.name === 'Main dish')?.stock).toBe(2);
 });
 
 test('volunteers see new orders only during their shift, and no phone list', async () => {
   const admin = await member('admin');
   const usher = await member('usher');
   const token = await guest();
-  const body = await foodOrder(token, 'Chicken', 1);
+  const body = await foodOrder(token, 'Breakfast', 2);
   await call(token, 'POST', '/orders', body);
   await call(admin.token, 'POST', `/staff/orders/${body.id}/payment`, { id: uuid(), method: 'cash', amount: 10000 });
   vi.useRealTimers();
@@ -315,14 +342,14 @@ test('an approval stays once the guest has checked in', async () => {
 test('putting a dish back on the menu does not undo stock sold meanwhile', async () => {
   const admin = await member('admin');
   const token = await guest();
-  const dish = (await state(token)).dishes.find((d) => d.name === 'Beef');
-  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Beef', detail: '', price: 10000, stock: 5, open: true });
-  await call(token, 'POST', '/orders', await foodOrder(token, 'Beef', 2));
-  const beef = async () => (await state(token)).dishes.find((d) => d.name === 'Beef');
-  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Beef', detail: 'Spicy', price: 10000, open: true });
-  expect(await beef()).toMatchObject({ stock: 3, detail: 'Spicy' });
+  const dish = (await state(token)).dishes.find((d) => d.name === 'Breakfast');
+  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Breakfast', detail: '', price: 5000, stock: 5, open: true });
+  await call(token, 'POST', '/orders', await foodOrder(token, 'Breakfast', 2));
+  const breakfast = async () => (await state(token)).dishes.find((d) => d.name === 'Breakfast');
+  await call(admin.token, 'PUT', `/staff/dishes/${dish?.id}`, { name: 'Breakfast', detail: 'Spicy', price: 5000, open: true });
+  expect(await breakfast()).toMatchObject({ stock: 3, detail: 'Spicy' });
   await call(admin.token, 'POST', `/staff/dishes/${dish?.id}/open`, { open: false });
-  expect(await beef()).toMatchObject({ stock: 3, open: false });
+  expect(await breakfast()).toMatchObject({ stock: 3, open: false });
 });
 
 test('the team sees only people who booked, and checks their booking in', async () => {

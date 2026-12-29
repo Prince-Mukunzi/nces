@@ -66,7 +66,6 @@ function Waiting({ staff }: { staff: StaffState }) {
     ? Array.from({ length: event.shifts }, (_, i) => i + 1).filter((n) => shiftStart(event, n + 1) > now() && !volunteers.some((m) => m.shifts.includes(n))) : [];
   const firstEmpty = empty[0];
   const items: [number, string, string, string, IconName][] = [
-    [orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').length, '1 food order has nobody to deliver it', '{n} food orders have nobody to deliver them', 'deliver', 'deliver'],
     [staff.payments.filter((p) => p.status === 'checking').length, '1 payment is waiting to be checked', '{n} payments are waiting to be checked', 'orders', 'payments'],
     [orders.filter((o) => o.status === 'stuck').length, '1 booking needs your help', '{n} bookings need your help', 'orders', 'alert'],
     [staff.careWaiting, '1 person is waiting for a pastor', '{n} people are waiting for a pastor', 'care', 'care'],
@@ -105,7 +104,7 @@ function Stats({ staff }: { staff: StaffState }) {
     { label: 'Guests', icon: 'guests', big: String(staff.guests.length), note: t('{n} to check in', { n: stays.filter((o) => o.stage === 'new').length }), to: 'guests' },
     { label: 'Church money', icon: 'payments', big: rwf(received(staff, false)), note: t('{amount} not paid yet', { amount: rwf(owed(false)) }), to: 'orders' },
     ...(usesHotel(staff) ? [{ label: 'DOVE Hotel rooms', icon: 'room' as const, big: rwf(received(staff, true)), note: t('{amount} not paid yet', { amount: rwf(owed(true)) }), to: 'orders/hotel' }] : []),
-    { label: 'Food orders', icon: 'food', big: String(food.length), note: t('{n} to deliver', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' },
+    { label: 'Food orders', icon: 'food', big: String(food.length), note: t('{n} to collect', { n: food.filter((o) => o.stage !== 'delivered').length }), to: 'deliver' },
   ];
   return (
     <div class="stat-grid">{stats.map((s) => {

@@ -1,6 +1,7 @@
 import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { forHotel, HOTEL, hotelOnly } from '../../shared/money.ts';
+import { partsOf, SECTIONS } from '../../shared/menu.ts';
 import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
@@ -21,7 +22,7 @@ import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, 
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Deliveries'], ['care', 'Pastoral care']];
+const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Food orders'], ['care', 'Pastoral care']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
@@ -90,16 +91,6 @@ function Orders({ staff, item }: { staff: StaffState; item: string }) {
   );
 }
 
-function DeliveryPhoto({ id }: { id: string }) {
-  const [src, setSrc] = useState('');
-  useEffect(() => {
-    let url = '';
-    void fetch(`/api/staff/photo/${id}`, { headers: { authorization: `Bearer ${store.staffToken}` } }).then(async (r) => { if (r.ok) setSrc(url = URL.createObjectURL(await r.blob())); }).catch(() => undefined);
-    return () => URL.revokeObjectURL(url);
-  }, [id]);
-  return src ? <img class="proof" src={src} alt={t('Delivery photo')} /> : <i class="proof bone" />;
-}
-
 function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff: StaffState; admin: boolean; onClose: () => void }) {
   const [sure, setSure] = useState<'' | 'cancel' | 'delete'>('');
   const [moving, setMoving] = useState<number | null>(null);
@@ -113,13 +104,12 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
     <Sheet title={orderRef(order.number)} onClose={onClose}>
       <div class={`kind-line ${kindTone(order.kind)}`}><Icon name={order.kind} />{t(food ? 'Food order' : 'Place booking')}</div>
       <div class="row between wrap"><span class="amount">{rwf(order.total)}</span>{orderTag(order)}</div>
-      <dl class="facts"><dt>{t(food ? 'Order' : 'Booked')}</dt><dd><b>{titleOf(order)}</b></dd><dt>{t(food ? 'Bring it to' : 'For when')}</dt><dd>{food ? order.place : staysLabel(staff.event, order, lang())}</dd>
+      <dl class="facts"><dt>{t(food ? 'Order' : 'Booked')}</dt><dd><b>{titleOf(order)}</b></dd><dt>{t(food ? 'Collect at' : 'For when')}</dt><dd>{food ? partsOf(order.lines).map(({ section, lines }) => <div key={section.key}>{t(section.title)}: {t(section.collect)}{lines.every((l) => l.given) && `, ${t('Given out')}`}</div>) : staysLabel(staff.event, order, lang())}</dd>
         <dt>{t('Guest')}</dt><dd>{limited ? order.guest : <a href={`#/team/guests/${order.guestId}`}>{order.guest}</a>}</dd>{order.usher && <><dt>{t('Volunteer')}</dt><dd>{order.usher}</dd></>}<dt>{t('Asked')}</dt><dd>{when(order.createdAt)}</dd></dl>
       <Phone number={order.phone} />
       {order.status === 'stuck' && <p class="card yellow">{t(order.stays.length > 1 ? 'They paid after the hold ended and someone else has at least one of these places. Move those, or cancel and give the money back.' : 'They paid after the hold ended and someone else has this place. Move them, or cancel and give the money back.')}</p>}
       <OrderMoney order={order} staff={staff} />
       {limited && order.status === 'paid' && <StayRow stay={{ orderId: order.id, label: t(order.stage === 'new' ? 'Not here yet' : order.stage === 'out' ? 'Left' : 'Checked in'), stage: order.stage }} name={order.guest} />}
-      {order.hasPhoto && <DeliveryPhoto id={order.id} />}
       {(admin || limited) && !food && !ended && <section class="stack"><h3>{t(noNumber(order) ? 'Give a room number' : 'Move to another place')}</h3>
         {order.stays.map((s) => {
           const lost = order.status === 'stuck' && !s.held && !!staff.units.find((u) => u.id === s.unitId)?.busy.some((b) => overlaps(b, s.slots));
@@ -129,7 +119,6 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
             {open && <Select label={`${t('Move to another place')}: ${s.unit}`} hint={t('Choose a free one')} value={null} onPick={(unitId) => { setMoving(null); void run('move', { unitId, stayId: s.id }, t('Moved')); }} groups={order.kind !== 'room' ? [{ codes: true, options: staff.units.filter((u) => free(u, s.slots)).map((u) => ({ value: u.id, label: u.name })) }] : roomChoices(s, staff.units.filter((u) => free(u, s.slots)))} />}
           </div>;
         })}</section>}
-      {admin && food && order.status === 'paid' && order.stage !== 'delivered' && <div class="field"><span>{t('Volunteer')}</span><Select label={t('Volunteer')} hint={t('Nobody yet')} value={order.usherId} onPick={(staffId) => void run('assign', { staffId }, t('Saved'))} groups={[{ options: staff.team.filter((m) => m.active && m.roles.includes('usher')).map((m) => ({ value: m.id, label: m.name })) }]} /></div>}
       {sure === 'cancel' ? <><p>{t('This frees the place for others.')}</p><Button kind="light" onClick={async () => { if (await run('cancel', {}, t('Cancelled'))) onClose(); }}>{t('Yes, cancel it')}</Button></>
         : sure === 'delete' ? <><p>{t('This deletes the order and its payments from every list and report. It can’t be undone.')}</p><Button kind="light" onClick={remove}>{t('Yes, delete it')}</Button></>
         : <div class="row wrap">{!limited && !ended && !order.confirmed && <Button kind="text" onClick={() => setSure('cancel')}>{t('Cancel this order')}</Button>}{admin && <Button kind="text" onClick={() => setSure('delete')}>{t('Delete')}</Button>}</div>}
@@ -138,7 +127,7 @@ function OrderSheet({ order, staff, admin, onClose }: { order: StaffOrder; staff
 }
 
 function Menu({ staff }: { staff: StaffState }) {
-  const blank: Dish = { id: '', name: '', detail: '', price: 0, stock: null, open: true, sort: 0 };
+  const blank: Dish = { id: '', name: '', detail: '', price: 0, stock: null, open: true, sort: 0, section: 'snacks', choices: [] };
   const [dish, setDish] = useState<Dish | null>(null);
   const [find, setFind] = useState('');
   const put = ({ id, sort: _sort, stock, ...body }: Dish, withStock: boolean, done?: string) => change('PUT', `/dishes/${id}`, withStock ? { ...body, stock } : body, { label: `${t('Menu')}: ${body.name}`, ...(done ? { done } : {}) });
@@ -146,7 +135,7 @@ function Menu({ staff }: { staff: StaffState }) {
     e.preventDefault();
     if (!dish) return;
     const before = staff.dishes.find((d) => d.id === dish.id);
-    if (await put({ ...dish, id: dish.id || uuid() }, !before || before.stock !== dish.stock, t('Saved'))) setDish(null);
+    if (await put({ ...dish, id: dish.id || uuid(), choices: dish.choices.map((c) => c.trim()).filter(Boolean) }, !before || before.stock !== dish.stock, t('Saved'))) setDish(null);
   };
   const remove = async (d: Dish) => { if (await change('DELETE', `/dishes/${d.id}`, {}, { label: `${t('Remove')}: ${d.name}`, done: t('{name} removed', { name: d.name }), undo: () => void put(d, true) })) setDish(null); };
   const add = () => setDish(blank);
@@ -157,13 +146,16 @@ function Menu({ staff }: { staff: StaffState }) {
       {staff.dishes.length > 8 && <SearchBox label={t('Find an item')} value={find} onValue={setFind} />}
       <DataView name="menu" rows={list} id={(d) => d.id} narrowed={!!find.trim()} onOpen={setDish} empty={{ icon: 'menu', title: t('The menu is empty'), text: t('Add what the hotel can serve.'), children: <Button onClick={add}><Icon name="add" />{t('Add an item')}</Button> }} columns={[
         { label: t('Item'), spot: 'main', cell: (d) => <span class="row">{dishIcon(d.name)}<b>{d.name}</b></span>, sort: (d) => d.name },
+        { label: t('Section'), spot: 'sub', cell: (d) => t(SECTIONS.find((s) => s.key === d.section)?.title ?? ''), sort: (d) => SECTIONS.findIndex((s) => s.key === d.section) },
         { label: t('Description'), cell: (d) => d.detail },
         { label: t('Price'), spot: 'sub', num: true, cell: (d) => rwf(d.price), sort: (d) => d.price },
         { label: t('How many are left'), spot: 'sub', num: true, cell: (d) => (d.stock === null ? t('No limit') : t('{n} left', { n: d.stock })), sort: (d) => d.stock ?? 1e9 },
         { label: t('On the menu'), spot: 'side', cell: (d) => <Switch on={d.open && d.stock !== 0} label={`${t('On the menu')}: ${d.name}`} text={t(d.open && d.stock !== 0 ? 'On the menu' : 'Sold out')} onFlip={(open) => void change('POST', `/dishes/${d.id}/open`, { open }, { label: `${d.name}: ${t(open ? 'On the menu' : 'Sold out')}` })} />, sort: (d) => Number(!d.open) },
       ]} />
       {dish && <Sheet title={t(dish.id ? 'Change item' : 'Add an item')} onClose={() => setDish(null)}><form class="form" onSubmit={save}>
+        <Chips label={t('Section')} value={dish.section} options={SECTIONS.map((s) => ({ value: s.key, label: t(s.title) }))} onPick={(section) => setDish({ ...dish, section })} />
         <Field label={t('Name')} value={dish.name} onValue={(name) => setDish({ ...dish, name })} /><Field label={t('What’s in it (optional)')} value={dish.detail} onValue={(detail) => setDish({ ...dish, detail })} />
+        <Field label={t('Choices, with commas between them (optional)')} value={dish.choices.join(',')} onValue={(v) => setDish({ ...dish, choices: v ? v.split(',') : [] })} />
         <div class="two"><Field label={t('Price in RWF')} inputMode="numeric" value={String(dish.price)} onValue={(v) => setDish({ ...dish, price: Number(digits(v)) })} /><Field label={t('How many are left')} inputMode="numeric" placeholder={t('No limit')} value={dish.stock === null ? '' : String(dish.stock)} onValue={(v) => setDish({ ...dish, stock: digits(v) ? Number(digits(v)) : null })} /></div>
         <Button type="submit" disabled={!dish.name.trim()}>{t('Save')}</Button>{dish.id && <Button kind="text" onClick={() => remove(dish)}>{t('Remove')}</Button>}</form></Sheet>}
     </>
@@ -312,7 +304,7 @@ function ReportTable({ table, name }: { table: Report; name: string }) {
     {chosen && <Sheet title={String(shown(chosen.cells[main]) || table.title)} onClose={() => setChosen(null)}><dl class="facts">{table.columns.map((label, n) => n !== main && chosen.cells[n] !== '' && <Fragment key={label}><dt>{label}</dt><dd>{shown(chosen.cells[n])}</dd></Fragment>)}</dl></Sheet>}</>;
 }
 
-const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'deliver', care: 'care' };
+const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'food', care: 'care' };
 
 function Reports({ item }: { item: string }) {
   const [tables, setTables] = useState<Report[] | null>(null);

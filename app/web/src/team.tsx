@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { hotelOnly } from '../../shared/money.ts';
+import { lineLabel, partsOf, SECTIONS, type SectionInfo } from '../../shared/menu.ts';
 import { orderRef, shiftLabel, shiftNow, shiftStart } from '../../shared/time.ts';
-import type { Stage, StaffOrder, StaffState } from '../../shared/types.ts';
+import type { Line, Section, StaffOrder, StaffState } from '../../shared/types.ts';
 import { Book } from './book.tsx';
 import { CarePage } from './care.tsx';
 import { booking, change, hush, toast } from './desk.ts';
@@ -11,7 +12,7 @@ import { Guests } from './guests.tsx';
 import { addWords, lang, t } from './i18n.ts';
 import { teamDrawings } from './icons-team.ts';
 import { addDrawings, Icon } from './icons.tsx';
-import { DataView, Filters } from './list.tsx';
+import { Filters, SearchBox, Tag } from './list.tsx';
 import { rwTeam } from './rw-team.ts';
 import { pagesFor, PageHead, Shell, ShellSkeleton } from './shell.tsx';
 import { now, refreshStaff, send, setStaffToken, useClock, useStore } from './store.ts';
@@ -40,7 +41,6 @@ export default function Team({ section, item, invite }: { section: string; item:
   const { staff, staffToken, staffError, offline } = useStore();
   const office = staff?.me.roles.some((role) => role === 'admin' || role === 'money' || role === 'hotel');
   const signedIn = !!staff;
-  useRing(staff);
   useEffect(() => { if (signedIn) void (office ? loadAdmin() : Promise.resolve()).then(keepForOffline).catch(() => undefined); }, [signedIn, office]);
 
   if (section === 'join') return <Join invite={invite} />;
@@ -58,7 +58,7 @@ export default function Team({ section, item, invite }: { section: string; item:
     <Shell staff={staff} current={current}>
       {stillUp(staff).map((m) => <Told key={m.id} message={m} {...(staff.me.roles.includes('admin') ? { onRemove: () => removeMessage(m) } : {})} />)}
       {ADMIN.has(current) ? <Suspense fallback={<Skeleton tiles={3} />}><Admin section={current} item={item} staff={staff} /></Suspense>
-        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <Deliver staff={staff} /> : current === 'care' ? <CarePage staff={staff} />
+        : current === 'board' ? <Home staff={staff} /> : current === 'manage' ? <Manage /> : current === 'deliver' ? <GiveFood staff={staff} /> : current === 'care' ? <CarePage staff={staff} />
         : current === 'help' ? <><PageHead title={t('Help')} about={t('Answers for every part of the app. Tap a question to open it.')} /><Suspense fallback={<Skeleton />}><Guide roles={staff.me.roles} /></Suspense></> : <Guests staff={staff} open={item} />}
       {wanted && <Book staff={staff} want={wanted} />}
       {note && <div class="toast noprint" role={note.bad ? 'alert' : 'status'}><Icon name={note.bad ? 'alert' : 'done'} /><span>{note.text}</span>
@@ -121,89 +121,39 @@ function Join({ invite }: { invite: string }) {
   );
 }
 
-let audio: AudioContext | null = null;
-function ring() {
-  try {
-    audio ??= new AudioContext();
-    void audio.resume();
-    const start = audio.currentTime;
-    for (const [i, pitch] of [660, 880].entries()) {
-      const tone = audio.createOscillator();
-      const volume = audio.createGain();
-      tone.frequency.value = pitch;
-      volume.gain.setValueAtTime(0.25, start + i * 0.18);
-      volume.gain.exponentialRampToValueAtTime(0.001, start + i * 0.18 + 0.3);
-      tone.connect(volume).connect(audio.destination);
-      tone.start(start + i * 0.18);
-      tone.stop(start + i * 0.18 + 0.32);
-    }
-    navigator.vibrate?.([120, 80, 120]);
-  } catch { /* some phones have no sound until the first tap */ }
-}
-
-function useRing(staff: StaffState | null) {
-  const listens = staff?.me.roles.includes('usher') ?? false;
-  const fresh = listens ? staff?.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'new').map((o) => o.id) ?? [] : [];
-  const known = useRef<Set<string> | null>(null);
-  useEffect(() => {
-    if (!staff) return;
-    if (known.current && fresh.some((id) => !known.current?.has(id))) ring();
-    known.current = new Set(fresh);
-  }, [!staff, fresh.join()]);
-}
-
-const minutesSince = (iso: string | null) => (iso ? Math.max(0, Math.floor((now() - new Date(iso).getTime()) / 60_000)) : 0);
 export const Where = ({ code, direction }: { code: string; direction: string }) => <a class="where" href="#/map"><b>{code}</b>{direction && <small>{direction}</small>}</a>;
 
-function Deliver({ staff }: { staff: StaffState }) {
+type Part = { order: StaffOrder; section: SectionInfo; lines: Line[]; given: boolean };
+
+function GiveFood({ staff }: { staff: StaffState }) {
   useClock(20_000);
-  const [closing, setClosing] = useState<StaffOrder | null>(null);
-  const [sound, setSound] = useState(false);
-  const [show, setShow] = useState<'todo' | 'done'>('todo');
-  const move = (o: StaffOrder, stage: Stage, more: { photo?: string } = {}) => void change('POST', `/orders/${o.id}/stage`, { stage, ...more }, { label: `${orderRef(o.number)}: ${t({ new: 'Put back', accepted: 'Taken', onway: 'On its way', delivered: 'Delivered', in: '', out: '' }[stage])}`, ...(stage === 'delivered' ? { done: t('Delivered. Thank you!') } : {}) });
-  const food = staff.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage !== 'delivered').sort((a, b) => (a.paidAt ?? '').localeCompare(b.paidAt ?? ''));
-  const mine = food.filter((o) => o.stage !== 'new' && o.usherId === staff.me.id);
-  const others = food.filter((o) => o.stage !== 'new' && o.usherId !== staff.me.id);
-  const done = staff.orders.filter((o) => o.kind === 'food' && o.status === 'paid' && o.stage === 'delivered');
-  const fresh = food.filter((o) => o.stage === 'new');
+  const [show, setShow] = useState<Section | 'given'>('snacks');
+  const [find, setFind] = useState('');
+  const parts: Part[] = staff.orders.filter((o) => o.kind === 'food' && o.status === 'paid').sort((a, b) => (a.paidAt ?? '').localeCompare(b.paidAt ?? ''))
+    .flatMap((order) => partsOf(order.lines).map((p) => ({ ...p, order, given: p.lines.every((l) => l.given) })));
+  const within = (key: Section | 'given') => parts.filter((p) => (key === 'given' ? p.given : !p.given && p.section.key === key));
+  const needle = find.trim().toLowerCase();
+  // A search looks everywhere, so an order that was already collected is seen as collected.
+  const found = needle ? parts.filter(({ order: o }) => `${orderRef(o.number)} ${o.guest} ${o.phone} ${o.phone.replace(/^\+250/, '0')} ${o.code}`.toLowerCase().includes(needle)) : within(show);
+  const list = needle || show !== 'given' ? found : [...found].reverse();
   const shift = shiftNow(staff.event, now());
   const next = staff.me.shifts.find((n) => shiftStart(staff.event, n + 1) > now());
-
-  const card = (o: StaffOrder) => {
-    const stage = o.stage;
-    const wait = minutesSince(o.paidAt);
-    return (
-      <article key={o.id} class={`card stack ${wait >= 15 ? 'late' : stage === 'new' ? '' : 'out'}`}>
-        <div class="row between"><Where code={o.place} direction={o.direction} /><span>{wait >= 15 && <b>{t('Late')}, </b>}{wait} min</span></div>
-        <p><b>{o.lines.map((l) => `${l.qty} ${t(l.name)}`).join(', ')}</b></p>
-        <p>{orderRef(o.number)}, {o.guest}{o.usher && o.usherId !== staff.me.id && <><br /><small>{o.usher}</small></>}</p><Phone number={o.phone} />
-        {stage === 'new' && <Button onClick={() => move(o, 'accepted')}>{t('I’ll take it')}</Button>}
-        {stage === 'accepted' && <Button onClick={() => move(o, 'onway')}>{t('I have the food, going now')}</Button>}
-        {stage === 'onway' && <Button onClick={() => setClosing(o)}>{t('Delivered')}</Button>}
-        {stage === 'accepted' && <Button kind="text" onClick={() => move(o, 'new')}>{t('I can’t take it')}</Button>}
-      </article>
-    );
-  };
-  const deliver = (photo?: string) => {
-    if (closing) move(closing, 'delivered', photo ? { photo } : {});
-    setClosing(null);
-  };
+  const give = ({ order, section }: Part, given: boolean) => void change('POST', `/orders/${order.id}/give`, { section: section.key, given }, {
+    label: `${orderRef(order.number)}: ${t(given ? 'Given out' : 'Undone')}`, done: `${orderRef(order.number)}: ${t(given ? 'Given out' : 'Undone')}`, also: section.key, ...(given ? { undo: () => give({ order, section, lines: [], given }, false) } : {}),
+  });
   return (
     <>
-      <PageHead title={t('Deliver food')} about={staff.me.onDuty ? shift ? `${t('Shift')} ${shift}, ${shiftLabel(staff.event, shift, lang())}` : next ? `${t('Your next shift')}: ${shiftLabel(staff.event, next, lang())}` : t('The event hasn’t started yet.') : t('You’re off duty. New orders show during your shift.')}>
-        {!sound && <Button kind="light" class="small" onClick={() => { setSound(true); ring(); }}><Icon name="sound" />{t('Turn on sound')}</Button>}</PageHead>
-      <Filters label={t('Deliver food')} value={show} onPick={setShow} options={[{ value: 'todo', label: t('To do'), count: food.length }, { value: 'done', label: t('Delivered'), count: done.length }]} />
-      {show === 'done' ? <DataView name="delivered" rows={done} id={(o) => o.id} empty={{ icon: 'deliver', title: t('Nothing delivered yet') }} columns={[
-          { label: t('Place'), spot: 'main', cell: (o) => <b>{o.place}</b>, sort: (o) => o.place }, { label: t('Order'), spot: 'sub', cell: (o) => `${orderRef(o.number)}, ${titleOf(o)}`, sort: (o) => o.number },
-          { label: t('Guest'), spot: 'sub', cell: (o) => o.guest, sort: (o) => o.guest }, { label: t('Volunteer'), spot: 'side', cell: (o) => o.usher, sort: (o) => o.usher },
-        ]} /> : <>
-        {mine.length > 0 && <section class="stack"><h2>{t('Yours')}</h2><div class="grid">{mine.map(card)}</div></section>}
-        {others.length > 0 && <section class="stack"><h2>{t('With other volunteers')}</h2><div class="grid">{others.map(card)}</div></section>}
-        <section class="stack">{(mine.length > 0 || others.length > 0) && <h2>{t('Waiting')}</h2>}{fresh.length ? <div class="grid">{fresh.map(card)}</div> : <Empty icon="deliver" title={t('Nothing waiting. New orders ring here.')} />}</section></>}
-      {closing && <Sheet title={`${t('Delivered to')} ${closing.place}?`} onClose={() => setClosing(null)}>
-        <Button onClick={() => deliver()}>{t('Yes, delivered')}</Button>
-        <label class="btn light file">{t('Add a photo first')}<input type="file" accept="image/*" capture="environment" onChange={async (e) => { const file = e.currentTarget.files?.[0]; const small = file && await shrink(file, 900, 220_000); if (small) deliver(small); }} /></label>
-      </Sheet>}
+      <PageHead title={t('Give out food')} about={staff.me.onDuty ? shift ? `${t('Shift')} ${shift}, ${shiftLabel(staff.event, shift, lang())}` : next ? `${t('Your next shift')}: ${shiftLabel(staff.event, next, lang())}` : t('The event hasn’t started yet.') : t('You’re off duty. Orders show during your shift.')} />
+      <SearchBox label={t('Order number or name')} value={find} onValue={setFind} />
+      {!needle && <Filters label={t('Give out food')} value={show} onPick={setShow} options={[...SECTIONS.map((s) => ({ value: s.key, label: t(s.title), count: within(s.key).length })), { value: 'given' as const, label: t('Given out'), count: within('given').length }]} />}
+      {list.length ? <div class="grid">{list.slice(0, 60).map((p) => (
+        <article key={p.order.id + p.section.key} class={`card stack ${p.given ? 'out' : ''}`}>
+          <div class="row between"><span class="code">{orderRef(p.order.number)}</span><Tag tone={p.given ? 'off' : 'good'}>{t(p.given ? 'Given out' : 'Paid')}</Tag></div>
+          <p><b>{p.lines.map((l) => lineLabel(l, t)).join(', ')}</b><br /><small>{t(p.section.collect)}</small></p>
+          <p>{p.order.guest}{p.given && p.order.usher && <><br /><small>{p.order.usher}</small></>}</p>
+          {p.given ? <Button kind="text" onClick={() => give(p, false)}>{t('Undo')}</Button> : <Button onClick={() => give(p, true)}>{t('Give it out')}</Button>}
+        </article>))}</div>
+        : <Empty icon="food" title={t(needle ? 'No paid order found' : show === 'given' ? 'Nothing given out yet' : 'Nobody is waiting here')} text={needle ? t('Don’t give food out until the order shows as paid.') : ''} />}
     </>
   );
 }

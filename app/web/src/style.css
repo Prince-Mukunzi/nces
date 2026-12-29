@@ -61,9 +61,9 @@ button { cursor: pointer; touch-action: manipulation; }
 .card.row { display: flex; } .card.stack { display: flex; }
 .card.out { background: var(--bg); border: 3px solid var(--edge); }
 .card.yellow { background: var(--yellow); color: #111; border: 3px solid var(--edge); } .card.yellow small { color: #111; }
-.steps { display: flex; gap: 6px; margin-top: 10px; }
-.steps i { flex: 1; height: 12px; border-radius: 4px; border: 2px solid var(--edge); background: var(--bg); transition: background .4s; }
-.steps i.on { background: var(--yellow); }
+.menu { padding: 18px 0 6px; } .menu > .muted { margin: 2px 0 0; } .menu > .tag { margin-top: 8px; } .dish { border-bottom: 1px solid var(--line); } .dish .item { border-bottom: 0; }
+.choice { display: flex; align-items: center; gap: 12px; padding: 0 0 10px 56px; font-weight: 700; }
+.collect { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 10px 0; border-top: 1px solid var(--line); }
 
 .head { padding: calc(24px + env(safe-area-inset-top)) 20px 18px; display: flex; flex-direction: column; gap: 12px; border-bottom: 4px solid var(--edge); }
 .head .btn { align-self: flex-start; }

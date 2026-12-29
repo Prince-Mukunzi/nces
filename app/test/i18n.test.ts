@@ -29,8 +29,10 @@ function phrases(guestOnly = false): string[] {
   add(/^ +(?:<Sheet title=\{)?t\('((?:[^'\\]|\\.)*)'/gm, web);
   add(/new Fail\(\d+, '\w+', '((?:[^'\\]|\\.)*)'/g, server);
   add(/message: '((?:[^'\\]|\\.)*)'/g, server);
+  const menu = readFileSync('shared/menu.ts', 'utf8');
+  add(/(?:title|where|collect): '([^']+)'/g, menu);
   const seed = readFileSync('server/seed.ts', 'utf8');
-  for (const m of seed.matchAll(/\['([^']+)', '([^']*)', \d+\]/g)) { if (m[1]) found.add(m[1]); if (m[2]) found.add(m[2]); }
+  for (const m of seed.matchAll(/\['([^']+)', '([^']*)', \d+, '\w+'(?:, \[([^\]]*)\])?\]/g)) { if (m[1]) found.add(m[1]); if (m[2]) found.add(m[2]); for (const c of (m[3] ?? '').matchAll(/'([^']+)'/g)) if (c[1]) found.add(c[1]); }
   return [...found].filter((p) => /^[A-Z{1]|^(full day|shift|someone else|hasn)|^[a-z]+[a-z’]* [a-z{]/.test(p) && !/^(POST|PUT|GET|DELETE)$/.test(p)).sort();
 }
 
