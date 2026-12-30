@@ -52,7 +52,8 @@ The other way, and the only one without keys: guests dial the church's MoMo code
 
 - **Guests have no passwords.** Each phone makes a random secret; the server stores only its SHA-256 hash. An admin gives each staff member a password, stored with scrypt, and they sign in at `/admin` with their phone number: eight tries per number and 60 per address in ten minutes. Signing in replaces the secret, so the earlier phone is signed out. A new link clears the password.
 - **Roles are checked on the server** for every request. Hiding a button is never the protection.
-- **Pastoral notes** leave the server only for pastors. Reports hold only counts.
+- **The shared login** (role `deacon`) has a username, and each phone its own row in `sessions`, so phones don't sign each other out. A new password deletes them all. The server refuses it everything except pastoral requests.
+- **Pastoral notes** leave the server only for pastors and the shared login. That login gets a request only if the guest was told deacons read it (`care.deacons`); requests from before that, or from a phone on the older version, stay with the pastors. Reports hold only counts.
 - **Helping a guest** uses the staff secret plus the guest's ID. Changes are written to `audit`. Volunteers never receive phone numbers there, and cannot replace the number of someone who booked alone, since number plus code opens the bookings.
 - **Limits that matter** (recovery codes, joining, new guests) are counted in PostgreSQL, because copies of the server share no memory. Addresses and phone numbers are hashed there.
 - **Prices, stock and free places** are decided by the server. A database constraint makes double booking impossible.

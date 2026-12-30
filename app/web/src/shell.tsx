@@ -16,7 +16,7 @@ const PAGES: Page[] = [
   { key: 'guests', icon: 'guests', label: 'Guests', need: ['usher', 'money', 'admin'], bar: ['usher', 'money', 'admin'] },
   { key: 'orders', icon: 'payments', label: 'Payments', need: ['money', 'hotel', 'admin'], bar: ['money', 'hotel', 'admin'], count: (s) => s.payments.filter((p) => p.status === 'checking').length + s.orders.filter((o) => o.status === 'stuck').length },
   { key: 'rooms', icon: 'room', label: 'Rooms', need: ['hotel'], bar: ['hotel'], count: (s) => needRooms(s.orders).length },
-  { key: 'care', icon: 'care', label: 'Pastor requests', need: ['care', 'admin'], bar: ['care'], under: 'manage', count: (s) => (s.me.roles.includes('care') ? s.care.filter((c) => c.status === 'new').length : s.careWaiting) },
+  { key: 'care', icon: 'care', label: 'Pastor requests', need: ['care', 'deacon', 'admin'], bar: ['care', 'deacon'], under: 'manage', count: (s) => (s.me.roles.includes('care') || s.me.roles.includes('deacon') ? s.care.filter((c) => c.status === 'new').length : s.careWaiting) },
   { key: 'manage', icon: 'event', label: 'Manage', need: ['admin'], bar: ['admin'] },
   { key: 'menu', icon: 'menu', label: 'Menu', need: ['admin'], under: 'manage' },
   { key: 'locations', icon: 'locations', label: 'Places', need: ['admin'], under: 'manage' },
@@ -25,10 +25,10 @@ const PAGES: Page[] = [
   { key: 'event', icon: 'event', label: 'Settings', need: ['admin'], under: 'manage' },
   { key: 'signs', icon: 'signs', label: 'Print QR signs', need: ['admin'], under: 'event' },
   { key: 'clear', icon: 'remove', label: 'Clear test data', need: ['admin'], under: 'event' },
-  { key: 'help', icon: 'list', label: 'Help', need: ['usher', 'care', 'money', 'hotel', 'admin'] },
+  { key: 'help', icon: 'list', label: 'Help', need: ['usher', 'care', 'deacon', 'money', 'hotel', 'admin'] },
 ];
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
-const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', hotel: 'Hotel', admin: 'Admin' }[role]);
+const roleName = (role: Role) => t({ usher: 'Volunteer', money: 'Desk and cashier', care: 'Pastor', deacon: 'Deacons and pastors', hotel: 'Hotel', admin: 'Admin' }[role]);
 const allows = (roles: Role[], staff: StaffState) => roles.some((role) => staff.me.roles.includes(role));
 
 /** Food sold in the app, now or before. */
@@ -83,7 +83,7 @@ function Account({ staff, onClose }: { staff: StaffState; onClose: () => void })
       {first !== undefined && <div class="next-shift"><small>{t(first === shiftNow(event, now()) ? 'Your shift now' : 'Your next shift')}</small><b>{label(first)}</b>
         {later.length > 0 && <details><summary>{later.length === 1 ? t('1 more shift') : t('{n} more shifts', { n: later.length })}</summary>{later.map((n) => <p key={n}>{label(n)}</p>)}</details>}</div>}
       <nav class="links">{links.map(([to, text, icon]) => <a key={to} href={to} onClick={onClose}><Icon name={icon} /><span class="grow">{text}</span><Icon name="next" size={20} /></a>)}</nav>
-      <PasswordForm has={me.hasPassword} />
+      {!me.shared && <PasswordForm has={me.hasPassword} />}
     </Sheet>
   );
 }

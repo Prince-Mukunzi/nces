@@ -8,7 +8,7 @@ import { bookingLabel, shiftNow, shiftStart } from '../shared/time.ts';
 import type { CareTicket, CrewMember, DeskEntry, EventInfo, Role, StaffCare, StaffGuest, StaffOrder, StaffPayment, StaffRefund, StaffState, TeamMember } from '../shared/types.ts';
 import { Fail, hash, hashPin, NO_ONE, newPin, newSecret, pinMatches, readJpeg, secretOf } from './auth.ts';
 import { one, rows, tx, type Db } from './db.ts';
-import { limit } from './limit.ts';
+import { forgive, limit } from './limit.ts';
 import { answer, remember, REVISION, same, seen, type Live, type Revision } from './live.ts';
 import { addGuest, phoneOrNone } from './guests.ts';
 import { cancelOrder, confirmPayment, deleteOrder, expireHolds, giveBack, moveStay, recordPayment, rejectPayment, undoPayment } from './orders.ts';
@@ -21,7 +21,7 @@ const id = z.uuid();
 const name = z.string().trim().min(1).max(60);
 const money = z.int().min(0).max(10_000_000);
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const roles = z.array(z.enum(['usher', 'care', 'money', 'hotel', 'admin'])).min(1);
+const roles = z.array(z.enum(['usher', 'care', 'deacon', 'money', 'hotel', 'admin'])).min(1);
 const unitKind = z.enum(['tent', 'igitaka', 'room', 'hall', 'desk']);
 const shiftList = z.array(z.int().min(1).max(48)).max(48);
 
@@ -48,17 +48,22 @@ const DAY = 86_400_000;
 // A request for one pastor by name stays with them, unless they have left the team.
 const MAY_TAKE = '(w.id is null or w.id = $1 or not w.active or w.gone)';
 
-type Staff = { id: string; name: string; roles: Role[]; shifts: number[]; hasPassword: boolean };
+type Staff = { id: string; name: string; roles: Role[]; shifts: number[]; hasPassword: boolean; shared: boolean };
+const username = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9.-]{2,29}$/);
 const checkStrength = (password: string) => {
   if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
 };
+const careChange = z.object({
+  status: z.enum(['new', 'assigned', 'met', 'closed']), was: z.enum(['new', 'assigned', 'met']).default('new'),
+  staffId: id.nullable().default(null), going: z.string().trim().max(80).default(''), meetAt: z.iso.datetime().nullable().default(null), meetPlace: z.string().trim().max(80).default(''),
+});
 type GuestRow = Omit<StaffGuest, 'stays'>;
 type Params = { Params: { id: string } };
 
 export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; publicUrl: string }> = async (app, { pool, live, publicUrl }) => {
   async function staff(request: FastifyRequest, ...need: Role[]): Promise<Staff> {
     const secret = secretOf(request);
-    const person = secret && await one<Staff>(pool, 'select id, name, roles, shifts, password_hash is not null as "hasPassword" from staff where token_hash = $1 and active and not gone', [secret]);
+    const person = secret && await one<Staff>(pool, 'select id, name, roles, shifts, password_hash is not null as "hasPassword", username is not null as shared from staff where (token_hash = $1 or id = (select staff_id from sessions where token_hash = $1)) and active and not gone', [secret]);
     if (!person) throw new Fail(401, 'no_access', 'You’re signed out on this phone. Sign in again, or ask an admin for a new link.');
     if (need.length && !need.some((role) => person.roles.includes(role))) throw new Fail(403, 'role', 'Your role cannot do that.');
     return person;
@@ -123,10 +128,29 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { token };
   });
 
+  /** Every phone gets its own session, so signing in on one never signs out another. */
+  async function signInShared(request: FastifyRequest, name: string, password: string) {
+    // A whole group signs in within minutes, often from one Wi-Fi, so tries that work are not counted.
+    await limit(pool, 'shared-from', request.ip, 60, 10);
+    await limit(pool, 'shared', name, 30, 10);
+    const login = await one<{ id: string; password_hash: string }>(pool, 'select id, password_hash from staff where username = $1 and password_hash is not null and active and not gone', [name]);
+    const right = pinMatches(password, login?.password_hash ?? NO_ONE);
+    const token = newSecret();
+    // Locks the row, so a password changed meanwhile can't leave this session behind.
+    const saved = right && login && await pool.query(`with ok as (select id from staff where id = $2 and password_hash = $3 and active and not gone for update)
+      insert into sessions (token_hash, staff_id) select $1, id from ok`, [hash(token), login.id, login.password_hash]);
+    if (!login || !saved || !saved.rowCount) throw new Fail(401, 'sign_in', 'That username and password do not match.');
+    await Promise.all([forgive(pool, 'shared-from', request.ip), forgive(pool, 'shared', name)]);
+    await pool.query(`insert into audit (staff_id, action) values ($1, 'signed_in')`, [login.id]);
+    return { token };
+  }
+
   app.post('/api/staff/sign-in', async (request) => {
     const body = z.object({ phone: z.string().max(25), password: z.string().min(1).max(100) }).parse(request.body);
+    const shared = username.safeParse(body.phone);
+    if (shared.success) return signInShared(request, shared.data, body.password);
     const phone = cleanPhone(body.phone);
-    if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    if (!phone) throw new Fail(400, 'phone', 'Check the phone number or username.');
     await limit(pool, 'sign-in-from', request.ip, 60, 10);
     await limit(pool, 'sign-in', phone, 8, 10);
     const people = await rows<{ id: string; password_hash: string }>(pool, 'select id, password_hash from staff where phone = $1 and password_hash is not null and active and not gone order by id limit 5', [phone]);
@@ -142,6 +166,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.put('/api/staff/password', async (request) => {
     const me = await staff(request);
+    if (me.shared) throw new Fail(403, 'shared', 'Only an admin can change this password.');
     const { password, current } = z.object({ password: z.string().max(100), current: z.string().max(100).default('') }).parse(request.body);
     if (me.hasPassword) await checkPassword(me, current);
     checkStrength(password);
@@ -189,7 +214,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     }
     if (!revision) throw new Fail(503, 'not_set_up', 'The event has not been set up yet.');
     const can = (...r: Role[]) => r.some((role) => me.roles.includes(role));
-    const { event, units, roomTypes, dishes, messages } = await live.shared(revision);
+    const { event, units, roomTypes, dishes, messages, pastors } = await live.shared(revision);
     const version = `staff:${revision.everything}:${me.id}:${shiftNow(event, Date.now()) ?? (Date.now() < shiftStart(event, 1) ? 'before' : 'after')}`;
     if (seen(request, version)) return same(reply);
     const duty = onDuty(me, event);
@@ -204,14 +229,14 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       all || hotel ? office(revision.everything, readOffice) : { payments: [], refunds: [] },
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : hotel ? readOrders(pool, `o.kind = 'room'`) : [],
       all ? everyGuest(revision.everything, () => readGuests(true)) : volunteerGuests(revision.everything, () => readGuests(false)),
-      can('care') ? rows<StaffCare>(pool, `
-        select ${CARE_COLUMNS}, c.topic, c.party, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
+      can('care', 'deacon') ? rows<StaffCare>(pool, `
+        select ${CARE_COLUMNS}, c.staff_id as "staffId", c.topic, c.party, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
         from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id left join units u on u.id = c.place_id
-        where (c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met')) order by c.status desc, c.created_at`, [me.id]) : [],
+        where ${can('care') ? `(c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met'))` : `$1::uuid is not null and c.deacons and c.status in ('new', 'assigned', 'met')`} order by c.status desc, c.created_at`, [me.id]) : [],
       one<{ n: number }>(pool, `select count(*)::int as n from care where status = 'new'`),
-      can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.wanted, coalesce(w.name, '') as wants, c.staff_id as "staffId", coalesce(s.name, '') as helper, c.created_at as "createdAt"
+      can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.wanted, coalesce(w.name, '') as wants, c.staff_id as "staffId", coalesce(nullif(c.going, ''), s.name, '') as helper, c.created_at as "createdAt"
         from care c left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id where c.status in ('new', 'assigned') order by c.created_at`) : [],
-      can('admin') ? rows<TeamMember>(pool, 'select id, name, phone, roles, shifts, active, token_hash is not null as joined from staff where not gone order by name, id') : [],
+      can('admin') ? rows<TeamMember>(pool, 'select id, name, phone, roles, shifts, active, username, token_hash is not null or exists (select 1 from sessions x where x.staff_id = staff.id) as joined from staff where not gone order by name, id') : [],
       rows<CrewMember>(pool, 'select name, roles, shifts from staff where active and not gone and token_hash is not null order by name, id'),
       deskLog(revision.everything, readDeskLog),
       can('admin', 'care') ? careStats(revision.everything, () => readCareStats(pool)) : null,
@@ -231,7 +256,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const byId = new Map(orders.map((o) => [o.id, o]));
     const mine = (orderId: string) => all || byId.get(orderId)?.kind === 'room';
     const state: StaffState = {
-      me: { ...me, onDuty: duty }, event, units, roomTypes, dishes, receipts: [], care, careTickets, team, messages,
+      me: { ...me, onDuty: duty }, event, units, roomTypes, dishes, receipts: [], care, careTickets, team, messages, pastors: can('deacon') ? pastors : [],
       // A guest's code opens their bookings, so it never goes to the hotel.
       orders: can('usher') || !hotel ? orders : orders.map((o) => ({ ...o, code: '' })),
       refunds: refunds.filter((r) => mine(r.orderId)),
@@ -241,7 +266,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       inviteText: invite?.text ?? '',
       guests: !can('admin', 'money', 'usher') ? [] : guests.map((g) => ({ ...g, stays: stays.get(g.id) ?? [] })),
       payments: payments.filter((p) => mine(p.orderId)).map((p) => ({ ...p, what: whatOf(byId.get(p.orderId), p.kind) })),
-      careWaiting: church ? waiting?.n ?? 0 : 0,
+      careWaiting: church || can('deacon') ? waiting?.n ?? 0 : 0,
     };
     return answer(request, reply, version, state);
   });
@@ -329,12 +354,29 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
+  /** Deacons act for others, so they say who goes. `was` is what their phone showed, so two of them never send two people. */
+  async function sendSomeone(me: Staff, request: string, { status, was, staffId, going, meetAt, meetPlace }: z.infer<typeof careChange>) {
+    if (status === 'assigned') {
+      if (!staffId === !going) throw new Fail(400, 'who', 'Say who is going.');
+      if (staffId && !await one(pool, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [staffId])) throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
+    }
+    const done = status === 'assigned'
+      ? await pool.query(`update care set status = 'assigned', staff_id = $3, going = $4, meet_at = $5, meet_place = $6, answered_at = coalesce(answered_at, now())
+          where id = $1 and deacons and (status = $2 or (status = 'assigned' and staff_id = $3 and going = $4))`, [request, was, staffId ?? me.id, going, meetAt, meetPlace])
+      : status === 'new'
+        ? await pool.query(`update care set status = 'new', staff_id = null, going = '', wants_id = null, meet_at = null, meet_place = '', answered_at = null where id = $1 and deacons and status in ('new', $2)`, [request, was])
+        : await pool.query('update care set status = $3 where id = $1 and deacons and status in ($2, $3)', [request, was, status]);
+    if (!done.rowCount) throw new Fail(409, 'taken', 'Someone else is already helping.');
+    return { ok: true };
+  }
+
   app.post<Params>('/api/staff/care/:id', async (request) => {
-    const me = await staff(request, 'care');
-    const body = z.object({ status: z.enum(['new', 'assigned', 'met', 'closed']), meetAt: z.iso.datetime().nullable().default(null), meetPlace: z.string().trim().max(80).default('') }).parse(request.body);
+    const me = await staff(request, 'care', 'deacon');
+    const body = careChange.parse(request.body);
+    if (!me.roles.includes('care')) return sendSomeone(me, id.parse(request.params.id), body);
     const done = await pool.query(`update care set status = $2, staff_id = case when $2 = 'new' then null else $3::uuid end,
         meet_at = case when $2 = 'new' then null else coalesce($4, meet_at) end, meet_place = case when $2 = 'new' then '' when $5 <> '' then $5 else meet_place end,
-        wants_id = case when $2 = 'new' then null else wants_id end, answered_at = case when $2 = 'new' then null else coalesce(answered_at, now()) end
+        going = '', wants_id = case when $2 = 'new' then null else wants_id end, answered_at = case when $2 = 'new' then null else coalesce(answered_at, now()) end
       where id = $1 and status <> 'cancelled' and (staff_id = $3 or (staff_id is null and (wants_id is null or wants_id = $3 or not exists (select 1 from staff w where w.id = wants_id and w.active and not w.gone))))`, [id.parse(request.params.id), body.status, me.id, body.meetAt, body.meetPlace]);
     if (!done.rowCount) throw new Fail(409, 'taken', 'Someone else is already helping.');
     return { ok: true };
@@ -343,7 +385,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.post<Params>('/api/staff/care/:id/assign', async (request) => {
     const me = await staff(request, 'admin');
     const { staffId } = z.object({ staffId: id }).parse(request.body);
-    const done = await pool.query(`update care set staff_id = $2, status = 'assigned', answered_at = coalesce(answered_at, now()) where id = $1 and status in ('new', 'assigned')
+    const done = await pool.query(`update care set staff_id = $2, going = '', status = 'assigned', answered_at = coalesce(answered_at, now()) where id = $1 and status in ('new', 'assigned')
       and exists (select 1 from staff where id = $2 and active and not gone and 'care' = any(roles))`, [id.parse(request.params.id), staffId]);
     if (!done.rowCount) throw new Fail(409, 'missing', 'That request is no longer open.');
     await log(pool, me, 'care_assigned', { care: request.params.id, staffId });
@@ -651,17 +693,21 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 
   app.put<Params>('/api/staff/team/:id', async (request) => {
     const me = await staff(request, 'admin');
-    const body = z.object({ name, phone: z.string().max(25), roles, shifts: shiftList, active: z.boolean(), password: z.string().max(100).optional() }).parse(request.body);
-    const phone = cleanPhone(body.phone);
-    if (!phone) throw new Fail(400, 'phone', 'Check the phone number.');
+    const body = z.object({ name, phone: z.string().max(25), roles, shifts: shiftList, active: z.boolean(), password: z.string().max(100).optional(), username: username.nullable().default(null) }).parse(request.body);
+    // A login many people share opens pastoral requests and nothing more.
+    if (body.username ? body.roles.join() !== 'deacon' : body.roles.includes('deacon')) throw new Fail(400, 'role', 'Your role cannot do that.');
+    const phone = body.username ? '' : cleanPhone(body.phone);
+    if (phone === null) throw new Fail(400, 'phone', 'Check the phone number.');
     if (body.password !== undefined) checkStrength(body.password);
     await tx(pool, async (db) => {
-      await db.query(`insert into staff (id, name, phone, roles, active, shifts) values ($1, $2, $3, $4, $5, $6)
-        on conflict (id) do update set name = excluded.name, phone = excluded.phone, roles = excluded.roles, active = excluded.active, shifts = excluded.shifts, gone = false`,
-        [id.parse(request.params.id), body.name, phone, body.roles, body.active, body.shifts]);
+      if (body.username && await one(db, 'select 1 from staff where username = $1 and id <> $2', [body.username, request.params.id])) throw new Fail(409, 'username', 'That username is already used.');
+      await db.query(`insert into staff (id, name, phone, roles, active, shifts, username) values ($1, $2, $3, $4, $5, $6, $7)
+        on conflict (id) do update set name = excluded.name, phone = excluded.phone, roles = excluded.roles, active = excluded.active, shifts = excluded.shifts, username = excluded.username, gone = false`,
+        [id.parse(request.params.id), body.name, phone, body.roles, body.active, body.shifts, body.username]);
       // A new password signs out the phone they had, and ends any link still unused. An admin changing their own stays in.
       if (body.password !== undefined) {
         await db.query(`update staff set password_hash = $2, invite_hash = null, invite_until = null, pin_hash = null, token_hash = case when id = $3 then token_hash end where id = $1`, [request.params.id, hashPin(body.password), me.id]);
+        await db.query('delete from sessions where staff_id = $1', [request.params.id]);
         await log(db, me, 'team_password', { person: request.params.id });
       }
       await keepAnAdmin(db);
@@ -673,7 +719,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   app.delete<Params>('/api/staff/team/:id', async (request) => {
     const me = await staff(request, 'admin');
     await tx(pool, async (db) => {
-      await db.query('update staff set gone = true, token_hash = null, invite_hash = null, pin_hash = null, password_hash = null where id = $1', [id.parse(request.params.id)]);
+      await db.query('update staff set gone = true, token_hash = null, invite_hash = null, pin_hash = null, password_hash = null, username = null where id = $1', [id.parse(request.params.id)]);
+      await db.query('delete from sessions where staff_id = $1', [request.params.id]);
       await keepAnAdmin(db);
       await log(db, me, 'team_removed', { person: request.params.id });
     });
@@ -691,7 +738,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
 export async function makeInvite(db: Db, staffId: string, publicUrl: string) {
   const invite = newSecret();
   const pin = newPin();
-  const saved = await db.query(`update staff set invite_hash = $2, invite_until = now() + interval '7 days', pin_hash = $3, pin_tries = 0, password_hash = null where id = $1 and not gone`, [staffId, hash(invite), hashPin(pin)]);
+  const saved = await db.query(`update staff set invite_hash = $2, invite_until = now() + interval '7 days', pin_hash = $3, pin_tries = 0, password_hash = null where id = $1 and username is null and not gone`, [staffId, hash(invite), hashPin(pin)]);
   if (!saved.rowCount) throw new Fail(404, 'missing', 'That person was not found.');
   return { link: `${publicUrl}/#/join/${invite}`, pin };
 }
