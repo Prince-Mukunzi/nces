@@ -61,7 +61,7 @@ test('hotel staff check room payments, give the room and check the guest in', as
   expect((await staffState(hotel)).orders.find((o) => o.id === room)?.stays).toMatchObject([{ unit: 'R101', type: 'Single room' }]);
 });
 
-test('hotel staff cannot touch tents, church money, refunds, prices or people', async () => {
+test('hotel staff cannot touch tents, church money, refunds or people', async () => {
   const claimed = await claim(tent);
   const tentUnit = (await state(buyer)).units.find((u) => u.kind === 'tent')?.id ?? '';
   const refused: [Parameters<typeof call>[1], string, object?][] = [
@@ -69,11 +69,24 @@ test('hotel staff cannot touch tents, church money, refunds, prices or people', 
     ['POST', `/staff/orders/${tent}/payment`, { id: uuid(), method: 'cash', amount: 10000 }], ['POST', `/staff/orders/${tent}/move`, { unitId: tentUnit }], ['POST', `/staff/stays/${tent}`, { stage: 'in' }],
     ['POST', `/staff/orders/${room}/refund`, { id: uuid(), method: 'cash', amount: 1 }], ['POST', `/staff/orders/${room}/cancel`, {}], ['DELETE', `/staff/orders/${room}`],
     ['PUT', `/staff/units/${tentUnit}`, unit(tentUnit)], ['PUT', `/staff/units/${uuid()}`, unit(uuid(), 'tent')], ['POST', '/staff/units', { units: [unit(uuid(), 'tent')] }], ['DELETE', `/staff/units/${tentUnit}`],
-    ['PUT', '/staff/rooms', { total: 1, types: [] }], ['GET', '/staff/withdrawals'], ['GET', '/staff/reports/payments'], ['GET', '/staff/activity'], ['PUT', `/staff/guests/${uuid()}`, { name: 'New Guest', phone: '' }],
+    ['GET', '/staff/withdrawals'], ['GET', '/staff/reports/payments'], ['GET', '/staff/activity'], ['PUT', `/staff/guests/${uuid()}`, { name: 'New Guest', phone: '' }],
     ['PUT', `/staff/log/${uuid()}`, { kind: 'lost', item: 'Bag', detail: '', foundAt: '', owner: '', returned: false }], ['PUT', `/staff/team/${uuid()}`, { name: 'Me', phone: '0780000009', roles: ['admin'], shifts: [], active: true }],
   ];
   for (const [method, path, body] of refused) expect([path, (await call(hotel, method, path, body)).status]).toEqual([path, 403]);
   expect((await state(buyer)).orders.find((o) => o.id === tent)).toMatchObject({ status: 'checking', confirmed: 0 });
+});
+
+test('hotel staff change a room’s type, prices and counts, and the counts follow the type', async () => {
+  await pool.query(`update room_types set price = 35000 where name = 'Double room'`);
+  const counts = async () => Object.fromEntries((await state(buyer)).roomTypes.map((r) => [r.name, r.rooms]));
+  expect(await counts()).toMatchObject({ 'Single room': 13, 'Double room': 1 });
+  const found = (await state(buyer)).units.find((u) => u.name === 'ROOM 605');
+  const { id = '', busy: _busy, ...single } = found ?? { busy: [] };
+  for (let i = 0; i < 2; i++) expect((await call(hotel, 'PUT', `/staff/units/${id}`, { ...single, label: 'Double room', sleeps: 2, priceFull: 35000 })).status).toBe(200);
+  expect(await counts()).toMatchObject({ 'Single room': 12, 'Double room': 2 });
+  expect((await call(buyer, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ unitId: id, slots: [0, 2] }], total: 35000 })).status).toBe(200);
+  expect((await call(hotel, 'PUT', '/staff/rooms', { total: 58, types: [{ name: 'Double room', price: 36000, rooms: 12 }] })).status).toBe(200);
+  expect((await state(buyer)).roomTypes.find((r) => r.name === 'Double room')).toMatchObject({ price: 36000, rooms: 12 });
 });
 
 test('a second role adds to the hotel one', async () => {

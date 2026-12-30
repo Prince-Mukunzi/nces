@@ -10,7 +10,7 @@ import { PageHead } from './shell.tsx';
 import { uuid } from './store.ts';
 import { Button, Chips, Field, Phone, Sheet, Switch } from './ui.tsx';
 
-const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Checks bookings in and books for people'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['hotel', 'Hotel', 'Rooms only: checks room payments, gives room numbers and checks guests in'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, and sees who asked for a pastor']];
+const ROLES: [Role, string, string][] = [['usher', 'Volunteer', 'Checks bookings in and books for people'], ['money', 'Desk and cashier', 'Checks payments and helps walk-ins'], ['hotel', 'Hotel', 'Rooms only: room types, prices and numbers, room payments and check-in'], ['care', 'Pastor', 'Sees who asked for a pastor'], ['admin', 'Admin', 'Changes everything, and sees who asked for a pastor']];
 const SHARED = 'Deacons and pastors';
 const roleOf = (role: Role, language = lang()) => t(role === 'deacon' ? SHARED : ROLES.find(([r]) => r === role)?.[1] ?? '', {}, language);
 const digits = (v: string) => v.replace(/\D/g, '');

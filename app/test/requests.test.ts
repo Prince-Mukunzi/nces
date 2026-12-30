@@ -103,7 +103,7 @@ test('a message to one place reaches the people there, and stops when its time i
   await tell('Your key is ready', body.stays[0]?.unitId);
   await tell('Please move forward', hall?.id);
   await tell('Lunch is over', null, '2026-01-01T12:00:00.000Z');
-  await tell('Welcome', null, new Date(Date.now() + 60_000).toISOString());
+  await tell('Welcome', null, '2099-01-01T12:00:00.000Z');
   const texts = async (token: string) => (await state(token)).messages.map((m) => m.text).sort();
   expect(await texts(there)).toEqual(['Please move forward', 'Welcome', 'Your key is ready']);
   expect(await texts(elsewhere)).toEqual(['Please move forward', 'Welcome']);
@@ -250,7 +250,7 @@ test('guests choose their own room, once each, at the price of its type', async 
   const { units, event, roomTypes } = await state(one);
   const rooms = units.filter((u) => u.kind === 'room');
   expect([rooms.length, event.rooms]).toEqual([59, 59]);
-  expect(['Single room', 'Twin room', 'Double room', 'Triple room'].map((n) => rooms.filter((u) => u.label === n).length)).toEqual([14, 25, 11, 9]);
+  expect(['Single room', 'Twin room', 'Double room', 'Triple room'].map((n) => rooms.filter((u) => u.label === n).length)).toEqual([13, 25, 12, 9]);
   const idOf = (n: number) => rooms.find((u) => u.name === `ROOM ${n}`)?.id ?? '';
   const pick = (token: string, n: number, slots: number[], total: number) => call(token, 'POST', '/orders', { id: uuid(), kind: 'room', stays: [{ unitId: idOf(n), slots }], total });
 
