@@ -577,11 +577,19 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const me = await staff(request, 'hotel', 'admin');
     const u = unitInput.parse(request.body);
     await onlyRoomUnits(pool, me, [{ id: id.parse(request.params.id), kind: u.kind }]);
-    await pool.query(`insert into units (id, kind, name, label, sleeps, price_half, price_full, open, direction) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    await tx(pool, async (db) => {
+      const old = await one<{ label: string }>(db, `select label from units where id = $1 and kind = 'room' and not gone for update`, [request.params.id]);
+      // A room that changes type is one less of the old type to sell and one more of the new.
+      if (old && old.label !== u.label) {
+        await db.query('select 1 from room_types order by name for update');
+        await db.query('update room_types set rooms = greatest(rooms + case when name = $2 then 1 else -1 end, 0) where name in ($1, $2)', [old.label, u.label]);
+      }
+      await db.query(`insert into units (id, kind, name, label, sleeps, price_half, price_full, open, direction) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       on conflict (id) do update set name = excluded.name, label = excluded.label, sleeps = excluded.sleeps, price_half = excluded.price_half,
         price_full = excluded.price_full, open = excluded.open, direction = excluded.direction, gone = false`,
-      [id.parse(request.params.id), u.kind, u.name, u.label, u.sleeps, u.priceHalf, u.priceFull, u.open, u.direction]);
-    await log(pool, me, 'unit_saved', { unit: request.params.id, ...u });
+      [request.params.id, u.kind, u.name, u.label, u.sleeps, u.priceHalf, u.priceFull, u.open, u.direction]);
+      await log(db, me, 'unit_saved', { unit: request.params.id, ...u });
+    });
     return { ok: true };
   });
 
@@ -600,7 +608,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
   });
 
   app.put('/api/staff/rooms', async (request) => {
-    const me = await staff(request, 'admin');
+    const me = await staff(request, 'hotel', 'admin');
     const body = z.object({ total: z.int().min(0).max(1000), types: z.array(z.object({ name, price: money, rooms: z.int().min(0).max(1000).nullable() })).max(10) }).parse(request.body);
     await tx(pool, async (db) => {
       await db.query('update event set rooms = $1', [body.total]);

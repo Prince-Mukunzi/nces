@@ -428,7 +428,7 @@ export const rwTeam: Record<string, string> = {
   "Tents and food": "Amahema n’ibiryo",
   "Paid to": "Uwishyuwe",
   "{n} to check": "{n} byo kugenzura",
-  "Rooms only: checks room payments, gives room numbers and checks guests in": "Ibyumba gusa: agenzura ubwishyu bw’ibyumba, agatanga nimero akakira n’abashyitsi",
+  "Rooms only: room types, prices and numbers, room payments and check-in": "Ibyumba gusa: ubwoko, ibiciro na nimero by’ibyumba, ubwishyu bwabyo no kwakira abashyitsi",
   "Not here yet": "Ntaragera",
   "Left": "Yagiye",
   "Room numbers and who gets them": "Nimero z’ibyumba n’abo zihabwa",

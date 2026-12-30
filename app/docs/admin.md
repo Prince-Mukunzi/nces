@@ -17,7 +17,7 @@ Admins can see and change everything in the app.
 | --- | --- | --- |
 | Volunteer | Check bookings in, book for people | Phone list, payments, pastoral requests |
 | Desk and cashier | All of that, plus payments and reports | Pastoral requests |
-| Hotel | Rooms only: check room payments, add and give room numbers, check guests in | Church money, tents, food, other guests, guests' codes, pastoral requests. Cannot refund or change prices |
+| Hotel | Rooms only: change room types, prices, numbers and counts, check room payments, check guests in | Church money, tents, food, other guests, guests' codes, pastoral requests. Cannot refund |
 | Pastor | Answer pastoral requests | Booking list, payments |
 | Deacons and pastors (shared login) | See every pastoral request with its topic and note, say who goes | Everything else |
 | Admin | Everything in the app | Notes guests wrote to pastors before they were told that admins read them |

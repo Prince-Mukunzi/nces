@@ -17,7 +17,9 @@
 
 **Check in.** Open the order in **Payments** and tap **Check in**. Tap **Leaving** when they go.
 
-**Refunds, prices and the number of rooms.** Ask a church admin.
+**Change a room or a price.** Open **Rooms** and tap a room to change its type, number or direction. The count of each type follows by itself. For prices and the number of rooms, tap **Change** at the top. After adding or removing a room, change its type's count and the total there too. A new price is for new bookings only.
+
+**Refunds.** Ask a church admin.
 
 ## Kinyarwanda
 
@@ -36,4 +38,6 @@
 
 **Kwakira uhageze.** Fungura komande muri **Ubwishyu** ukande **Yinjiye**.
 
-**Gusubiza amafaranga, ibiciro n'umubare w'ibyumba.** Baza umuyobozi wo mu itorero.
+**Guhindura icyumba cyangwa igiciro.** Fungura **Ibyumba**, ukande icyumba uhindure ubwoko, nimero cyangwa aho giherereye. Umubare wa buri bwoko urihindura ubwawo. Ibiciro n'umubare w'ibyumba: kanda **Hindura** hejuru. Niwongeraho cyangwa ugakuraho icyumba, hindura aho n'umubare w'ubwoko bwacyo n'umubare wose. Igiciro gishya kireba abafata icyumba nyuma yaho gusa.
+
+**Gusubiza amafaranga.** Baza umuyobozi wo mu itorero.
