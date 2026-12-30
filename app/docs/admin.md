@@ -1,6 +1,6 @@
 # Admin guide
 
-Admins can change everything except pastoral requests, whose topics and notes stay with the pastors and deacons.
+Admins can see and change everything in the app.
 
 ## Before the event
 
@@ -20,7 +20,7 @@ Admins can change everything except pastoral requests, whose topics and notes st
 | Hotel | Rooms only: check room payments, add and give room numbers, check guests in | Church money, tents, food, other guests, guests' codes, pastoral requests. Cannot refund or change prices |
 | Pastor | Answer pastoral requests | Booking list, payments |
 | Deacons and pastors (shared login) | See every pastoral request with its topic and note, say who goes | Everything else |
-| Admin | Everything in the app | What a pastoral request is about, and who asked |
+| Admin | Everything in the app | Notes guests wrote to pastors before they were told that admins read them |
 
 One person can have several roles. Give only what they need.
 
@@ -32,7 +32,7 @@ One person can have several roles. Give only what they need.
 - **Refund.** Only admins can. Open the order in **Payments**, tap **Refund**, then choose **Send from Paypack**, **Cash** or **MoMo, by hand**. It cancels the booking and opens the place for others at once. If Paypack refuses, the money stays under **To give back**. **Look in Paypack** means the answer got lost: check there, and tap **It was not sent** only if it really wasn't.
 - **Withdraw.** In **Payments**, admins can send money from the church's Paypack account to a MoMo number. It asks for your password each time, can't be taken back, and the list shows who sent what. **Look in Paypack** means the answer got lost: check there before sending again.
 - **Manage, Team, Shared login for deacons.** One username and password for the whole group, on many phones at once. Send it to the group from the last step. If it leaks, give it a new password: every phone is signed out.
-- **Manage, Pastor requests.** You see each open request without the name or topic, how long it has waited, and the pastor the guest asked for. Give it to a pastor if nobody has taken it.
+- **Manage, Pastor requests.** You see who asked, their phone number, the topic and the pastor they asked for. Tap **Say who is going** and choose a pastor or write a name. Keep it private.
 - **Food ran out.** Turn the item off in **Menu**. If one choice runs out, such as fish, open the item and take it out of **Choices**.
 - **Send a message.** From **Home**, to everyone or to one place, for 30 minutes up to a whole shift, or until you remove it. One place means people who booked it or scanned its sign. Phones that are open show it within about half a minute. To take it down, tap **Remove** on the message itself, on any page. The team sees every message, so don't write anything private.
 - **Delete an entry.** Open the order or person and tap **Delete** or **Remove**. Deleting a person in **Guests** deletes their orders and payments too.

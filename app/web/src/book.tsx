@@ -69,7 +69,7 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
     const saved = !!guest || await change('PUT', `/guests/${id}`, { name: called, phone: phone ?? '' }, { label: `${t('Guest')}: ${called}` });
     const next = { id: uuid(), what, total, about: stay ? chosenLabel(stay, picks) : what === 'food' ? t('{n} food items', { n: basket.count }) : t('Pastor') };
     const body = stay ? stayBody(stay, picks) : what === 'food' ? { kind: 'food', total, lines: basket.lines }
-      : { topic: 'private', wanted: null, note: '', ...placeBody(needsPlace ? place : null), pastorId: null, told: true };
+      : { topic: 'private', wanted: null, note: '', ...placeBody(needsPlace ? place : null), pastorId: null, told: true, toldAdmins: true };
     if (saved && await change('POST', what === 'care' ? '/care' : '/orders', { id: next.id, ...body }, { as: id, also: next.id, label: `${called}: ${next.about}` })) setMade(next);
     setBusy(false);
   };
@@ -94,7 +94,7 @@ function Booking({ staff, want, onNext }: { staff: StaffState; want: Want; onNex
         {closed ? <Empty icon="clock" title={what === 'food' ? opensAt(staff) : t('The event has ended.')} />
           : stay ? <StayPicker key={stay} guest={staff} kind={stay} picks={picks} onPicks={(p) => { setPicks(p); setError(''); }} />
           : what === 'food' ? <div class="list"><Dishes dishes={staff.dishes} cart={cart} serving onChange={(dish, by) => setCart((c) => ({ ...c, [dish]: Math.max(0, (c[dish] ?? 0) + by) }))} /></div>
-          : what === 'care' && <p class="muted">{t(when === 'before' ? 'A pastor will call them to agree on a time and place.' : 'A pastor will come to them.')} {t('Tell them first: the pastors and deacons will see their name, phone number and request.')}</p>}
+          : what === 'care' && <p class="muted">{t(when === 'before' ? 'A pastor will call them to agree on a time and place.' : 'A pastor will come to them.')} {t('Tell them first: the pastors, deacons and admins will see their name, phone number and request.')}</p>}
         {needsPlace && !closed && ready && <PlacePick title={t('Where are they?')} all={staff.units} orders={orders} here={null} value={place} onPick={(p) => { setPlace(p); setError(''); }} />}
       </section>}
       {ready && !closed && <>

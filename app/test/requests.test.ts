@@ -295,15 +295,14 @@ test('a pastor can be asked for while registering, before the event', async () =
   expect((await ask(null)).body['code']).toBe('ended');
 });
 
-test('a pastor sees who is coming, an admin does not, and older phones can leave it out', async () => {
+test('a pastor and an admin see who is coming, and older phones can leave it out', async () => {
   const [token, pastor, admin] = [await guest(), await member('care'), await member('admin')];
   const placeId = (await state(token)).units[0]?.id;
   const ask = (extra: object) => call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: '', placeId, ...extra });
   expect((await ask({ party: 'couple' })).status).toBe(200);
   expect((await ask({})).status).toBe(200);
   expect((await ask({ party: 'crowd' })).status).toBe(400);
-  expect((await staffState(pastor.token)).care.map((c) => c.party).sort()).toEqual(['couple', null]);
-  expect(JSON.stringify(await staffState(admin.token))).not.toMatch(/couple|"party"/);
+  for (const { token: who } of [pastor, admin]) expect((await staffState(who)).care.map((c) => c.party).sort()).toEqual(['couple', null]);
 });
 
 test('a hotel room that is not in the list can be typed for a pastor, and food needs no place', async () => {

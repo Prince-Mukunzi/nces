@@ -123,7 +123,7 @@ test('staff only see and do what their role allows', async () => {
   const token = await guest('Private Person');
   await call(token, 'POST', '/care', { id: uuid(), topic: 'private', wanted: null, note: 'secret note', placeId: (await state(token)).units[0]?.id });
   expect((await staffState(care.token)).care[0]?.guest).toBe('Private Person');
-  for (const other of [usher, money, admin]) {
+  for (const other of [usher, money]) {
     const seen = await staffState(other.token);
     expect([seen.care, seen.careWaiting]).toEqual([[], 1]);
   }
@@ -233,7 +233,7 @@ test('volunteers see new orders only during their shift, and no phone list', asy
   expect(seen.guests.every((g) => g.phone === '')).toBe(true);
 });
 
-test('pastors plan a meeting; admin can reassign without seeing who asked', async () => {
+test('pastors plan a meeting; admin can reassign, and reads no note the guest did not expect them to', async () => {
   const [anna, ben, admin] = [await member('care'), await member('care'), await member('admin')];
   const token = await guest('Private Person');
   const careId = uuid();
@@ -241,7 +241,9 @@ test('pastors plan a meeting; admin can reassign without seeing who asked', asyn
   await call(anna.token, 'POST', `/staff/care/${careId}`, { status: 'assigned', meetAt: '2026-12-30T12:30:00.000Z', meetPlace: 'T07' });
   expect((await state(token)).care[0]).toMatchObject({ status: 'assigned', helper: 'Staff care', meetPlace: 'T07' });
   expect((await staffState(ben.token)).care).toHaveLength(0);
-  expect(JSON.stringify(await staffState(admin.token))).not.toMatch(/secret note|family/);
+  const seen = await staffState(admin.token);
+  expect(seen.care).toMatchObject([{ guest: 'Private Person', topic: 'family', note: '', noteHidden: true }]);
+  expect(JSON.stringify(seen)).not.toMatch(/secret note/);
   expect((await call(admin.token, 'POST', `/staff/care/${careId}/assign`, { staffId: ben.id })).status).toBe(200);
   expect((await staffState(ben.token)).care[0]?.note).toBe('secret note');
 });
