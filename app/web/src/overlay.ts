@@ -60,7 +60,7 @@ const RULES: [RegExp, Rule][] = [
   })],
   [/^care\/([^/]+)\/assign$/, (s, id, { staffId }) => ({ careTickets: edit(s.careTickets, id, { staffId, status: 'assigned', helper: s.team.find((m) => m.id === staffId)?.name ?? '' }) })],
   [/^care\/([^/]+)$/, (s, id, { status, staffId, going, meetAt, meetPlace }) => ({
-    care: status === 'closed' ? without(s.care, id) : edit(s.care, id, (c) => (status === 'new' ? { status, meetAt: null, meetPlace: '', wants: '', staffId: null, helper: '' } : { status, ...(status === 'assigned' && s.me.shared ? { staffId, helper: going || (s.pastors.find((p) => p.id === staffId)?.name ?? '') } : {}), meetAt: meetAt ?? c.meetAt, meetPlace: meetPlace || c.meetPlace })),
+    care: status === 'closed' ? without(s.care, id) : edit(s.care, id, (c) => (status === 'new' ? { status, meetAt: null, meetPlace: '', wants: '', staffId: null, helper: '' } : { status, ...(status === 'assigned' && going !== undefined ? { staffId, helper: going || (s.pastors.find((p) => p.id === staffId)?.name ?? '') } : {}), meetAt: meetAt ?? c.meetAt, meetPlace: meetPlace || c.meetPlace })),
   })],
   [/^log\/([^/]+)$/, (s, id, body, method) => ({ log: method === 'DELETE' ? without(s.log, id) : s.log.some((l) => l.id === id) ? edit(s.log, id, body as object) : [{ id, createdAt: new Date().toISOString(), by: s.me.name, mine: true, ...(body as object) } as StaffState['log'][number], ...s.log] })],
   [/^units\/([^/]+)$/, (s, id, body, method) => ({ units: method === 'DELETE' ? without(s.units, id) : put(s.units, { busy: [], ...s.units.find((u) => u.id === id), ...(body as object), id } as unknown as StaffState['units'][number]) })],

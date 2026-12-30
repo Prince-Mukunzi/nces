@@ -54,7 +54,7 @@ const checkStrength = (password: string) => {
   if (password.length < 8 || !/\p{L}/u.test(password)) throw new Fail(400, 'weak', 'Use at least 8 characters, with at least one letter.');
 };
 const careChange = z.object({
-  status: z.enum(['new', 'assigned', 'met', 'closed']), was: z.enum(['new', 'assigned', 'met']).default('new'),
+  status: z.enum(['new', 'assigned', 'met', 'closed']), was: z.enum(['new', 'assigned', 'met']).optional(),
   staffId: id.nullable().default(null), going: z.string().trim().max(80).default(''), meetAt: z.iso.datetime().nullable().default(null), meetPlace: z.string().trim().max(80).default(''),
 });
 type GuestRow = Omit<StaffGuest, 'stays'>;
@@ -219,6 +219,8 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     if (seen(request, version)) return same(reply);
     const duty = onDuty(me, event);
     const all = can('admin', 'money');
+    const sends = can('admin', 'deacon');
+    const readsNote = can('care') ? 'true' : can('admin') ? 'c.admins' : 'c.deacons';
 
     const hotel = hotelOnly(me.roles);
     // Church staff, or someone with a second role. Hotel staff alone get no desk log, team list or count of pastor requests.
@@ -229,10 +231,10 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       all || hotel ? office(revision.everything, readOffice) : { payments: [], refunds: [] },
       all ? everyOrder(revision.everything, () => readOrders(pool, 'true')) : can('usher') ? readOrders(pool, scope, [me.id, duty]) : hotel ? readOrders(pool, `o.kind = 'room'`) : [],
       all ? everyGuest(revision.everything, () => readGuests(true)) : volunteerGuests(revision.everything, () => readGuests(false)),
-      can('care', 'deacon') ? rows<StaffCare>(pool, `
-        select ${CARE_COLUMNS}, c.staff_id as "staffId", c.topic, c.party, c.note, g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
+      sends || can('care') ? rows<StaffCare>(pool, `
+        select ${CARE_COLUMNS}, c.staff_id as "staffId", c.topic, c.party, case when ${readsNote} then c.note else '' end as note, c.note <> '' and not ${readsNote} as "noteHidden", g.name as guest, g.phone, coalesce(u.direction, '') as direction, c.created_at as "createdAt"
         from care c join guests g on g.id = c.guest_id left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id left join units u on u.id = c.place_id
-        where ${can('care') ? `(c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met'))` : `$1::uuid is not null and c.deacons and c.status in ('new', 'assigned', 'met')`} order by c.status desc, c.created_at`, [me.id]) : [],
+        where ${sends ? `$1::uuid is not null and c.status in ('new', 'assigned', 'met')` : `(c.status = 'new' and ${MAY_TAKE}) or (c.staff_id = $1 and c.status in ('assigned', 'met'))`} order by c.status desc, c.created_at`, [me.id]) : [],
       one<{ n: number }>(pool, `select count(*)::int as n from care where status = 'new'`),
       can('admin') ? rows<CareTicket>(pool, `select c.id, c.status, c.wanted, coalesce(w.name, '') as wants, c.staff_id as "staffId", coalesce(nullif(c.going, ''), s.name, '') as helper, c.created_at as "createdAt"
         from care c left join staff s on s.id = c.staff_id left join staff w on w.id = c.wants_id where c.status in ('new', 'assigned') order by c.created_at`) : [],
@@ -256,7 +258,7 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     const byId = new Map(orders.map((o) => [o.id, o]));
     const mine = (orderId: string) => all || byId.get(orderId)?.kind === 'room';
     const state: StaffState = {
-      me: { ...me, onDuty: duty }, event, units, roomTypes, dishes, receipts: [], care, careTickets, team, messages, pastors: can('deacon') ? pastors : [],
+      me: { ...me, onDuty: duty }, event, units, roomTypes, dishes, receipts: [], care, careTickets, team, messages, pastors: sends ? pastors : [],
       // A guest's code opens their bookings, so it never goes to the hotel.
       orders: can('usher') || !hotel ? orders : orders.map((o) => ({ ...o, code: '' })),
       refunds: refunds.filter((r) => mine(r.orderId)),
@@ -354,26 +356,28 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
     return { ok: true };
   });
 
-  /** Deacons act for others, so they say who goes. `was` is what their phone showed, so two of them never send two people. */
-  async function sendSomeone(me: Staff, request: string, { status, was, staffId, going, meetAt, meetPlace }: z.infer<typeof careChange>) {
+  /** Deacons and admins act for others, so they say who goes. `was` is what their phone showed, so two of them never send two people. */
+  async function sendSomeone(me: Staff, request: string, { status, was = 'new', staffId, going, meetAt, meetPlace }: z.infer<typeof careChange>) {
     if (status === 'assigned') {
       if (!staffId === !going) throw new Fail(400, 'who', 'Say who is going.');
       if (staffId && !await one(pool, `select 1 from staff where id = $1 and active and not gone and 'care' = any(roles)`, [staffId])) throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
     }
     const done = status === 'assigned'
       ? await pool.query(`update care set status = 'assigned', staff_id = $3, going = $4, meet_at = $5, meet_place = $6, answered_at = coalesce(answered_at, now())
-          where id = $1 and deacons and (status = $2 or (status = 'assigned' and staff_id = $3 and going = $4))`, [request, was, staffId ?? me.id, going, meetAt, meetPlace])
+          where id = $1 and (status = $2 or (status = 'assigned' and staff_id = $3 and going = $4))`, [request, was, staffId ?? me.id, going, meetAt, meetPlace])
       : status === 'new'
-        ? await pool.query(`update care set status = 'new', staff_id = null, going = '', wants_id = null, meet_at = null, meet_place = '', answered_at = null where id = $1 and deacons and status in ('new', $2)`, [request, was])
-        : await pool.query('update care set status = $3 where id = $1 and deacons and status in ($2, $3)', [request, was, status]);
+        ? await pool.query(`update care set status = 'new', staff_id = null, going = '', wants_id = null, meet_at = null, meet_place = '', answered_at = null where id = $1 and status in ('new', $2)`, [request, was])
+        : await pool.query('update care set status = $3 where id = $1 and status in ($2, $3)', [request, was, status]);
     if (!done.rowCount) throw new Fail(409, 'taken', 'Someone else is already helping.');
+    if (status === 'assigned' && staffId) await log(pool, me, 'care_assigned', { care: request, staffId });
     return { ok: true };
   }
 
   app.post<Params>('/api/staff/care/:id', async (request) => {
-    const me = await staff(request, 'care', 'deacon');
+    const me = await staff(request, 'care', 'deacon', 'admin');
     const body = careChange.parse(request.body);
-    if (!me.roles.includes('care')) return sendSomeone(me, id.parse(request.params.id), body);
+    // An admin who is also a pastor may still have the older screen open, which sends no `was`.
+    if (!me.roles.includes('care') || (body.was && me.roles.includes('admin'))) return sendSomeone(me, id.parse(request.params.id), body);
     const done = await pool.query(`update care set status = $2, staff_id = case when $2 = 'new' then null else $3::uuid end,
         meet_at = case when $2 = 'new' then null else coalesce($4, meet_at) end, meet_place = case when $2 = 'new' then '' when $5 <> '' then $5 else meet_place end,
         going = '', wants_id = case when $2 = 'new' then null else wants_id end, answered_at = case when $2 = 'new' then null else coalesce(answered_at, now()) end

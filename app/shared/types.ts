@@ -130,7 +130,7 @@ export type StaffPayment = {
   hasImage: boolean;
   createdAt: string;
 };
-export type StaffCare = Care & { staffId: string | null; topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
+export type StaffCare = Care & { staffId: string | null; /** They wrote a note before being told that this person reads it. */ noteHidden: boolean; topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
 export type CareTicket = { id: string; status: CareStatus; wanted: string | null; wants: string; staffId: string | null; helper: string; createdAt: string };
 export type CareStats = {
   asked: number;
@@ -169,7 +169,7 @@ export type StaffState = {
   care: StaffCare[];
   careWaiting: number;
   careTickets: CareTicket[];
-  /** Who the deacons can send. Empty for everyone else. */
+  /** Who deacons and admins can send. Empty for everyone else. */
   pastors: Pastor[];
   careStats: CareStats | null;
   messages: Message[];

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { clockLabel, daysLeft, localTime, momentOf, shiftStart } from '../../shared/time.ts';
-import type { CareTicket, StaffCare, StaffState } from '../../shared/types.ts';
+import type { StaffCare, StaffState } from '../../shared/types.ts';
 import { change } from './desk.ts';
 import { PARTY_NAMES, TOPIC_NAMES } from './guest.tsx';
 import { t } from './i18n.ts';
@@ -12,15 +12,11 @@ import { Button, Empty, Field, MomentPick, Phone, Select, Sheet, when } from './
 
 export function CarePage({ staff }: { staff: StaffState }) {
   useClock(30_000);
-  const pastor = staff.me.roles.includes('care');
-  const admin = staff.me.roles.includes('admin');
-  const deacon = staff.me.roles.includes('deacon');
+  const sends = staff.me.roles.some((role) => role === 'admin' || role === 'deacon');
   return (
     <>
-      <PageHead title={t(pastor ? 'Requests' : 'Pastor requests')} about={t(pastor || deacon ? 'What people write here stays with the pastors and deacons.' : 'Names, topics and notes stay with the pastors and deacons.')} />
-      {pastor && <Queue staff={staff} />}
-      {deacon && <Send staff={staff} />}
-      {admin && <Tickets staff={staff} titled={pastor} />}
+      <PageHead title={t(sends ? 'Pastor requests' : 'Requests')} about={t('This is private. Keep it between the people who help them.')} />
+      {sends ? <Send staff={staff} /> : <Queue staff={staff} />}
     </>
   );
 }
@@ -40,6 +36,7 @@ const Asked = ({ care: c }: { care: StaffCare }) => (
     <div class="row between">{c.place || c.meetPlace ? <Where code={c.place || c.meetPlace} direction={c.direction} /> : <span class="grow"><b>{t('No place yet')}</b><br /><small>{t('Call to agree on a time and place.')}</small></span>}<b>{c.status === 'new' ? c.wanted ? when(c.wanted) : c.place ? t('Now') : '' : c.meetAt ? c.place ? clockLabel(Date.parse(c.meetAt)) : when(c.meetAt) : ''}</b></div>
     <p><b>{c.guest}</b>, {t(TOPIC_NAMES[c.topic])}{c.party && <><br />{t(PARTY_NAMES[c.party])}</>}</p><Phone number={c.phone} />
     {c.note && <p>{c.note}</p>}
+    {c.noteHidden && <p class="muted">{t('They also wrote a note. Only a pastor’s own login shows it.')}</p>}
   </>
 );
 
@@ -111,7 +108,6 @@ function Send({ staff }: { staff: StaffState }) {
   const set = (c: StaffCare, status: StaffCare['status']) => void change('POST', `/care/${c.id}`, { status, was: c.status }, { label: `${t('Pastoral care')}: ${c.guest}` });
   const waiting = staff.care.filter((c) => c.status === 'new');
   const taken = staff.care.filter((c) => c.status !== 'new');
-  const earlier = staff.careWaiting - waiting.length;
   const card = (c: StaffCare) => (
     <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
       <div class="row wrap">{c.status === 'new' ? <><Tag>{waited(c.createdAt)}</Tag>{c.wants && <Tag tone="warm">{t('Asked for {name}', { name: c.wants })}</Tag>}</> : <Tag tone="good">{t(c.status === 'met' ? 'Met: {name}' : 'Going: {name}', { name: c.helper })}</Tag>}</div>
@@ -124,8 +120,7 @@ function Send({ staff }: { staff: StaffState }) {
   );
   return (
     <>
-      <section class="stack"><h2>{t('Waiting')}</h2>{waiting.length ? <div class="grid">{waiting.map(card)}</div> : <Empty icon="care" title={t('Nobody is waiting.')} text={t('New requests appear here by themselves.')} />}
-        {earlier > 0 && <p class="muted">{earlier === 1 ? t('1 more person asked before deacons could see requests. The pastors have it.') : t('{n} more people asked before deacons could see requests. The pastors have them.', { n: earlier })}</p>}</section>
+      <section class="stack"><h2>{t('Waiting')}</h2>{waiting.length ? <div class="grid">{waiting.map(card)}</div> : <Empty icon="care" title={t('Nobody is waiting.')} text={t('New requests appear here by themselves.')} />}</section>
       {taken.length > 0 && <section class="stack"><h2>{t('Someone is going')}</h2><div class="grid">{taken.map(card)}</div></section>}
       {sending && <Sheet title={t('Who will meet {name}?', { name: sending.guest })} onClose={() => setSending(null)}>
         <form class="form" onSubmit={save}>
@@ -134,22 +129,5 @@ function Send({ staff }: { staff: StaffState }) {
           <MomentPick days={daysLeft(staff.event, now())} value={time} onValue={setTime} /><Field label={t('Where')} value={place} onValue={setPlace} />
           <Button type="submit" disabled={!ready}>{t('Tell the guest')}</Button></form></Sheet>}
     </>
-  );
-}
-
-function Tickets({ staff, titled }: { staff: StaffState; titled: boolean }) {
-  const pastors = staff.team.filter((m) => m.active && m.roles.includes('care')).map((m) => ({ value: m.id, label: m.name }));
-  const give = (c: CareTicket, staffId: string) => void change('POST', `/care/${c.id}/assign`, { staffId }, { label: t('Give to a pastor'), done: t('Saved') });
-  const card = (c: CareTicket, i: number) => (
-    <article class={`card stack ${c.status === 'new' ? '' : 'out'}`} key={c.id}>
-      <div class="row between wrap"><b>{t('Request')} {i + 1}</b><Tag tone={c.status === 'new' ? 'warm' : 'good'}>{c.status === 'new' ? waited(c.createdAt) : c.helper}</Tag></div>
-      <dl class="facts"><dt>{t('Asked')}</dt><dd>{when(c.createdAt)}</dd><dt>{t('Wants to meet')}</dt><dd>{c.wanted ? when(c.wanted) : t(Date.parse(c.createdAt) < shiftStart(staff.event, 1) ? 'To agree by phone' : 'Now')}</dd>{c.wants && <><dt>{t('Asked for')}</dt><dd>{c.wants}</dd></>}</dl>
-      <Select label={t('Give to a pastor')} hint={t('Give to a pastor')} value={c.staffId} onPick={(staffId) => give(c, staffId)} groups={[{ options: pastors }]} />
-    </article>
-  );
-  return (
-    <section class="stack">{titled && <h2>{t('All open requests')}</h2>}
-      {staff.careTickets.length ? <div class="grid">{staff.careTickets.map(card)}</div> : <Empty icon="care" title={t('No open requests')} text={t('New requests appear here by themselves.')} />}
-    </section>
   );
 }

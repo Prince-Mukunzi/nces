@@ -24,7 +24,7 @@ If the app asks for your MoMo number, type it, tap **Pay**, and approve the requ
 
 **Food.** Tap **Food menu** for the prices, places and hours. Food is not sold in the app: pay there before you eat. Breakfast (07:00–10:00), lunch (13:00–15:00) and hot drinks are in the restaurant. Snacks and drinks are in the Main hall and the Big tent, all day.
 
-**Talk to a pastor.** Tap **Talk to a pastor**, say who is coming (just you, a couple or a family), then **Ask for a pastor**. To choose a pastor, a time or a subject, open **Add details (optional)**. It is free. Our pastors and deacons see your name, phone number and what you write.
+**Talk to a pastor.** Tap **Talk to a pastor**, say who is coming (just you, a couple or a family), then **Ask for a pastor**. To choose a pastor, a time or a subject, open **Add details (optional)**. It is free. Our pastors, deacons and the event's admins see your name, phone number and what you write.
 
 **New phone, or lost everything?** Tap **Find my bookings** and type your phone number and the code from your pass. If you lost the code, go to the information desk.
 

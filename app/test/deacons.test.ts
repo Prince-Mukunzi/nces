@@ -75,15 +75,34 @@ test('deacons see every request with its topic and note, and nothing else', asyn
   for (const [method, path, body] of refused) expect([path, (await call(deacon, method, path, body)).status]).toEqual([path, 403]);
 });
 
-test('a request from someone who was not told about deacons stays with the pastors', async () => {
-  const { enter } = await shared();
-  const [pastor, token] = [await member('care'), await guest()];
+test('someone who was not told still gets help, and only a pastor reads their note', async () => {
+  const { admin, enter } = await shared();
+  const [pastor, token] = [await member('care'), await guest('Private Person')];
   const id = await ask(token, {});
   const deacon = await enter();
-  const seen = await staffState(deacon);
-  expect([seen.care, seen.careWaiting]).toEqual([[], 1]);
-  expect((await call(deacon, 'POST', `/staff/care/${id}`, { status: 'assigned', was: 'new', going: 'John' })).status).toBe(409);
-  expect((await staffState(pastor.token)).care).toHaveLength(1);
+  for (const who of [deacon, admin.token]) expect((await staffState(who)).care).toMatchObject([{ guest: 'Private Person', note: '', noteHidden: true }]);
+  expect((await staffState(pastor.token)).care).toMatchObject([{ note: 'secret note', noteHidden: false }]);
+  expect((await call(admin.token, 'POST', `/staff/care/${id}`, { status: 'assigned', was: 'new', going: 'John', meetPlace: 'T01' })).status).toBe(200);
+  expect((await state(token)).care[0]).toMatchObject({ helper: 'John' });
+});
+
+test('an admin reads a note only when the guest was told that admins do', async () => {
+  const { admin, enter } = await shared();
+  await ask(await guest());
+  const deacon = await enter();
+  expect((await staffState(deacon)).care[0]).toMatchObject({ note: 'secret note', noteHidden: false });
+  expect((await staffState(admin.token)).care[0]).toMatchObject({ note: '', noteHidden: true });
+  await ask(await guest(), { told: true, toldAdmins: true });
+  expect((await staffState(admin.token)).care.map((c) => c.note).sort()).toEqual(['', 'secret note']);
+});
+
+test('an admin who is also a pastor sees every request, and an older screen still works for their own', async () => {
+  const [both, anna, token] = [await member('admin', 'care'), await member('care'), await guest()];
+  await ask(token, { told: true, pastorId: anna.id });
+  const mine = await ask(token);
+  expect((await staffState(both.token)).care).toHaveLength(2);
+  for (const status of ['assigned', 'met', 'closed']) expect((await call(both.token, 'POST', `/staff/care/${mine}`, { status })).status).toBe(200);
+  expect((await staffState(both.token)).care).toHaveLength(1);
 });
 
 test('deacons say who goes, change it, and never send two people', async () => {
