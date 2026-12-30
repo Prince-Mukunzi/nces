@@ -34,7 +34,7 @@ const orderInput = z.discriminatedUnion('kind', [
   z.object({ id, kind: z.enum(['tent', 'igitaka', 'room']), stays: z.array(z.union([z.object({ unitId: id, slots }), z.object({ roomType: z.string().max(60), slots })])).min(1).max(10), total: z.int().min(0) }),
 ]);
 const claimInput = z.object({ id, orderId: id });
-const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), room, note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null) });
+const careInput = z.object({ id, topic: z.enum(['prayer', 'counselling', 'family', 'other', 'private']), wanted: z.iso.datetime().nullable(), placeId: id.nullable(), room, note: z.string().trim().max(400), pastorId: id.nullable().default(null), party: z.enum(['alone', 'couple', 'family']).nullable().default(null), told: z.boolean().default(false) });
 
 const reaches = (message: Message, orders: StaffOrder[]) => !message.place || message.kind === 'hall' || message.kind === 'desk'
   || orders.some((o) => o.status !== 'cancelled' && o.status !== 'expired' && o.stays.some((s) => s.unit === message.place));
@@ -274,8 +274,8 @@ export async function buildApp(pool: pg.Pool, options: Options) {
         throw new Fail(409, 'no_pastor', 'That pastor isn’t available anymore. Choose another one.');
       }
       const place = await placeOf(db, body.placeId, body.room);
-      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id, party, room) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) on conflict (id) do nothing',
-        [body.id, guest, body.topic, body.wanted, place.id, body.note, body.pastorId, body.party, place.room]);
+      await db.query('insert into care (id, guest_id, topic, wanted, place_id, note, wants_id, party, room, deacons) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (id) do nothing',
+        [body.id, guest, body.topic, body.wanted, place.id, body.note, body.pastorId, body.party, place.room, body.told]);
     });
     return { ok: true };
   });

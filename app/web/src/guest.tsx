@@ -346,7 +346,7 @@ export function Care() {
       <main class="full blue">
         <span class="big-icon">{icons.care}</span>
         <h1>{failed ? t('That didn’t go through') : waiting ? t('Sending…') : asked ? t('We’ve asked {name}', { name: asked.name }) : t('We’re finding you a pastor')}</h1>
-        <p>{failed ? t(failed.message) : waiting ? store.offline ? t('There’s no internet. It sends by itself when you’re connected. If you need someone now, speak to any volunteer.') : '' : place ? t('Stay near {place}. This screen tells you who is coming. Only the pastors can see your request.', { place }) : t('A pastor will call you to agree on a time and place.')}</p>
+        <p>{failed ? t(failed.message) : waiting ? store.offline ? t('There’s no internet. It sends by itself when you’re connected. If you need someone now, speak to any volunteer.') : '' : place ? t('Stay near {place}. This screen tells you who is coming. Only the pastors and deacons can see your request.', { place }) : t('A pastor will call you to agree on a time and place.')}</p>
         <a class="btn main wide" href="#/">{t('Back to home')}</a>
       </main>
     );
@@ -368,7 +368,7 @@ export function Care() {
   );
   return (
     <>
-      <Head title={t('Talk to a pastor')} color="blue"><p>{t('It’s free, and only the pastors see this.')}</p></Head>
+      <Head title={t('Talk to a pastor')} color="blue"><p>{t('It’s free. Our pastors and deacons will see your name, phone number and what you write.')}</p></Head>
       <main class="body">
         {before && <p class="card yellow">{t('We haven’t started yet. A pastor will call you to agree on a time and place.')}</p>}
         <h3>{t('Who is coming?')}</h3>
@@ -395,7 +395,7 @@ export function Care() {
       {open && <WhoSheet title={t('Ask for a pastor')} action={t('Send')} {...(before ? {} : { place: where, onPlace: setWhere })} onClose={() => setOpen(false)} onGo={() => {
         const id = uuid();
         const wanted = later && time ? momentOf(time) : null;
-        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, party, topic, wanted, note, ...placeBody(before ? null : where), pastorId: pastor || null } });
+        enqueue(profileJob(), { key: `care:${id}`, method: 'POST', path: '/care', token: store.profile.token, body: { id, party, topic, wanted, note, ...placeBody(before ? null : where), pastorId: pastor || null, told: true } });
         setSent(id);
       }} />}
     </>

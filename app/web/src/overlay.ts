@@ -15,7 +15,7 @@ const settled = <T extends Order>(order: T, confirmed: number): Partial<T> => {
 
 type Body = {
   stage: Stage; section: Section; given: boolean; staffId: string; unitId: string; stayId?: number; amount: number; reason: string; open: boolean;
-  status: StaffState['care'][number]['status']; meetAt: string | null; meetPlace: string; units: StaffState['units'];
+  status: StaffState['care'][number]['status']; going?: string; meetAt: string | null; meetPlace: string; units: StaffState['units'];
   total: number; types: { name: string; price: number; rooms: number | null }[];
   text: string; placeId: string | null; until: string | null;
 };
@@ -59,8 +59,8 @@ const RULES: [RegExp, Rule][] = [
     guests: method === 'DELETE' ? without(s.guests, id) : put(s.guests, { ...(s.guests.find((g) => g.id === id) ?? { id, code: '', addedBy: s.me.name, createdAt: new Date().toISOString(), stays: [] }), ...(body as object) } as StaffState['guests'][number]),
   })],
   [/^care\/([^/]+)\/assign$/, (s, id, { staffId }) => ({ careTickets: edit(s.careTickets, id, { staffId, status: 'assigned', helper: s.team.find((m) => m.id === staffId)?.name ?? '' }) })],
-  [/^care\/([^/]+)$/, (s, id, { status, meetAt, meetPlace }) => ({
-    care: status === 'closed' ? without(s.care, id) : edit(s.care, id, (c) => (status === 'new' ? { status, meetAt: null, meetPlace: '', wants: '' } : { status, meetAt: meetAt ?? c.meetAt, meetPlace: meetPlace || c.meetPlace })),
+  [/^care\/([^/]+)$/, (s, id, { status, staffId, going, meetAt, meetPlace }) => ({
+    care: status === 'closed' ? without(s.care, id) : edit(s.care, id, (c) => (status === 'new' ? { status, meetAt: null, meetPlace: '', wants: '', staffId: null, helper: '' } : { status, ...(status === 'assigned' && s.me.shared ? { staffId, helper: going || (s.pastors.find((p) => p.id === staffId)?.name ?? '') } : {}), meetAt: meetAt ?? c.meetAt, meetPlace: meetPlace || c.meetPlace })),
   })],
   [/^log\/([^/]+)$/, (s, id, body, method) => ({ log: method === 'DELETE' ? without(s.log, id) : s.log.some((l) => l.id === id) ? edit(s.log, id, body as object) : [{ id, createdAt: new Date().toISOString(), by: s.me.name, mine: true, ...(body as object) } as StaffState['log'][number], ...s.log] })],
   [/^units\/([^/]+)$/, (s, id, body, method) => ({ units: method === 'DELETE' ? without(s.units, id) : put(s.units, { busy: [], ...s.units.find((u) => u.id === id), ...(body as object), id } as unknown as StaffState['units'][number]) })],

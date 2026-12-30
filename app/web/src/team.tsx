@@ -50,7 +50,7 @@ export default function Team({ section, item, invite }: { section: string; item:
   const pages = pagesFor(staff);
   // Payments live inside Orders, so their old links land there.
   const asked = section === 'payments' ? 'orders' : section;
-  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? pages.some((page) => page.key === 'deliver') ? 'deliver' : 'guests' : staff.me.roles.includes('care') ? 'care' : hotelOnly(staff.me.roles) ? 'orders' : 'guests';
+  const first = staff.me.roles.includes('admin') ? 'board' : staff.me.roles.includes('usher') ? pages.some((page) => page.key === 'deliver') ? 'deliver' : 'guests' : staff.me.roles.some((role) => role === 'care' || role === 'deacon') ? 'care' : hotelOnly(staff.me.roles) ? 'orders' : 'guests';
   const current = pages.find((page) => page.key === asked)?.key ?? first;
   const note = toast();
   const wanted = booking();
@@ -83,7 +83,7 @@ function SignIn() {
   };
   return (
     <form class="form wide" onSubmit={submit} noValidate>
-      <Field label={t('Phone')} name="username" type="tel" inputMode="tel" autoComplete="username" placeholder="078 123 4567" value={phone} onValue={setPhone} />
+      <Field label={t('Phone number or username')} name="username" autoComplete="username" autoCapitalize="none" spellcheck={false} value={phone} onValue={setPhone} />
       <Field label={t('Password')} name="password" type="password" autoComplete="current-password" value={password} onValue={setPassword} />
       {error && <p class="error" role="alert">{error}</p>}
       <Button type="submit" disabled={busy || !phone.trim() || !password}>{t(busy ? 'One moment…' : 'Sign in')}</Button>

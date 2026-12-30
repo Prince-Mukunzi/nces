@@ -4,7 +4,7 @@ export type UnitKind = StayKind | 'hall' | 'desk';
 export type OrderKind = StayKind | 'food';
 export type OrderStatus = 'unpaid' | 'checking' | 'paid' | 'stuck' | 'expired' | 'cancelled';
 export type Stage = 'new' | 'accepted' | 'onway' | 'delivered' | 'in' | 'out';
-export type Role = 'usher' | 'care' | 'money' | 'hotel' | 'admin';
+export type Role = 'usher' | 'care' | 'deacon' | 'money' | 'hotel' | 'admin';
 export type Slots = [from: number, to: number];
 
 export type EventInfo = {
@@ -130,7 +130,7 @@ export type StaffPayment = {
   hasImage: boolean;
   createdAt: string;
 };
-export type StaffCare = Care & { topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
+export type StaffCare = Care & { staffId: string | null; topic: Topic; party: Party | null; note: string; guest: string; phone: string; direction: string; createdAt: string };
 export type CareTicket = { id: string; status: CareStatus; wanted: string | null; wants: string; staffId: string | null; helper: string; createdAt: string };
 export type CareStats = {
   asked: number;
@@ -145,7 +145,7 @@ export type CareStats = {
 export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; by: string; mine: boolean; createdAt: string };
 export type Activity = { id: number; at: string; who: string; action: string; about: string };
 export type Report = { title: string; columns: string[]; rows: (string | number)[][] };
-export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean };
+export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean; /** Set on a login that many phones share. */ username: string | null };
 
 export type CrewMember = { name: string; roles: Role[]; shifts: number[] };
 export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'; amount: number; by: string; createdAt: string; sending: 'waiting' | 'sent' | null };
@@ -154,7 +154,7 @@ export type StaffRefund = { id: string; orderId: string; method: 'cash' | 'momo'
 export type Withdrawals = { balance: number | null; list: { id: string; phone: string; amount: number; status: 'waiting' | 'sent' | 'failed' | 'unsure'; reason: string; by: string; order: number | null; createdAt: string }[] };
 
 export type StaffState = {
-  me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean; hasPassword: boolean };
+  me: { id: string; name: string; roles: Role[]; shifts: number[]; onDuty: boolean; hasPassword: boolean; shared: boolean };
   crew: CrewMember[];
   event: EventInfo;
   units: Unit[];
@@ -169,6 +169,8 @@ export type StaffState = {
   care: StaffCare[];
   careWaiting: number;
   careTickets: CareTicket[];
+  /** Who the deacons can send. Empty for everyone else. */
+  pastors: Pastor[];
   careStats: CareStats | null;
   messages: Message[];
   inviteText: string;

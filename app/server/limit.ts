@@ -12,3 +12,5 @@ export async function limit(db: Db, what: string, who: string, max: number, minu
   }
   if ((tried?.count ?? 0) > max) throw new Fail(429, 'slow_down', 'Too many tries. Wait a few minutes and try again.');
 }
+
+export const forgive = (db: Db, what: string, who: string) => db.query('delete from attempts where key = $1', [hash(`${what}:${who}`)]);
