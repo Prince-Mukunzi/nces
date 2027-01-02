@@ -30,7 +30,7 @@ class Refused extends Error {
 
 const signedIn = z.object({ access: z.string().min(1) });
 const sent = z.object({ ref: z.string().min(1) });
-const events = z.object({ transactions: z.array(z.object({ event_kind: z.string(), data: z.object({ ref: z.string(), amount: z.number(), status: z.string().nullish() }) })).nullish() });
+const events = z.object({ transactions: z.array(z.object({ event_kind: z.string(), data: z.object({ ref: z.string(), amount: z.number(), fee: z.number().nullish(), status: z.string().nullish() }) })).nullish() });
 
 let token: { value: string; until: number } | undefined;
 
@@ -84,6 +84,20 @@ async function eventOf(ref: string, kind: 'CASHIN' | 'CASHOUT') {
   const { transactions } = events.parse(await paypack(`events/transactions?${new URLSearchParams({ ref, kind, limit: '20', offset: '0' })}`));
   return transactions?.find((e) => e.event_kind === 'transaction:processed' && e.data.ref === ref)?.data;
 }
+
+/** What Paypack took for each transaction, in its own words. One it does not answer for is left out, never guessed. */
+export async function chargesOf(list: { ref: string; kind: 'CASHIN' | 'CASHOUT' }[]): Promise<Map<string, number>> {
+  const [found, queue] = [new Map<string, number>(), takesPayments() ? list.filter((x) => x.ref) : []];
+  const next = async () => {
+    for (let x = queue.shift(); x; x = queue.shift()) {
+      const done = await eventOf(x.ref, x.kind).catch(() => undefined);
+      if (done?.status?.startsWith('success') && typeof done.fee === 'number') found.set(x.ref, done.fee);
+    }
+  };
+  await Promise.all(Array.from({ length: 10 }, next));
+  return found;
+}
+export const paypackBalance = async () => (takesPayments() ? paypack('merchants/me').then((me) => z.object({ balance: z.number() }).parse(me).balance, () => null) : null);
 
 type Asked = { id: string; orderId: string; ref: string; amount: number; old: boolean };
 
@@ -191,7 +205,7 @@ async function lookForPayouts(pool: pg.Pool, { ref = null, all = false }: { ref?
 
 export async function readWithdrawals(pool: pg.Pool): Promise<Withdrawals> {
   const [balance] = await Promise.all([
-    paypack('merchants/me').then((me) => z.object({ balance: z.number() }).parse(me).balance, () => null),
+    paypackBalance(),
     lookForPayouts(pool, { all: true }),
   ]);
   const list = await rows<Withdrawals['list'][number]>(pool, `select w.id, w.phone, w.amount, w.reason, s.name as by, (select o.number from refunds f join orders o on o.id = f.order_id where f.id = w.id) as "order", w.created_at as "createdAt",
