@@ -1,12 +1,12 @@
 import { forHotel, HOTEL } from '../shared/money.ts';
 import { lineLabel, SECTIONS } from '../shared/menu.ts';
-import { clockLabel, dateLabel, orderRef, placesOf, shiftNow, slotsLabel, staysLabel } from '../shared/time.ts';
+import { clockLabel, dateLabel, orderRef, localTime, placesOf, shiftNow, shiftStart, slotsLabel, staysLabel } from '../shared/time.ts';
 import type { OrderKind, Report, StayKind } from '../shared/types.ts';
 import { Fail } from './auth.ts';
 import { rows, type Db } from './db.ts';
 import { readEvent, readOrders, readUnits } from './read.ts';
 
-export const REPORTS = ['bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk'] as const;
+export const REPORTS = ['summary', 'bookings', 'allocation', 'rooms', 'sales', 'payments', 'deliveries', 'care', 'desk'] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 const at = (value: string | Date | null) => {
@@ -22,7 +22,48 @@ const minutes = (from: string | Date, to: string | Date) => (new Date(to).getTim
 const ORDER = { unpaid: 'Waiting for payment', checking: 'Payment being checked', paid: 'Paid', stuck: 'Needs help', expired: 'Not paid in time', cancelled: 'Cancelled' };
 const PAYMENT: Record<string, string> = { confirmed: 'Approved', rejected: 'Rejected', checking: 'Waiting' };
 
+async function careRows(db: Db): Promise<[string, number][]> {
+  const counts = await rows<{ status: string; n: number }>(db, `select status, count(*)::int as n from care group by status`);
+  const of = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c.n, 0);
+  return [['Requests', of('new', 'assigned', 'met', 'closed', 'cancelled')], ['Met', of('met', 'closed')], ['Waiting', of('new', 'assigned')], ['Cancelled by the guest', of('cancelled')]];
+}
+
+/** Totals only: this one is sent outside the team, so never a name, a phone or an order number. */
+async function summary(db: Db): Promise<Report[]> {
+  const [event, orders, units] = [await readEvent(db), await readOrders(db, 'true'), await readUnits(db)];
+  const day = (ms: number) => `${dateLabel(ms)} ${localTime(ms).slice(0, 4)}, ${clockLabel(ms)}`;
+  const paid = orders.filter((o) => o.status === 'paid');
+  const came = (list: typeof orders) => list.filter((o) => o.stage !== 'new').length;
+  const guests = (list: typeof orders) => new Set(list.map((o) => o.guestId)).size;
+  const sum = (list: { amount: number }[]) => list.reduce((n, x) => n + x.amount, 0);
+  const [tents, rooms] = [paid.filter((o) => o.kind === 'tent'), paid.filter((o) => o.kind === 'room')];
+  const nights = rooms.flatMap((o) => o.stays.map((s) => ({ type: s.type || s.unit, n: (s.slots[1] - s.slots[0]) / 2, amount: s.price })));
+  const taken = await rows<{ kind: OrderKind; method: string; n: number; amount: number }>(db, `
+    select o.kind, p.method, count(*)::int as n, sum(p.amount)::int as amount from payments p join orders o on o.id = p.order_id where p.status = 'confirmed' group by 1, 2`);
+  const back = await rows<{ kind: OrderKind; n: number; amount: number }>(db, 'select o.kind, count(*)::int as n, sum(f.amount)::int as amount from refunds f join orders o on o.id = f.order_id group by 1');
+  const money = (group: string, hotel: boolean) => {
+    const [mine, given] = [taken.filter((p) => forHotel(p.kind) === hotel), back.filter((f) => forHotel(f.kind) === hotel)];
+    const line = (name: string, list: { n: number; amount: number }[]) => [group, name, list.reduce((n, x) => n + x.n, 0), sum(list)];
+    return [line('Received by MoMo', mine.filter((p) => p.method !== 'cash')), line('Received in cash', mine.filter((p) => p.method === 'cash')), line('Given back', given), [group, 'Total kept', '', sum(mine) - sum(given)]];
+  };
+  const open = orders.filter((o) => o.status === 'unpaid' || o.status === 'checking' || o.status === 'stuck').length;
+  return [{ title: 'Summary for church leaders', columns: ['Group', 'Name', 'Number', 'Amount (RWF)'], rows: [
+    ['Event', event.name, '', ''], ['Event', `${event.church}, at ${HOTEL}`, '', ''],
+    ['Event', `${day(shiftStart(event, 1))} to ${day(shiftStart(event, event.shifts + 1))}`, '', ''], ['Event', `Numbers from the booking app on ${day(Date.now())}`, '', ''],
+    ['Guests', 'Booked and paid', guests(paid), ''], ['Guests', 'Checked in', guests(paid.filter((o) => o.stage !== 'new')), ''],
+    ['Guests', 'Bookings not paid in time or cancelled', orders.filter((o) => o.status === 'expired' || o.status === 'cancelled').length, ''],
+    ...(open ? [['Guests', 'Bookings still to settle', open, '']] : []),
+    ['Tents', `Tents used, of ${units.filter((u) => u.kind === 'tent').length}`, new Set(tents.flatMap((o) => o.stays.map((s) => s.unitId))).size, ''],
+    ['Tents', 'Paid bookings', tents.length, tents.reduce((n, o) => n + o.total, 0)], ['Tents', 'Bookings checked in', came(tents), ''],
+    ...[...new Set(nights.map((s) => s.type))].sort().map((type) => { const some = nights.filter((s) => s.type === type); return ['Rooms', `${type}, nights`, some.reduce((n, s) => n + s.n, 0), sum(some)]; }),
+    ['Rooms', 'Paid bookings', rooms.length, rooms.reduce((n, o) => n + o.total, 0)], ['Rooms', 'Bookings checked in', came(rooms), ''],
+    ...money('Church money', false), ...money(`${HOTEL} money, paid to the hotel`, true),
+    ...(await careRows(db)).map(([name, n]) => ['Pastoral care', name, n, '']),
+  ] }];
+}
+
 export async function report(db: Db, name: ReportName): Promise<Report[]> {
+  if (name === 'summary') return summary(db);
   const event = await readEvent(db);
   const isStay = `o.kind <> 'food'`;
 
@@ -98,11 +139,7 @@ export async function report(db: Db, name: ReportName): Promise<Report[]> {
     ];
   }
 
-  if (name === 'care') {
-    const counts = await rows<{ status: string; n: number }>(db, `select status, count(*)::int as n from care group by status`);
-    const of = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c.n, 0);
-    return [{ title: 'Pastoral care', columns: ['', 'Number'], rows: [['Requests', of('new', 'assigned', 'met', 'closed', 'cancelled')], ['Met', of('met', 'closed')], ['Waiting', of('new', 'assigned')], ['Cancelled by the guest', of('cancelled')]] }];
-  }
+  if (name === 'care') return [{ title: 'Pastoral care', columns: ['', 'Number'], rows: await careRows(db) }];
 
   if (name === 'desk') {
     const log = await rows<{ kind: string; item: string; detail: string; found_at: string; owner: string; returned: boolean; created_at: Date }>(db, 'select kind, item, detail, found_at, owner, returned, created_at from desk_log order by created_at');
