@@ -2,7 +2,7 @@ import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { forHotel, HOTEL, hotelOnly } from '../../shared/money.ts';
 import { partsOf, SECTIONS } from '../../shared/menu.ts';
-import { clockLabel, dateLabel, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
+import { clockLabel, dateLabel, localTime, orderRef, overlaps, shiftStart, slotsLabel, staysLabel } from '../../shared/time.ts';
 import type { Dish, EventInfo, Report, Slots, StaffOrder, StaffState, StayKind, Unit, UnitKind } from '../../shared/types.ts';
 import { ClearPage } from './clear.tsx';
 import { change, say } from './desk.ts';
@@ -22,7 +22,7 @@ import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, 
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const REPORTS: [string, string][] = [['summary', 'Summary for church leaders'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Food orders'], ['care', 'Pastoral care']];
+const REPORTS: [string, string][] = [['summary', 'Report for church leaders'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Food orders'], ['care', 'Pastoral care']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
@@ -32,7 +32,7 @@ export default function Admin({ section, item, staff }: { section: string; item:
   if (section === 'clear') return <ClearPage staff={staff} />;
   if (section === 'signs') return <Signs staff={staff} />;
   if (section === 'people') return <People staff={staff} />;
-  if (section === 'reports') return <Reports key={item} item={item} />;
+  if (section === 'reports') return <Reports key={item} item={item} staff={staff} />;
   return <EventPage staff={staff} />;
 }
 
@@ -309,11 +309,33 @@ function ReportTable({ table, name }: { table: Report; name: string }) {
 
 const REPORT_ICONS: Record<string, IconName> = { summary: 'reports', bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'food', care: 'care' };
 
-function Reports({ item }: { item: string }) {
+/** A page to send outside the team, laid out like a letter. */
+function Leaders({ staff, tables }: { staff: StaffState; tables: Report[] }) {
+  const { event } = staff;
+  const [glance, ...rest] = tables.filter((x) => !x.screen);
+  const checks = tables.find((x) => x.screen);
+  const year = (ms: number) => `${dateLabel(ms)} ${localTime(ms).slice(0, 4)}`;
+  const end = shiftStart(event, event.shifts + 1);
+  return <>
+    {checks && <section class="card yellow stack noprint"><h2>{t(checks.title)}</h2>{checks.rows.map(([what, text]) => <p key={what}><b>{what}.</b> {text}</p>)}</section>}
+    <article class="letter">
+      <header><img src="/logo.png" alt="" width="84" /><div><p>{event.church}</p><h2>{event.name}</h2><p>{HOTEL}, {year(shiftStart(event, 1))} to {year(end)}</p></div><b>Event report</b></header>
+      {glance && <dl>{glance.rows.map(([name, value]) => <div key={name}><dd>{shown(value)}</dd><dt>{name}</dt></div>)}</dl>}
+      {rest.map((table) => <section key={table.title} class={table.columns.length < 4 ? 'half' : ''}><h3>{table.title}</h3>
+        <table><thead><tr>{table.columns.map((c, n) => <th key={n} class={n ? 'figure' : ''}>{c}</th>)}</tr></thead>
+          <tbody>{table.rows.map((row) => <tr key={row[0]} class={/^(Total|Left)/.test(String(row[0])) ? 'sum' : ''}>{row.map((cell, n) => <td key={n} class={n ? 'figure' : ''} data-label={cell === '' ? undefined : table.columns[n]}>{shown(cell)}</td>)}</tr>)}</tbody></table>
+        {table.note && <small>{table.note}</small>}</section>)}
+      <footer>From the booking app, {year(Date.now())}, {clockLabel(Date.now())}</footer>
+    </article>
+  </>;
+}
+
+function Reports({ item, staff }: { item: string; staff: StaffState }) {
   const [tables, setTables] = useState<Report[] | null>(null);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
-  const title = REPORTS.find(([name]) => name === item)?.[1];
+  const open = REPORTS.filter(([name]) => name !== 'summary' || staff.me.roles.includes('admin'));
+  const title = open.find(([name]) => name === item)?.[1];
   const load = async () => {
     setFailed('');
     const reply = await send('GET', `/staff/reports/${item}`, store.staffToken);
@@ -326,19 +348,19 @@ function Reports({ item }: { item: string }) {
     setBusy(true);
     try {
       const { default: write } = await import('write-excel-file/browser');
-      await write(tables.map((table) => ({ sheet: table.title.slice(0, 31), data: [table.columns.map((value) => ({ value, fontWeight: 'bold' as const })), ...table.rows.map((row) => row.map((value) => ({ value })))], columns: table.columns.map((_, i) => ({ width: Math.min(44, Math.max(12, ...table.rows.slice(0, 200).map((r) => String(r[i] ?? '').length + 2))) })) }))).toFile(`${item}.xlsx`);
+      await write(tables.filter((table) => !table.screen).map((table) => ({ sheet: table.title.slice(0, 31), data: [table.columns.map((value) => ({ value, fontWeight: 'bold' as const })), ...table.rows.map((row) => row.map((value) => ({ value })))], columns: table.columns.map((_, i) => ({ width: Math.min(44, Math.max(12, ...table.rows.slice(0, 200).map((r) => String(r[i] ?? '').length + 2))) })) }))).toFile(`${item}.xlsx`);
     } catch { say(t('That did not go through. Try again.'), { bad: true }); }
     setBusy(false);
   };
   if (!title) return <><PageHead title={t('Reports')} about={t('Open one to read, print or download it')} />
-    <div class="grid reports">{REPORTS.map(([name, label]) => <a class="room" key={name} href={`#/team/reports/${name}`}><Glyph name={REPORT_ICONS[name] ?? 'reports'} /><b class="grow">{t(label)}</b><Icon name="next" /></a>)}</div></>;
+    <div class="grid reports">{open.map(([name, label]) => <a class="room" key={name} href={`#/team/reports/${name}`}><Glyph name={REPORT_ICONS[name] ?? 'reports'} /><b class="grow">{t(label)}</b><Icon name="next" /></a>)}</div></>;
   return (
     <>
-      {item === 'summary' && <style>{'@media print { @page { size: A4 portrait; margin: 12mm; } .total { font-size: 12px; } .total :is(th, td) { padding: 2px 6px; } }'}</style>}
+      {item === 'summary' && <style>{'@media print { @page { size: A4 portrait; margin: 12mm; } .page-head { display: none; } }'}</style>}
       <a class="backlink noprint" href="#/team/reports"><Icon name="back" size={20} />{t('All reports')}</a>
       <PageHead title={t(title)}><Button kind="light" disabled={!tables} onClick={() => print()}><Icon name="print" />{t('Print or save as PDF')}</Button><Button disabled={!tables || busy} onClick={excel}><Icon name="download" />{t('Download Excel')}</Button></PageHead>
       {failed ? <Empty icon="offline" title={t('This report didn’t open')} text={t(failed)}><Button onClick={load}><Icon name="refresh" />{t('Try now')}</Button></Empty>
-        : !tables ? <Skeleton rows={6} /> : tables.map((table, n) => <section class="stack" key={table.title}>{tables.length > 1 && <h2>{table.title}</h2>}{isGrouped(table) ? <Totals table={table} /> : <ReportTable table={table} name={`${item}-${n}`} />}</section>)}
+        : !tables ? <Skeleton rows={6} /> : item === 'summary' ? <Leaders staff={staff} tables={tables} /> : tables.map((table, n) => <section class="stack" key={table.title}>{tables.length > 1 && <h2>{table.title}</h2>}{isGrouped(table) ? <Totals table={table} /> : <ReportTable table={table} name={`${item}-${n}`} />}</section>)}
     </>
   );
 }

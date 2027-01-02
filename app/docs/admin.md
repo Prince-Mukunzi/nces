@@ -46,7 +46,7 @@ One person can have several roles. Give only what they need.
 
 ## After the event
 
-1. For the church leaders, open **Reports**, **Summary for church leaders** and tap **Print or save as PDF**. It has totals only, no names.
+1. For the church leaders, open **Reports**, **Report for church leaders** and tap **Print or save as PDF**. It shows the money by MoMo code, app and cash, with Paypack’s exact charges, and no names. Read the yellow box first; it is not printed.
 2. Download the other reports as Excel. Keep them somewhere private; they hold names and phone numbers.
 3. Ask whoever runs the server to make a last backup and then delete guest data, as in [deploy.md](deploy.md#after-the-event).
 

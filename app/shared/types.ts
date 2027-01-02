@@ -144,7 +144,7 @@ export type CareStats = {
 };
 export type DeskEntry = { id: string; kind: 'enquiry' | 'lost'; item: string; detail: string; foundAt: string; owner: string; returned: boolean; by: string; mine: boolean; createdAt: string };
 export type Activity = { id: number; at: string; who: string; action: string; about: string };
-export type Report = { title: string; columns: string[]; rows: (string | number)[][] };
+export type Report = { title: string; columns: string[]; rows: (string | number)[][]; note?: string; /** For whoever sends it, never printed. */ screen?: boolean };
 export type TeamMember = { id: string; name: string; phone: string; roles: Role[]; shifts: number[]; active: boolean; joined: boolean; /** Set on a login that many phones share. */ username: string | null };
 
 export type CrewMember = { name: string; roles: Role[]; shifts: number[] };

@@ -1,5 +1,6 @@
 export const rwTeam: Record<string, string> = {
-  "Summary for church leaders": "Incamake y’abayobozi b’itorero",
+  "Check before you send it": "Genzura mbere yo kohereza",
+  "Report for church leaders": "Raporo y’abayobozi b’itorero",
   "Sell food in the app": "Kugurisha amafunguro muri porogaramu",
   "Approved by the system": "Byemejwe na sisitemu",
   "Approved by {name}": "Byemejwe na {name}",

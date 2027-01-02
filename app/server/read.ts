@@ -99,3 +99,9 @@ export async function readCareStats(db: Db): Promise<CareStats> {
   ]);
   return { asked: 0, waiting: 0, assigned: 0, met: 0, cancelled: 0, minutes: null, ...totals, topics, pastors };
 }
+
+export async function careCounts(db: Db) {
+  const counts = await rows<{ status: string; n: number }>(db, 'select status, count(*)::int as n from care group by status');
+  const of = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c.n, 0);
+  return { asked: of('new', 'assigned', 'met', 'closed', 'cancelled'), met: of('met', 'closed'), waiting: of('new', 'assigned'), cancelled: of('cancelled') };
+}

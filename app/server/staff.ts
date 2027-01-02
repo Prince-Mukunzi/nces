@@ -15,6 +15,7 @@ import { cancelOrder, confirmPayment, deleteOrder, expireHolds, giveBack, moveSt
 import { notSent, readWithdrawals, withdraw } from './provider.ts';
 import { CARE_COLUMNS, readCareStats, readEvent, readOrders } from './read.ts';
 import { CLEARABLE, clearData, readActivity } from './records.ts';
+import { leadersReport } from './leaders.ts';
 import { report, REPORTS } from './report.ts';
 
 const id = z.uuid();
@@ -428,6 +429,12 @@ export const staffRoutes: FastifyPluginAsync<{ pool: pg.Pool; live: Live; public
       await log(db, me, 'cleared', { what });
       return cleared;
     });
+  });
+
+  app.get('/api/staff/reports/summary', async (request) => {
+    const me = await staff(request, 'admin');
+    await log(pool, me, 'report', { which: 'summary' });
+    return { tables: await leadersReport(pool) };
   });
 
   app.get<{ Params: { name: string } }>('/api/staff/reports/:name', async (request) => {
