@@ -183,8 +183,8 @@ const TOPICS: Topic[] = [
     `**No internet on one phone**: it’s that phone; work waits and sends later.\n**No internet on every phone**: open /api/health on the app’s address. If it doesn’t say ok, call whoever runs the server.\n**Too many tries**: wait 10 minutes.\n**The whole app is down**: write orders on paper with name, place and amount, and add them later under **Guests**.`,
     `**Nta interineti kuri telefoni imwe**: ni iyo telefoni; ibyakozwe birategereza bikoherezwa nyuma.\n**Nta interineti kuri telefoni zose**: fungura /api/health kuri aderesi ya porogaramu. Niba itanditse ok, hamagara ushinzwe seriveri.\n**Wagerageje kenshi**: tegereza iminota 10.\n**Porogaramu yose yahagaze**: andika komande ku rupapuro, izina, ahantu n’amafaranga, uzazongeremo nyuma muri **Abashyitsi**.`] },
   { who: 'admin', q: [`After the event`, `Igikorwa kirangiye`], a: [
-    `1. Download every report from **Reports** and keep them private; they hold names and phone numbers.\n2. Ask whoever runs the server for a last backup, then to delete guest data.`,
-    `1. Kuramo raporo zose muri **Raporo**, uzibike ahantu h’ibanga; ziriho amazina na nimero.\n2. Saba ushinzwe seriveri kubika kopi ya nyuma, hanyuma gusiba amakuru y’abitabiriye.`] },
+    `1. For the church leaders: **Reports**, **Summary for church leaders**, then **Print or save as PDF**. It has totals only, no names.\n2. Download the other reports and keep them private; they hold names and phone numbers.\n3. Ask whoever runs the server for a last backup, then to delete guest data.`,
+    `1. Raporo y’abayobozi b’itorero: **Raporo**, **Incamake y’abayobozi b’itorero**, hanyuma **Capa cyangwa ubike nka PDF**. Irimo imibare gusa, nta mazina.\n2. Kuramo izindi raporo, uzibike ahantu h’ibanga; ziriho amazina na nimero.\n3. Saba ushinzwe seriveri kubika kopi ya nyuma, hanyuma gusiba amakuru y’abitabiriye.`] },
 ];
 
 const bold = (text: string) => text.split(/\*\*(.+?)\*\*/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));

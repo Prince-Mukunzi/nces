@@ -22,7 +22,7 @@ import { Button, Chips, dishIcon, Empty, Field, go, KindGlyph, kindTone, Phone, 
 
 const digits = (v: string) => v.replace(/\D/g, '');
 const KINDS: [UnitKind, string][] = [['tent', 'Tents'], ['room', 'Rooms'], ['hall', 'Halls'], ['desk', 'Desks']];
-const REPORTS: [string, string][] = [['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Food orders'], ['care', 'Pastoral care']];
+const REPORTS: [string, string][] = [['summary', 'Summary for church leaders'], ['bookings', 'Booking records'], ['allocation', 'Retreat allocation list'], ['rooms', 'Room enquiry log'], ['sales', 'Sales'], ['payments', 'Payments'], ['deliveries', 'Food orders'], ['care', 'Pastoral care']];
 
 export default function Admin({ section, item, staff }: { section: string; item: string; staff: StaffState }) {
   if (section === 'orders') return <Orders staff={staff} item={item} />;
@@ -273,8 +273,10 @@ function Totals({ table }: { table: Report }) {
   return <div class="totals">{groups.map((group) => {
     const rows = table.rows.filter((row) => row[0] === group);
     const most = Math.max(1, ...rows.map((row) => Number(row[scale]) || 0));
-    return <table class="total" key={group}><thead><tr><th>{group}</th>{table.columns.slice(2).map((c) => <th class="figure" key={c}>{c}</th>)}</tr></thead>
-      <tbody>{rows.map((row, i) => <tr key={i} class={row.slice(2).every((cell) => !cell) ? 'none' : ''}><td>{shown(row[1])}{rows.length > 1 && <i class="meter"><u style={`width:${((Number(row[scale]) || 0) / most) * 100}%`} /></i>}</td>{row.slice(2).map((cell, n) => <td class="figure" key={n} data-label={table.columns[n + 2]}>{shown(cell)}</td>)}</tr>)}</tbody></table>;
+    const bars = table.title === 'Sales' && rows.length > 1;
+    const used = table.columns.map((_, n) => n).filter((n) => n > 1 && rows.some((row) => row[n] !== ''));
+    return <table class="total" key={group}><thead><tr><th>{group}</th>{used.map((n) => <th class="figure" key={n}>{table.columns[n]}</th>)}</tr></thead>
+      <tbody>{rows.map((row, i) => <tr key={i} class={row.slice(2).every((cell) => !cell) && row.includes(0) ? 'none' : ''}><td>{shown(row[1])}{bars && <i class="meter"><u style={`width:${((Number(row[scale]) || 0) / most) * 100}%`} /></i>}</td>{used.map((n) => <td class="figure" key={n} data-label={row[n] === '' ? undefined : table.columns[n]}>{shown(row[n])}</td>)}</tr>)}</tbody></table>;
   })}</div>;
 }
 
@@ -305,7 +307,7 @@ function ReportTable({ table, name }: { table: Report; name: string }) {
     {chosen && <Sheet title={String(shown(chosen.cells[main]) || table.title)} onClose={() => setChosen(null)}><dl class="facts">{table.columns.map((label, n) => n !== main && chosen.cells[n] !== '' && <Fragment key={label}><dt>{label}</dt><dd>{shown(chosen.cells[n])}</dd></Fragment>)}</dl></Sheet>}</>;
 }
 
-const REPORT_ICONS: Record<string, IconName> = { bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'food', care: 'care' };
+const REPORT_ICONS: Record<string, IconName> = { summary: 'reports', bookings: 'tent', allocation: 'locations', rooms: 'room', sales: 'reports', payments: 'payments', deliveries: 'food', care: 'care' };
 
 function Reports({ item }: { item: string }) {
   const [tables, setTables] = useState<Report[] | null>(null);
@@ -332,6 +334,7 @@ function Reports({ item }: { item: string }) {
     <div class="grid reports">{REPORTS.map(([name, label]) => <a class="room" key={name} href={`#/team/reports/${name}`}><Glyph name={REPORT_ICONS[name] ?? 'reports'} /><b class="grow">{t(label)}</b><Icon name="next" /></a>)}</div></>;
   return (
     <>
+      {item === 'summary' && <style>{'@media print { @page { size: A4 portrait; margin: 12mm; } .total { font-size: 12px; } .total :is(th, td) { padding: 2px 6px; } }'}</style>}
       <a class="backlink noprint" href="#/team/reports"><Icon name="back" size={20} />{t('All reports')}</a>
       <PageHead title={t(title)}><Button kind="light" disabled={!tables} onClick={() => print()}><Icon name="print" />{t('Print or save as PDF')}</Button><Button disabled={!tables || busy} onClick={excel}><Icon name="download" />{t('Download Excel')}</Button></PageHead>
       {failed ? <Empty icon="offline" title={t('This report didn’t open')} text={t(failed)}><Button onClick={load}><Icon name="refresh" />{t('Try now')}</Button></Empty>
